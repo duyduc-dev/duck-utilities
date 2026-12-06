@@ -1,0 +1,89 @@
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Docker
+docker-compose.override.yml
+
+# Build outputs
+duckutils-fe/dist/
+duckutils-fe/node_modules/
+duckutils-be/target/
+duckutils-be/.mvn/
+
+# Python
+duckutils-agent/.venv/
+duckutils-agent/__pycache__/
+duckutils-agent/*.egg-info/
+duckutils-agent/.pytest_cache/
+duckutils-agent/.mypy_cache/
+duckutils-agent/.ruff_cache/
+duckutils-agent/uv.lock
+
+# Java
+*.class
+*.jar
+*.war
+*.ear
+hs_err_pid*
+
+# Maven
+target/
+.mvn/timing.properties
+.mvn/wrapper/maven-wrapper.jar
+
+# Gradle
+.gradle/
+build/
+out/
+
+# npm/pnpm
+node_modules/
+.pnpm-store/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Vite
+dist/
+dist-ssr/
+*.local
+
+# Coverage
+coverage/
+.nyc_output/
+
+# Test
+*.test.ts
+*.test.tsx
+*.spec.ts
+*.spec.tsx
+
+# TypeScript
+*.tsbuildinfo
+
+# Turbo
+.turbo/
+
+# Vercel
+.vercel/
+
+# Netlify
+.netlify/

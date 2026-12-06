@@ -1,0 +1,63 @@
+# Local development services for DuckUtils Agent
+services:
+  postgres:
+    image: postgres:16
+    container_name: duckutils-agent-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: duckutils
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./scripts/init_llm_table.sql:/docker-entrypoint-initdb.d/01_llm.sql:ro
+      - ./scripts/requirement_rkg_schema.sql:/docker-entrypoint-initdb.d/02_requirement.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d duckutils"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: duckutils-agent-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Free Claude Code Server (https://github.com/alishahryar1/free-claude-code)
+  free-claude-code:
+    image: ghcr.io/alishahryar1/free-claude-code:latest
+    container_name: duckutils-free-claude-code
+    ports:
+      - "8081:8081"
+    environment:
+      - PORT=8081
+      - HOST=0.0.0.0
+      - PROXY_AUTH_TOKEN=free-claude-code
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - GOOGLE_API_KEY=${GOOGLE_API_KEY:-}
+    volumes:
+      - free_claude_code_data:/home/app/.free-claude-code
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8081/v1/models"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+
+volumes:
+  pgdata:
+  redis_data:
+  free_claude_code_data:

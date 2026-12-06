@@ -1,0 +1,27 @@
+spring:
+  application:
+    name: duckutils-be-test
+
+  datasource:
+    url: jdbc:tc:postgresql:16:///duckutils_test
+    username: test
+    password: test
+    driver-class-name: org.testcontainers.jdbc.ContainerDatabaseDriver
+
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+logging:
+  level:
+    com.duckutils: DEBUG
+    org.springframework.web: DEBUG
+    org.hibernate.SQL: DEBUG

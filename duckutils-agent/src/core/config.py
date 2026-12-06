@@ -1,0 +1,109 @@
+"""Configuration settings for DuckUtils Agent"""
+
+from functools import lru_cache
+from typing import List, Optional
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field
+
+
+class Settings(BaseSettings):
+    """Application settings loaded from environment variables"""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    # App
+    app_env: str = "dev"
+    app_name: str = "duckutils-agent"
+    app_version: str = "0.1.0"
+    debug: bool = False
+    log_level: str = "INFO"
+    host: str = "0.0.0.0"
+    port: int = 8000
+
+    # API
+    api_prefix: str = "/api/v1"
+    cors_allow_origins: str = "http://localhost:5173,http://localhost:3000"
+    user_id_header: str = "X-User-Id"
+    sse_keepalive_seconds: int = 15
+
+    # Queue
+    max_concurrent_runs: int = 4
+    max_queued_runs: int = 20
+
+    # Database
+    db_host: str = "localhost"
+    db_port: int = 5432
+    db_user: str = "postgres"
+    db_password: str = "postgres"
+    db_name: str = "duckutils"
+    db_pool_max_size: int = 10
+    db_connect_timeout_seconds: int = 10
+    langgraph_setup_on_startup: bool = True
+
+    @property
+    def database_url(self) -> str:
+        return f"postgresql+asyncpg://{self.db_user}:{self.db_password}@{self.db_host}:{self.db_port}/{self.db_name}"
+
+    @property
+    def database_url_sync(self) -> str:
+        return f"postgresql://{self.db_user}:{self.db_password}@{self.db_host}:{self.db_port}/{self.db_name}"
+
+    @property
+    def cors_origins_list(self) -> List[str]:
+        return [origin.strip() for origin in self.cors_allow_origins.split(",")]
+
+    # Encryption
+    encryption_key: str = ""
+
+    # LLM
+    llm_fallback_provider: str = ""
+    llm_fallback_model: str = ""
+    llm_fallback_base_url: str = ""
+    llm_fallback_api_key: str = ""
+    azure_openai_proxy_url: str = ""
+    llm_ca_bundle: str = ""
+    llm_cache_ttl_seconds: int = 60
+    llm_timeout_seconds: int = 120
+    llm_client_max_retries: int = 3
+    llm_reasoning_effort: str = ""
+    requirement_llm_concurrency: int = 6
+
+    # Free Claude Code Server (https://github.com/alishahryar1/free-claude-code)
+    free_claude_code_enabled: bool = False
+    free_claude_code_base_url: str = "http://localhost:8082"
+    free_claude_code_api_key: str = "free-claude-code"
+    free_claude_code_model: str = "claude-3-5-sonnet-20241022"
+    free_claude_code_timeout_seconds: int = 300
+    free_claude_code_max_retries: int = 3
+
+    # File processing (requirements agent)
+    requirement_max_file_bytes: int = 52428800
+    requirement_max_pages: int = 100
+    requirement_max_image_pixels: int = 40000000
+    requirement_max_visual_requests: int = 32
+    requirement_visual_max_attempts: int = 2
+
+    # Tools
+    tool_timeout_seconds: int = 30
+
+    # Embedding
+    embedding_provider: str = "openai"
+    embedding_model: str = "text-embedding-3-small"
+    embedding_base_url: str = ""
+    embedding_api_key: str = ""
+    embedding_dimension: int = 1536
+    embedding_local_model_path: str = ""
+
+    # Redis
+    redis_url: str = "redis://localhost:6379/0"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Get cached settings instance"""
+    return Settings()
