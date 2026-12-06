@@ -1,8 +1,7 @@
 "use client"
 
-import * as React from "react"
 import { Button } from "@/components/ui/button"
-import { HelpCircleIcon } from "@phosphor-icons/react"
+import { QuestionMarkIcon } from "@phosphor-icons/react"
 
 interface TourButtonProps {
   kind?: "home" | "editor" | "settings"
@@ -19,7 +18,7 @@ export function TourButton({ kind = "home" }: TourButtonProps) {
       }}
       aria-label={`Start ${kind} tour`}
     >
-      <HelpCircleIcon className="h-4 w-4" />
+      <QuestionMarkIcon className="h-4 w-4" />
     </Button>
   )
 }

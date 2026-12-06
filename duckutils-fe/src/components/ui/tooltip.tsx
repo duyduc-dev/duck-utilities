@@ -1,185 +1,65 @@
 "use client"
 
-import * as React from "react"
-import { useRender } from "@base-ui/react/use-render"
-import { mergeProps } from "@base-ui/react/merge-props"
+import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip"
 import { cn } from "@/lib/utils"
-import { Portal } from "@base-ui/react/portal"
-import { useId } from "react"
-import { useControllableState } from "@base-ui/react/use-controllable-state"
-import { Transition } from "@base-ui/react/transition"
-
-type TooltipSide = "top" | "right" | "bottom" | "left"
-type TooltipAlign = "start" | "center" | "end"
-
-function Tooltip({
-  open: openProp,
-  onOpenChange: setOpenProp,
-  defaultOpen = false,
-  delayDuration = 700,
-  children,
-  ...props
-}: React.ComponentProps<"div"> & {
-  open?: boolean
-  onOpenChange?: (open: boolean) => void
-  defaultOpen?: boolean
-  delayDuration?: number
-}) {
-  const [open, setOpen] = useControllableState({
-    prop: openProp,
-    onChange: setOpenProp,
-    defaultProp: defaultOpen,
-  })
-
-  return (
-    <TooltipProvider value={{ open, setOpen, delayDuration }}>
-      {children}
-    </TooltipProvider>
-  )
-}
-
-type TooltipContextValue = {
-  open: boolean
-  setOpen: (open: boolean) => void
-  delayDuration: number
-  triggerId: string
-  contentId: string
-}
-
-const TooltipContext = React.createContext<TooltipContextValue | null>(null)
-
-function useTooltipContext() {
-  const context = React.useContext(TooltipContext)
-  if (!context) {
-    throw new Error("Tooltip components must be used within Tooltip")
-  }
-  return context
-}
 
 function TooltipProvider({
-  value,
-  children,
-}: {
-  value: TooltipContextValue
-  children: React.ReactNode
-}) {
-  return <TooltipContext.Provider value={value}>{children}</TooltipContext.Provider>
-}
-
-function TooltipTrigger({
-  asChild = false,
-  className,
-  render,
+  delay = 0,
   ...props
-}: useRender.ComponentProps<"button"> &
-  React.ComponentProps<"button"> & {
-    asChild?: boolean
-  }) {
-  const { setOpen, delayDuration, triggerId } = useTooltipContext()
-  const timeoutRef = React.useRef<ReturnType<typeof setTimeout>>()
-
-  const handleMouseEnter = () => {
-    timeoutRef.current = setTimeout(() => setOpen(true), delayDuration)
-  }
-
-  const handleMouseLeave = () => {
-    if (timeoutRef.current) clearTimeout(timeoutRef.current)
-    setOpen(false)
-  }
-
-  const handleFocus = () => {
-    timeoutRef.current = setTimeout(() => setOpen(true), delayDuration)
-  }
-
-  const handleBlur = () => {
-    if (timeoutRef.current) clearTimeout(timeoutRef.current)
-    setOpen(false)
-  }
-
-  return useRender({
-    defaultTagName: "button",
-    props: mergeProps<"button">(
-      {
-        id: triggerId,
-        "aria-describedby": undefined,
-        className,
-        onMouseEnter: handleMouseEnter,
-        onMouseLeave: handleMouseLeave,
-        onFocus: handleFocus,
-        onBlur: handleBlur,
-      },
-      props
-    ),
-    render,
-    asChild,
-    state: { slot: "tooltip-trigger" },
-  })
-}
-
-const tooltipContentVariants = cva(
-  "z-50 overflow-hidden text-sm text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2",
-  {
-    variants: {
-      side: {
-        top: "bottom-0",
-        right: "left-0",
-        bottom: "top-0",
-        left: "right-0",
-      },
-    },
-    defaultVariants: {
-      side: "top",
-    },
-  }
-)
-
-function TooltipContent({
-  side = "top",
-  align = "center",
-  sideOffset = 4,
-  alignOffset = 0,
-  className,
-  children,
-  render,
-  hidden = false,
-  ...props
-}: useRender.ComponentProps<"div"> &
-  React.ComponentProps<"div"> & {
-    side?: TooltipSide
-    align?: TooltipAlign
-    sideOffset?: number
-    alignOffset?: number
-    hidden?: boolean
-  }) {
-  const { open, contentId } = useTooltipContext()
-
-  if (!open || hidden) return null
-
+}: TooltipPrimitive.Provider.Props) {
   return (
-    <Portal>
-      <Transition show={open} asChild>
-        <div
-          data-slot="tooltip-content"
-          data-side={side}
-          data-align={align}
-          id={contentId}
-          role="tooltip"
-          className={cn(
-            "max-w-[200px] rounded-md bg-popover px-3 py-1.5 text-popover-foreground shadow-md",
-            tooltipContentVariants({ side }),
-            className
-          )}
-          style={{
-            "--side-offset": `${sideOffset}px`,
-            "--align-offset": `${alignOffset}px`,
-          } as React.CSSProperties}
-          {...props}
-        >
-          {typeof children === "function" ? children({ open }) : children}
-        </div>
-      </Transition>
-    </Portal>
+    <TooltipPrimitive.Provider
+      data-slot="tooltip-provider"
+      delay={delay}
+      {...props}
+    />
   )
 }
 
-export { Tooltip, TooltipTrigger, TooltipContent }
+function Tooltip({ ...props }: TooltipPrimitive.Root.Props) {
+  return <TooltipPrimitive.Root data-slot="tooltip" {...props} />
+}
+
+function TooltipTrigger({ ...props }: TooltipPrimitive.Trigger.Props) {
+  return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />
+}
+
+function TooltipContent({
+  className,
+  side = "top",
+  sideOffset = 4,
+  align = "center",
+  alignOffset = 0,
+  children,
+  ...props
+}: TooltipPrimitive.Popup.Props &
+  Pick<
+    TooltipPrimitive.Positioner.Props,
+    "align" | "alignOffset" | "side" | "sideOffset"
+  >) {
+  return (
+    <TooltipPrimitive.Portal>
+      <TooltipPrimitive.Positioner
+        align={align}
+        alignOffset={alignOffset}
+        side={side}
+        sideOffset={sideOffset}
+        className="isolate z-50"
+      >
+        <TooltipPrimitive.Popup
+          data-slot="tooltip-content"
+          className={cn(
+            "z-50 inline-flex w-fit max-w-xs origin-(--transform-origin) items-center gap-1.5 rounded-none bg-foreground px-3 py-1.5 text-xs text-background has-data-[slot=kbd]:pr-1.5 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-none data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-[state=delayed-open]:zoom-in-95 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+            className
+          )}
+          {...props}
+        >
+          {children}
+          <TooltipPrimitive.Arrow className="z-50 size-2.5 translate-y-[calc(-50%-2px)] rotate-45 rounded-none bg-foreground fill-foreground data-[side=bottom]:top-1 data-[side=inline-end]:top-1/2! data-[side=inline-end]:-left-1 data-[side=inline-end]:-translate-y-1/2 data-[side=inline-start]:top-1/2! data-[side=inline-start]:-right-1 data-[side=inline-start]:-translate-y-1/2 data-[side=left]:top-1/2! data-[side=left]:-right-1 data-[side=left]:-translate-y-1/2 data-[side=right]:top-1/2! data-[side=right]:-left-1 data-[side=right]:-translate-y-1/2 data-[side=top]:-bottom-2.5" />
+        </TooltipPrimitive.Popup>
+      </TooltipPrimitive.Positioner>
+    </TooltipPrimitive.Portal>
+  )
+}
+
+export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider }

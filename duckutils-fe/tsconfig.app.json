@@ -23,15 +23,8 @@
     "noFallthroughCasesInSwitch": true,
 
     /* Path aliases */
-    "baseUrl": ".",
     "paths": {
-      "@/*": ["./src/*"],
-      "@/components/*": ["./src/components/*"],
-      "@/lib/*": ["./src/lib/*"],
-      "@/hooks/*": ["./src/hooks/*"],
-      "@/components/ui/*": ["./src/components/ui/*"],
-      "@/containers/*": ["./src/containers/*"],
-      "@/pages/*": ["./src/pages/*"]
+      "@/*": ["./src/*"]
     }
   },
   "include": ["src"]
