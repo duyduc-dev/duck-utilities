@@ -1,10 +1,13 @@
 package com.duckutils.core.facade.impl;
 
+import com.duckutils.common.dto.response.ResponseStatus;
+import com.duckutils.common.exceptions.ApiException;
 import com.duckutils.common.exceptions.ResourceAlreadyExistsException;
 import com.duckutils.common.exceptions.ResourceNotFoundException;
 import com.duckutils.core.dto.auth.LoginRequest;
 import com.duckutils.core.dto.auth.RegisterRequest;
 import com.duckutils.core.dto.auth.TokenResponse;
+import com.duckutils.core.dto.auth.UserResponse;
 import com.duckutils.core.facade.AuthFacade;
 import com.duckutils.usermanagement.entities.RefreshToken;
 import com.duckutils.usermanagement.entities.Role;
@@ -15,16 +18,18 @@ import com.duckutils.usermanagement.repositories.UserRepository;
 import com.duckutils.core.service.JwtService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.Set;
-import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -42,7 +47,7 @@ public class AuthFacadeImpl implements AuthFacade {
     @Transactional
     public TokenResponse register(RegisterRequest request) {
         if (userRepository.existsByEmail(request.getEmail())) {
-            throw new ResourceAlreadyExistsException("Email already registered");
+            throw emailAlreadyRegistered();
         }
 
         Role userRole = roleRepository.findByName("ROLE_USER")
@@ -55,10 +60,15 @@ public class AuthFacadeImpl implements AuthFacade {
                 .lastName(request.getLastName())
                 .isActive(true)
                 .emailVerified(false)
-                .roles(Set.of(userRole))
+                .roles(new HashSet<>(Set.of(userRole)))
                 .build();
 
-        user = userRepository.save(user);
+        try {
+            user = userRepository.saveAndFlush(user);
+        } catch (DataIntegrityViolationException e) {
+            // A concurrent request registered the same email after the check above
+            throw emailAlreadyRegistered();
+        }
         log.info("Registered new user: {}", user.getEmail());
 
         return generateTokenResponse(user);
@@ -67,16 +77,16 @@ public class AuthFacadeImpl implements AuthFacade {
     @Override
     @Transactional
     public TokenResponse login(LoginRequest request) {
-        Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
-        );
-
-        User user = (User) authentication.getPrincipal();
-
-        if (!user.getIsActive()) {
-            throw new com.duckutils.common.exceptions.ApiException(
-                com.duckutils.common.dto.response.ResponseStatus.ACCOUNT_DISABLED, "Account is disabled");
+        try {
+            authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword()));
+        } catch (DisabledException e) {
+            throw new ApiException(ResponseStatus.ACCOUNT_DISABLED);
+        } catch (BadCredentialsException e) {
+            throw new ApiException(ResponseStatus.USERNAME_PASSWORD_INVALID);
         }
+
+        User user = findUser(request.getEmail());
 
         user.setLastLoginAt(Instant.now());
         userRepository.save(user);
@@ -88,19 +98,19 @@ public class AuthFacadeImpl implements AuthFacade {
     @Override
     @Transactional
     public TokenResponse refreshToken(String refreshToken) {
-        RefreshToken refreshTokenEntity = refreshTokenRepository.findByToken(refreshToken)
-                .orElseThrow(() -> new com.duckutils.common.exceptions.ApiException(
-                    com.duckutils.common.dto.response.ResponseStatus.INVALID_REFRESH_TOKEN, "Invalid refresh token"));
+        RefreshToken refreshTokenEntity = refreshTokenRepository.findByTokenForUpdate(refreshToken)
+                .orElseThrow(() -> new ApiException(
+                    ResponseStatus.INVALID_REFRESH_TOKEN, "Invalid refresh token"));
 
         if (!refreshTokenEntity.isValid()) {
-            throw new com.duckutils.common.exceptions.ApiException(
-                com.duckutils.common.dto.response.ResponseStatus.TOKEN_EXPIRED, "Refresh token expired or revoked");
+            throw new ApiException(
+                ResponseStatus.TOKEN_EXPIRED, "Refresh token expired or revoked");
         }
 
         User user = refreshTokenEntity.getUser();
         if (!user.getIsActive()) {
-            throw new com.duckutils.common.exceptions.ApiException(
-                com.duckutils.common.dto.response.ResponseStatus.ACCOUNT_DISABLED, "Account is disabled");
+            throw new ApiException(
+                ResponseStatus.ACCOUNT_DISABLED, "Account is disabled");
         }
 
         // Revoke old refresh token
@@ -118,6 +128,28 @@ public class AuthFacadeImpl implements AuthFacade {
             rt.setRevokedAt(Instant.now());
             refreshTokenRepository.save(rt);
         });
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public UserResponse getUser(String email) {
+        User user = findUser(email);
+        return UserResponse.builder()
+                .id(user.getId())
+                .email(user.getEmail())
+                .firstName(user.getFirstName())
+                .lastName(user.getLastName())
+                .roles(user.getRoles().stream().map(Role::getName).sorted().toList())
+                .build();
+    }
+
+    private User findUser(String email) {
+        return userRepository.findByEmailWithRoles(email)
+                .orElseThrow(() -> new ResourceNotFoundException(ResponseStatus.USER_NOT_FOUND));
+    }
+
+    private ResourceAlreadyExistsException emailAlreadyRegistered() {
+        return new ResourceAlreadyExistsException(ResponseStatus.EMAIL_ALREADY_EXISTS, "Email already registered");
     }
 
     private TokenResponse generateTokenResponse(User user) {

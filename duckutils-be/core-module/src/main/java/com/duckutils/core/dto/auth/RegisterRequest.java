@@ -7,6 +7,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 
 @Data
 @Builder
@@ -15,8 +16,10 @@ import lombok.NoArgsConstructor;
 public class RegisterRequest {
     @NotBlank
     @Email
+    @Size(max = 255)
     private String email;
 
+    @ToString.Exclude
     @NotBlank
     @Size(min = 8, max = 128)
     private String password;
