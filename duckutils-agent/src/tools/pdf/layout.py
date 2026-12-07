@@ -180,6 +180,24 @@ def _split_headings(blocks: list) -> list:
     return result
 
 
+def _split_running_header(blocks: list, page_height: float) -> list:
+    """A title sharing the top row with the venue or authors is not a table: translate the
+    title and leave the short pieces as they are."""
+    result = []
+    for block in blocks:
+        lines = block["lines"]
+        # a venue or date has numbers in it; a title is several plain words
+        titles = [len(_text(line).split()) >= 6 and not re.search(r"\d", _text(line)) for line in lines]
+        if (block["bbox"][3] < 0.1 * page_height and len(lines) > 1 and any(titles)
+                and all(_share_a_row(a["bbox"], b["bbox"]) for a, b in zip(lines, lines[1:]))):
+            result += [{"lines": [line], "bbox": tuple(line["bbox"]), "keep": not title, "heading": title,
+                        "header": title}
+                       for line, title in zip(lines, titles)]
+        else:
+            result.append(block)
+    return result
+
+
 def _main_size(line) -> float:
     return max(line["spans"], key=lambda s: len(s["text"]))["size"]
 
@@ -363,6 +381,8 @@ def _join(lines: list, style=lambda span: "") -> str:
         hyphen = re.search(r"-(</[bi]>)?$", text)
         if hyphen and re.sub(r"^<[bi]>", "", part)[:1].islower():
             text = text[: hyphen.start()] + (hyphen[1] or "") + part
+        elif hyphen and text[: hyphen.start()][-1:].isalnum():  # a name such as FT-Transformer
+            text += part
         elif text.endswith(":") and part.startswith("//"):
             text += part
         elif part.startswith(("^{", "_{")):  # a script stored apart from its symbol
@@ -458,6 +478,7 @@ def extract_page(page: pymupdf.Page) -> dict:
             if d["rect"].height < 1.5 and 2 < d["rect"].width < 30
             and not any(d["rect"].tl in figure for figure in figures)]
     blocks = _merge_fractions(blocks, bars)
+    blocks = _split_running_header(blocks, page.rect.height)
     blocks = _merge_scripts(_split_headings(blocks))
     # Running text split into pieces (subscripts, wide gaps) is put back into visual lines
     for i, block in enumerate(blocks):
@@ -500,6 +521,7 @@ def extract_page(page: pymupdf.Page) -> dict:
             ]
             paragraph["erase"] = [tuple(box) for box in block.get("erase", [])]
             paragraph["small_caps"] = [w for w in small_caps if w in paragraph["text"]]
+            paragraph["header"] = block.get("header", False)
             paragraphs.append(paragraph)
 
     rules = [tuple(d["rect"]) for d in page.get_drawings() if d["rect"].height < 1.5 and d["rect"].width >= 20]
@@ -535,7 +557,7 @@ def _set_alignment(paragraphs: list[dict], page_rect) -> None:
             centered = abs(center - text_center) < 6 or any(
                 abs(center - (q["bbox"][0] + q["bbox"][2]) / 2) < 3 and q["bbox"][2] - q["bbox"][0] > 1.5 * (x1 - x0)
                 for q in paragraphs)
-            p["align"] = "center" if centered else "left"
+            p["align"] = "center" if centered and not p.get("header") else "left"
         if p["align"] == "justify" and any(len(word) >= 28 for word in p["text"].split()):
             p["align"] = "left"  # justified, such a word leaves very wide gaps
         if p["bold"] and len(lines) <= 2 and p["align"] == "justify":  # a wrapped heading
@@ -558,6 +580,8 @@ def _set_room(paragraphs: list[dict], obstacles: list[tuple], page_rect) -> None
                 x0, x1 = x0 - grow, x1 + grow
             else:
                 limit = right_limit if right_limit > x1 - 4 else x1 + 80
+                if p.get("header"):  # one line on an otherwise empty row: use what is free
+                    limit = page_rect.width
                 limit = min([limit, page_rect.width - 30] + [o[0] - 4 for o in others
                              if o[0] >= x1 and _share_a_row(o, p["bbox"])])
                 x1 = max(x1, limit)

@@ -5,6 +5,7 @@ import re
 import shutil
 import tempfile
 import time
+from collections import Counter
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Literal
 
@@ -76,6 +77,17 @@ def _language_name(code: str) -> str:
     return _LANGUAGES.get(code.lower(), code)
 
 
+_FIRST_LETTER = re.compile(r"^((?:<[^>]+>|\W)*)(\w)")
+
+
+def _keep_capital(source: str, translation: str) -> str:
+    """A paragraph that starts with a capital keeps one, whatever the glossary's spelling."""
+    first = _FIRST_LETTER.match(source)
+    if not first or not first[2].isupper():
+        return translation
+    return _FIRST_LETTER.sub(lambda m: m[1] + m[2].upper(), translation, count=1)
+
+
 async def _translate_lines(
     texts: list[str],
     source_language: str,
@@ -115,7 +127,7 @@ async def _translate_lines(
 
         wrong = []
         for n, i in enumerate(pending):
-            text = found.get(n + 1, "")
+            text = _keep_capital(texts[i], found.get(n + 1, ""))
             if text:
                 translated[i] = text
             if not text or _looks_wrong(texts[i], text):
@@ -177,6 +189,20 @@ async def _build_glossary(pages, source_language, target_language, provider, mod
     return {term: re.sub(r"</?[bi]>", "", text) for term, text in zip(terms, translations) if text}
 
 
+async def _translate_repeated(pages, source_language, target_language, provider, model, glossary) -> dict[str, str]:
+    """Translate text found on several pages (running headers) once, so it is the same everywhere."""
+    counts = Counter(text for page in pages for text in {b["text"] for b in page["text_blocks"]} if text.strip())
+    texts = [text for text, n in counts.items() if n >= 3]
+    if not texts:
+        return {}
+    try:
+        translations = await _translate_lines(texts, source_language, target_language, provider, model, glossary)
+    except Exception as exc:  # they are then translated page by page
+        logger.warning("repeated_text_failed", error=type(exc).__name__)
+        return {}
+    return {text: translation for text, translation in zip(texts, translations) if translation}
+
+
 async def translate_content(
     extracted_content: dict[str, Any],
     source_language: str,
@@ -207,9 +233,11 @@ async def translate_content(
             await on_page(source_page["page_num"], status, **details)
 
     glossary: dict[str, str] = {}
+    repeated: dict[str, str] = {}
 
     async def translate(page):
-        texts = [block["text"] for block in page["text_blocks"] if block["text"].strip()]
+        texts = [block["text"] for block in page["text_blocks"]
+                 if block["text"].strip() and block["text"] not in repeated]
         reused = (done_pages or {}).get(page["page_num"])
         if reused is not None:
             texts = []  # nothing to send
@@ -239,9 +267,16 @@ async def translate_content(
 
         # Map translations back to blocks
         translations = iter(reused if reused is not None else [line for batch in results for line in batch])
+
+        def translation(text):
+            if not text.strip():
+                return ""
+            if reused is None and text in repeated:
+                return repeated[text]
+            return next(translations)
+
         translated = {**page, "text_blocks": [
-            {**block, "translated_text": next(translations) if block["text"].strip() else ""}
-            for block in page["text_blocks"]
+            {**block, "translated_text": translation(block["text"])} for block in page["text_blocks"]
         ]}
         elapsed_ms = int((time.monotonic() - started) * 1000) if started else 0
         await report(page, "completed", page=translated, elapsed_ms=elapsed_ms)
@@ -253,6 +288,10 @@ async def translate_content(
         if pending:
             glossary.update(await _build_glossary(
                 extracted_content["pages"], source_language, target_language, provider, settings.default_model
+            ))
+            repeated.update(await _translate_repeated(
+                extracted_content["pages"], source_language, target_language, provider,
+                settings.default_model, glossary
             ))
         tasks = [asyncio.create_task(translate(page)) for page in extracted_content["pages"]]
         # gather returns results in page order, whichever finishes first

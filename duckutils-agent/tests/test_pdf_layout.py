@@ -153,3 +153,24 @@ def test_repeated_emphasized_terms_form_the_glossary():
     pages = [{"text_blocks": [{"text": "It is a <i>sure bet</i> here, and <i>one time</i>."},
                               {"text": "A sure bet again. The sure bet."}]}]
     assert pdf_tools._repeated_terms(pages) == ["sure bet"]
+
+
+def test_running_header_title_is_translated_and_the_venue_kept():
+    page = pymupdf.open().new_page()
+    write(page, 50, 40, ("A study of the things that we measure", ROMAN))
+    write(page, 400, 40, ("KDD 2024, Aug 25-29, Barcelona, Spain", ROMAN))
+    blocks = layout.extract_page(page)["text_blocks"]
+    assert [b["text"] for b in blocks] == ["A study of the things that we measure"]
+    assert 390 <= blocks[0]["room"][2] <= 397  # free space up to the venue
+
+
+def test_name_split_over_two_lines_gets_no_space():
+    page = pymupdf.open().new_page()
+    write(page, 50, 100, ("We compare our model with the FT-", ROMAN))
+    write(page, 50, 112, ("Transformer on all of the small datasets.", ROMAN))
+    assert "FT-Transformer" in layout.extract_page(page)["text_blocks"][0]["text"]
+
+
+def test_translation_keeps_the_first_capital():
+    assert pdf_tools._keep_capital("<b>Feature Importance.</b> We", "<b>tầm quan trọng.</b>") == "<b>Tầm quan trọng.</b>"
+    assert pdf_tools._keep_capital("feature importance", "tầm quan trọng") == "tầm quan trọng"
