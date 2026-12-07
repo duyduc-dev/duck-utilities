@@ -50,6 +50,9 @@ public class SecurityConfig {
                                 "/api/auth/refresh", "/api/auth/logout").permitAll()
                         .requestMatchers("/actuator/**").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+                        // Raw file and run access has no per-user ownership: not for end users
+                        .requestMatchers("/api/v1/storage/**").hasAnyRole("SERVICE", "ADMIN")
+                        .requestMatchers("/api/v1/agent/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(errors -> errors
@@ -91,6 +94,7 @@ public class SecurityConfig {
         configuration.setAllowedOrigins(appConfig.getCors().getAllowedOrigins());
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(Arrays.asList("*"));
+        configuration.setExposedHeaders(List.of("Content-Disposition"));
         configuration.setAllowCredentials(true);
         configuration.setMaxAge(3600L);
 
