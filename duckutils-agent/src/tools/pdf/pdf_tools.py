@@ -13,7 +13,7 @@ import fitz  # PyMuPDF
 
 from src.core.config import get_settings
 from src.core.logging import get_logger
-from src.prompts.pdf_translation import SYSTEM_PROMPT, USER_PROMPT
+from src.prompts.pdf_translation import GLOSSARY_PROMPT, SYSTEM_PROMPT, USER_PROMPT
 from src.services.file_content_service import FileContentService
 from src.tools.pdf import layout
 
@@ -82,6 +82,7 @@ async def _translate_lines(
     target_language: str,
     provider,
     model: str,
+    glossary: dict[str, str] | None = None,
 ) -> list[str]:
     """Translate some paragraphs with a single LLM call. Returns one string per paragraph."""
     from src.llm.types import ChatCompletionRequest, ChatMessage
@@ -90,6 +91,9 @@ async def _translate_lines(
         "source_language": _language_name(source_language),
         "target_language": _language_name(target_language),
     }
+    system = SYSTEM_PROMPT.format(**languages)
+    if glossary:
+        system += GLOSSARY_PROMPT.format(terms="\n".join(f"- {a} => {b}" for a, b in glossary.items()))
     translated: dict[int, str] = {}
     pending = list(range(len(texts)))
     for _ in range(2):  # the second round repeats only the paragraphs that came back wrong
@@ -97,7 +101,7 @@ async def _translate_lines(
         request = ChatCompletionRequest(
             model=model,
             messages=[
-                ChatMessage(role="system", content=SYSTEM_PROMPT.format(**languages)),
+                ChatMessage(role="system", content=system),
                 ChatMessage(role="user", content=USER_PROMPT.format(paragraphs=numbered, **languages)),
             ],
             temperature=0.3,
@@ -148,6 +152,31 @@ def _batches(texts: list[str], max_chars: int) -> list[list[str]]:
     return batches
 
 
+def _repeated_terms(pages: list[dict], limit: int = 20) -> list[str]:
+    """Terms the author emphasized that come back through the document."""
+    texts = [block["text"] for page in pages for block in page["text_blocks"]]
+    plain = re.sub(r"</?[bi]>", "", " ".join(texts)).lower()
+    counts: dict[str, int] = {}
+    for phrase in re.findall(r"<[bi]>(.*?)</[bi]>", " ".join(texts)):
+        term = phrase.strip(" .,:;()").lower()
+        if 2 <= len(term.split()) <= 4 and term not in counts:
+            counts[term] = len(re.findall(rf"(?<!\w){re.escape(term)}(?!\w)", plain))
+    return sorted((t for t, n in counts.items() if n >= 3), key=lambda t: -counts[t])[:limit]
+
+
+async def _build_glossary(pages, source_language, target_language, provider, model) -> dict[str, str]:
+    """Translate repeated terms once, so every batch words them the same way."""
+    terms = _repeated_terms(pages)
+    if not terms:
+        return {}
+    try:
+        translations = await _translate_lines(terms, source_language, target_language, provider, model)
+    except Exception as exc:  # the glossary only improves wording: never fail the run for it
+        logger.warning("glossary_failed", error=type(exc).__name__)
+        return {}
+    return {term: re.sub(r"</?[bi]>", "", text) for term, text in zip(terms, translations) if text}
+
+
 async def translate_content(
     extracted_content: dict[str, Any],
     source_language: str,
@@ -177,6 +206,8 @@ async def translate_content(
         if on_page:
             await on_page(source_page["page_num"], status, **details)
 
+    glossary: dict[str, str] = {}
+
     async def translate(page):
         texts = [block["text"] for block in page["text_blocks"] if block["text"].strip()]
         reused = (done_pages or {}).get(page["page_num"])
@@ -191,7 +222,7 @@ async def translate_content(
                     started = time.monotonic()
                     await report(page, "running")
                 return await _translate_lines(
-                    batch, source_language, target_language, provider, settings.default_model
+                    batch, source_language, target_language, provider, settings.default_model, glossary
                 )
 
         batches = [asyncio.create_task(translate_batch(batch))
@@ -216,8 +247,14 @@ async def translate_content(
         await report(page, "completed", page=translated, elapsed_ms=elapsed_ms)
         return translated
 
-    tasks = [asyncio.create_task(translate(page)) for page in extracted_content["pages"]]
+    tasks: list = []
     try:
+        pending = [p for p in extracted_content["pages"] if p["page_num"] not in (done_pages or {})]
+        if pending:
+            glossary.update(await _build_glossary(
+                extracted_content["pages"], source_language, target_language, provider, settings.default_model
+            ))
+        tasks = [asyncio.create_task(translate(page)) for page in extracted_content["pages"]]
         # gather returns results in page order, whichever finishes first
         translated_pages = await asyncio.gather(*tasks)
     finally:

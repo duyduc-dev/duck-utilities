@@ -502,8 +502,9 @@ def extract_page(page: pymupdf.Page) -> dict:
             paragraph["small_caps"] = [w for w in small_caps if w in paragraph["text"]]
             paragraphs.append(paragraph)
 
+    rules = [tuple(d["rect"]) for d in page.get_drawings() if d["rect"].height < 1.5 and d["rect"].width >= 20]
     obstacles = ([tuple(b["bbox"]) for b in blocks] + [tuple(f) for f in figures]
-                 + [tuple(p["bbox"]) for p in paragraphs])
+                 + [tuple(p["bbox"]) for p in paragraphs] + rules)
     _set_alignment(paragraphs, page.rect)
     _set_room(paragraphs, obstacles, page.rect)
     return {"text_blocks": paragraphs}
@@ -535,6 +536,8 @@ def _set_alignment(paragraphs: list[dict], page_rect) -> None:
                 abs(center - (q["bbox"][0] + q["bbox"][2]) / 2) < 3 and q["bbox"][2] - q["bbox"][0] > 1.5 * (x1 - x0)
                 for q in paragraphs)
             p["align"] = "center" if centered else "left"
+        if p["align"] == "justify" and any(len(word) >= 28 for word in p["text"].split()):
+            p["align"] = "left"  # justified, such a word leaves very wide gaps
         if p["bold"] and len(lines) <= 2 and p["align"] == "justify":  # a wrapped heading
             p["align"], p["indent"] = "left", 0.0
 
@@ -554,7 +557,7 @@ def _set_room(paragraphs: list[dict], obstacles: list[tuple], page_rect) -> None
                 grow = max(min(left_gap, right_gap, 60), 0)
                 x0, x1 = x0 - grow, x1 + grow
             else:
-                limit = right_limit if right_limit > x1 else x1 + 80
+                limit = right_limit if right_limit > x1 - 4 else x1 + 80
                 limit = min([limit, page_rect.width - 30] + [o[0] - 4 for o in others
                              if o[0] >= x1 and _share_a_row(o, p["bbox"])])
                 x1 = max(x1, limit)
@@ -604,8 +607,11 @@ def _font(kind: str) -> tuple[str, pymupdf.Archive | None]:
     return "", None
 
 
-def _insert(page: pymupdf.Page, block: dict, size: float, line_height: float, scale_low: float) -> bool:
-    """Write one translation. With scale_low=1 nothing is written unless it fits at `size`."""
+def _insert(page: pymupdf.Page, block: dict, size: float, line_height: float, scale_low: float) -> float:
+    """Write one translation and return the unused height of its box.
+
+    With scale_low=1 nothing is written, and -1 returned, unless the text fits at `size`.
+    """
     face, archive = _font("serif" if block["serif"] else "sans")
     css = face + (
         "body {margin: 0; padding: 0;}"
@@ -635,7 +641,7 @@ def _insert(page: pymupdf.Page, block: dict, size: float, line_height: float, sc
     spare, _ = page.insert_htmlbox(
         pymupdf.Rect(block["room"]), f"<p>{body}</p>", css=css, archive=archive, scale_low=scale_low
     )
-    return spare >= 0
+    return spare
 
 
 def _fit(scratch: pymupdf.Page, block: dict) -> tuple[float, float]:
@@ -648,7 +654,7 @@ def _fit(scratch: pymupdf.Page, block: dict) -> tuple[float, float]:
     attempts = [(1.0, spacing), (1.0, middle), (0.96, middle), (1.0, tight), (0.96, tight), (0.92, middle)]
     attempts += [(factor, 1.0) for factor in (0.92, 0.88, 0.84, 0.8, 0.74, 0.68, 0.62)]
     for factor, line_height in attempts:
-        if _insert(scratch, block, size * factor, line_height, scale_low=1):
+        if _insert(scratch, block, size * factor, line_height, scale_low=1) >= 0:
             return size * factor, line_height
     return size * 0.62, 1.0
 
@@ -666,12 +672,39 @@ def _align_baseline(block: dict, size: float, line_height: float, rect: pymupdf.
     written = max(lines[0]["spans"], key=lambda s: (s["size"], len(s["text"])))["origin"][1]
     shift = max(-4.0, min(4.0, block["baseline"] - written))
     x0, y0, x1, y1 = block["room"]
-    return {**block, "room": [x0, y0 + shift, x1, y1 + shift]}
+    return {**block, "room": [x0, y0 + shift, x1, y1 + min(shift, 0.0)]}
+
+
+def _share_room(scratch: pymupdf.Page, blocks: list[dict]) -> None:
+    """Where a translation needs a smaller font and the paragraph below it does not use all of
+    its room, move the border between them, so both keep the original size."""
+    for block in blocks:
+        x0, y0, x1, y1 = block["room"]
+        # a one-line heading is better a little smaller than wrapped over a moved paragraph
+        if len(block["lines"]) < 2 or _fit(scratch, block)[0] >= block["size"]:
+            continue
+        below = [b for b in blocks if b is not block and -2 < b["room"][1] - block["bbox"][3] < block["size"]
+                 and b["room"][0] < x1 and b["room"][2] > x0]
+        if len(below) != 1:
+            continue
+        other = below[0]
+        ox0, oy0, ox1, oy1 = other["room"]
+        spare = _insert(scratch, other, other["size"], other["line_height"], scale_low=1)
+        if spare < block["size"]:
+            continue
+        shift = min(spare, 2 * block["size"] * block["line_height"])
+        upper = {**block, "room": [x0, y0, x1, oy0 + shift - 0.5]}
+        if _fit(scratch, upper)[0] <= _fit(scratch, block)[0]:
+            continue
+        block["room"] = upper["room"]
+        other["room"] = [ox0, oy0 + shift, ox1, oy1]
+        if other.get("baseline") is not None:
+            other["baseline"] += shift
 
 
 def write_page(page: pymupdf.Page, blocks: list[dict]) -> int:
     """Replace the paragraphs that have a translation. Returns how many needed a smaller font."""
-    blocks = [b for b in blocks if b.get("translated_text")]
+    blocks = [dict(b) for b in blocks if b.get("translated_text")]  # rooms may be adjusted
     if not blocks:
         return 0
     for block in blocks:
@@ -695,8 +728,12 @@ def write_page(page: pymupdf.Page, blocks: list[dict]) -> int:
     shrunk = 0
     with pymupdf.open() as trial:
         scratch = trial.new_page(width=page.rect.width, height=page.rect.height)
+        _share_room(scratch, blocks)
         for block in blocks:
             size, spacing = _fit(scratch, block)
+            aligned = _align_baseline(block, size, spacing, page.rect)
+            if aligned is not block:
+                size, spacing = _fit(scratch, aligned)
             shrunk += size < block["size"]
-            _insert(page, _align_baseline(block, size, spacing, page.rect), size, spacing, scale_low=0)
+            _insert(page, aligned, size, spacing, scale_low=0)
     return shrunk

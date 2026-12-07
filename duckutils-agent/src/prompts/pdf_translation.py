@@ -47,3 +47,11 @@ Example of the answer format:
 Paragraphs:
 {paragraphs}
 """
+
+# Added to the system prompt when the document has repeated terms; filled with str.format
+GLOSSARY_PROMPT = """
+
+## Glossary
+Use exactly these translations for these terms wherever they appear:
+{terms}
+"""

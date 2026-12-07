@@ -129,3 +129,27 @@ def test_setting_refused_by_the_model_is_dropped():
 
     assert asyncio.run(run()) == "xin chào"
     assert sent == [True, False]
+
+
+def test_text_is_not_written_over_the_footnote_rule():
+    page = pymupdf.open().new_page()
+    write(page, 50, 100, (SENTENCE, ROMAN))
+    page.draw_line((50, 108), (100, 108))
+    assert layout.extract_page(page)["text_blocks"][0]["room"][3] <= 108.5
+
+
+def test_heading_at_the_column_edge_does_not_grow_past_it():
+    page = pymupdf.open().new_page()
+    for y in (120, 132, 144):
+        write(page, 50, y, (SENTENCE, ROMAN))
+    right = 50 + pymupdf.get_text_length(SENTENCE, fontname=ROMAN, fontsize=10)
+    width = pymupdf.get_text_length("A LONG HEADING", fontname=BOLD, fontsize=10)
+    write(page, right - width + 1, 90, ("A LONG HEADING", BOLD))
+    heading = [b for b in layout.extract_page(page)["text_blocks"] if b["bold"]][0]
+    assert heading["room"][2] <= right + 2
+
+
+def test_repeated_emphasized_terms_form_the_glossary():
+    pages = [{"text_blocks": [{"text": "It is a <i>sure bet</i> here, and <i>one time</i>."},
+                              {"text": "A sure bet again. The sure bet."}]}]
+    assert pdf_tools._repeated_terms(pages) == ["sure bet"]
