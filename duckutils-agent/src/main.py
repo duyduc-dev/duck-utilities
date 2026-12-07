@@ -1,5 +1,4 @@
 """Main entry point for DuckUtils Agent"""
-
 import asyncio
 from contextlib import asynccontextmanager
 
@@ -12,6 +11,10 @@ from src.core.config import get_settings
 from src.core.exceptions import AppError
 from src.core.logging import setup_logging
 from src.db.session import close_db, init_db
+from src.orchestrator.graph import build_orchestrator
+from src.services.chat_service import ChatService
+from src.agents.common.deps import AppDeps
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 
 settings = get_settings()
 
@@ -28,10 +31,36 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         print(f"Warning: Could not initialize database: {e}")
 
+    # Create Postgres checkpointer
+    async with AsyncPostgresSaver.from_conn_string(settings.database_url.replace("postgresql+asyncpg", "postgresql")) as checkpointer:
+        await checkpointer.setup()
+
+        # Build the LangGraph orchestrator with deps and checkpointer
+        deps = AppDeps(settings=settings)
+        graph = build_orchestrator(deps=deps, checkpointer=checkpointer)
+
+        # Create chat service
+        chat_service = ChatService(graph, settings)
+        app.state.settings = settings
+        app.state.chat_service = chat_service
+
+        print(f"Service ready (env={settings.app_env})")
+        try:
+            yield
+        finally:
+            await chat_service.shutdown()
+            await close_db()
+
+    # Create chat service
+    chat_service = ChatService(graph, settings)
+    app.state.settings = settings
+    app.state.chat_service = chat_service
+
     print(f"Service ready (env={settings.app_env})")
     try:
         yield
     finally:
+        await chat_service.shutdown()
         await close_db()
 
 

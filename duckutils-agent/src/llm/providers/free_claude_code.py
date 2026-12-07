@@ -94,11 +94,25 @@ class FreeClaudeCodeProvider(BaseLLMProvider):
                 response.raise_for_status()
                 data = response.json()
 
+                # Sanitize usage dict to only include integer values
+                usage = data.get("usage")
+                if usage:
+                    sanitized_usage = {}
+                    for k, v in usage.items():
+                        if isinstance(v, int):
+                            sanitized_usage[k] = v
+                        elif isinstance(v, dict):
+                            # Skip nested dicts like completion_tokens_details
+                            pass
+                        else:
+                            sanitized_usage[k] = v
+                    usage = sanitized_usage if sanitized_usage else None
+
                 return ChatCompletionResponse(
                     id=data.get("id", f"chatcmpl-{uuid.uuid4().hex[:8]}"),
                     model=data.get("model", request.model),
                     choices=data.get("choices", []),
-                    usage=data.get("usage"),
+                    usage=usage,
                     created=data.get("created", int(asyncio.get_event_loop().time())),
                 )
 

@@ -135,3 +135,55 @@ class RateLimitError(AppError):
             code="RATE_LIMIT_EXCEEDED",
             details={"retry_after": retry_after},
         )
+
+
+class UnknownWorkflowError(AppError):
+    status_code = 400
+    code = "UNKNOWN_WORKFLOW"
+
+
+class InvalidPayloadError(AppError):
+    """The `payload` of a request does not match the input model of the chosen workflow."""
+
+    status_code = 422
+    code = "INVALID_PAYLOAD"
+
+
+class UnknownIntentError(AppError):
+    status_code = 422
+    code = "UNKNOWN_INTENT"
+
+
+class ModelNotAvailableError(AppError):
+    status_code = 400
+    code = "MODEL_NOT_AVAILABLE"
+
+
+class NoModelConfiguredError(AppError):
+    status_code = 503
+    code = "NO_MODEL_CONFIGURED"
+
+
+class UnsupportedProviderError(AppError):
+    status_code = 503
+    code = "UNSUPPORTED_PROVIDER"
+
+
+class LlmCredentialConfigurationError(AppError):
+    status_code = 503
+    code = "LLM_CREDENTIAL_CONFIGURATION_ERROR"
+
+
+class RunInProgressError(AppError):
+    status_code = 409
+    code = "RUN_IN_PROGRESS"
+
+
+class RunQueueFullError(AppError):
+    status_code = 429
+    code = "RUN_QUEUE_FULL"
+
+
+class ToolNotFoundError(AppError):
+    status_code = 500
+    code = "TOOL_NOT_FOUND"

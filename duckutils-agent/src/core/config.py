@@ -99,6 +99,15 @@ class Settings(BaseSettings):
     embedding_dimension: int = 1536
     embedding_local_model_path: str = ""
 
+    # Storage (S3-compatible)
+    storage_endpoint: str = "http://localhost:9000"
+    storage_access_key: str = "minioadmin"
+    storage_secret_key: str = "minioadmin"
+    storage_region: str = "us-east-1"
+
+    # Default LLM model
+    default_model: str = "claude-3-5-sonnet-20241022"
+
     # Redis
     redis_url: str = "redis://localhost:6379/0"
 

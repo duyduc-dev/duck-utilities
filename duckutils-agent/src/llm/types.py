@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 class ModelProvider(str, Enum):
     """Supported LLM providers"""
     FREE_CLAUDE_CODE = "free_claude_code"
+    OPENAI_COMPATIBLE = "openai_compatible"
 
 
 class ModelType(str, Enum):

@@ -1,0 +1,65 @@
+package com.duckutils.core.controller;
+
+import com.duckutils.common.dto.response.ResponseDto;
+import com.duckutils.common.dto.response.ResponseStatus;
+import com.duckutils.core.dto.auth.LoginRequest;
+import com.duckutils.core.dto.auth.RegisterRequest;
+import com.duckutils.core.dto.auth.TokenResponse;
+import com.duckutils.core.facade.AuthFacade;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/auth")
+@RequiredArgsConstructor
+@Tag(name = "Authentication", description = "Authentication endpoints")
+public class AuthController {
+
+    private final AuthFacade authFacade;
+
+    @PostMapping("/register")
+    @Operation(summary = "Register a new user")
+    public ResponseEntity<ResponseDto<TokenResponse>> register(@Valid @RequestBody RegisterRequest request) {
+        TokenResponse response = authFacade.register(request);
+        return ResponseEntity.ok(new ResponseDto<>(ResponseStatus.OK, response, "User registered successfully"));
+    }
+
+    @PostMapping("/login")
+    @Operation(summary = "Login with email and password")
+    public ResponseEntity<ResponseDto<TokenResponse>> login(@Valid @RequestBody LoginRequest request) {
+        TokenResponse response = authFacade.login(request);
+        return ResponseEntity.ok(new ResponseDto<>(ResponseStatus.OK, response, "Login successful"));
+    }
+
+    @PostMapping("/refresh")
+    @Operation(summary = "Refresh access token using refresh token")
+    public ResponseEntity<ResponseDto<TokenResponse>> refreshToken(@Valid @RequestBody RefreshTokenRequest request) {
+        TokenResponse response = authFacade.refreshToken(request.getRefreshToken());
+        return ResponseEntity.ok(new ResponseDto<>(ResponseStatus.OK, response, "Token refreshed successfully"));
+    }
+
+    @PostMapping("/logout")
+    @Operation(summary = "Logout current session")
+    public ResponseEntity<ResponseDto<Void>> logout(@Valid @RequestBody RefreshTokenRequest request) {
+        authFacade.logout(request.getRefreshToken());
+        return ResponseEntity.ok(new ResponseDto<>(ResponseStatus.OK, "Logged out successfully"));
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class RefreshTokenRequest {
+        @NotBlank
+        private String refreshToken;
+    }
+}

@@ -66,3 +66,8 @@ def setup_logging(log_level: str | None = None) -> None:
 def get_logger(name: str) -> structlog.stdlib.BoundLogger:
     """Get a structured logger instance"""
     return structlog.get_logger(name)
+
+
+def log_context(**kwargs):
+    """Context manager to add context variables to all log statements within the block."""
+    return structlog.contextvars.bound_contextvars(**kwargs)

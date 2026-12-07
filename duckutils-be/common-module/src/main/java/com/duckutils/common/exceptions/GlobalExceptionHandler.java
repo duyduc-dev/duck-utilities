@@ -1,0 +1,126 @@
+package com.duckutils.common.exceptions;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import com.duckutils.common.dto.response.ResponseDto;
+import com.duckutils.common.dto.response.ResponseStatus;
+
+import jakarta.validation.ConstraintViolationException;
+import lombok.extern.slf4j.Slf4j;
+
+@RestControllerAdvice
+@Slf4j
+public class GlobalExceptionHandler {
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ResponseDto<?>> handleValidationExceptions(MethodArgumentNotValidException ex) {
+        StringBuilder sb = new StringBuilder();
+        ex
+                .getBindingResult()
+                .getFieldErrors()
+                .forEach(error -> sb.append(error.getField()).append(": ").append(error.getDefaultMessage())
+                        .append("; "));
+        ResponseDto<?> response = new ResponseDto<>(ResponseStatus.BAD_REQUEST, sb.toString().trim());
+        return new ResponseEntity<>(response, ResponseStatus.BAD_REQUEST.getHttpStatus());
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<ResponseDto<?>> handleConstraintViolation(
+            ConstraintViolationException ex) {
+
+        String message = ex.getConstraintViolations()
+                .iterator()
+                .next()
+                .getMessage();
+
+        ResponseDto<?> response = new ResponseDto<>(ResponseStatus.VALIDATE_FAILED, message);
+        return new ResponseEntity<>(response, ResponseStatus.VALIDATE_FAILED.getHttpStatus());
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ResponseDto<?>> handleUnreadableBody(HttpMessageNotReadableException ex) {
+        ResponseDto<?> response = new ResponseDto<>(ResponseStatus.BAD_REQUEST, "Malformed or invalid request body");
+        return new ResponseEntity<>(response, ResponseStatus.BAD_REQUEST.getHttpStatus());
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ResponseDto<?>> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+        ResponseDto<?> response = new ResponseDto<>(ResponseStatus.BAD_REQUEST,
+                "Invalid value for parameter '" + ex.getName() + "'");
+        return new ResponseEntity<>(response, ResponseStatus.BAD_REQUEST.getHttpStatus());
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ResponseDto<?>> handleMissingParameter(MissingServletRequestParameterException ex) {
+        ResponseDto<?> response = new ResponseDto<>(ResponseStatus.BAD_REQUEST,
+                "Missing required parameter '" + ex.getParameterName() + "'");
+        return new ResponseEntity<>(response, ResponseStatus.BAD_REQUEST.getHttpStatus());
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ResponseDto<?>> handleNoResource(NoResourceFoundException ex) {
+        return new ResponseEntity<>(new ResponseDto<>(ResponseStatus.NOT_FOUND),
+                ResponseStatus.NOT_FOUND.getHttpStatus());
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ResponseDto<?>> handleMethodNotSupported(HttpRequestMethodNotSupportedException ex) {
+        return new ResponseEntity<>(new ResponseDto<>(ResponseStatus.METHOD_NOT_ALLOWED),
+                ResponseStatus.METHOD_NOT_ALLOWED.getHttpStatus());
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ResponseDto<?>> handleMediaTypeNotSupported(HttpMediaTypeNotSupportedException ex) {
+        return new ResponseEntity<>(new ResponseDto<>(ResponseStatus.UNSUPPORTED_MEDIA_TYPE),
+                ResponseStatus.UNSUPPORTED_MEDIA_TYPE.getHttpStatus());
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ResponseDto<?>> handleGeneric(Exception ex) {
+        log.error(ex.getMessage(), ex);
+        ResponseDto<?> response = new ResponseDto<>(ResponseStatus.INTERNAL_SERVER_ERROR, ex.getMessage());
+        return new ResponseEntity<>(response, ResponseStatus.INTERNAL_SERVER_ERROR.getHttpStatus());
+    }
+
+    @ExceptionHandler(UnauthorizedException.class)
+    public ResponseEntity<ResponseDto<?>> handleUnauthorizedException(UnauthorizedException ex) {
+        ResponseDto<?> response = new ResponseDto<>(ex.getResponseStatus(), ex.getMessage());
+        return new ResponseEntity<>(response, ex.getResponseStatus().getHttpStatus());
+    }
+
+    @ExceptionHandler(ForbiddenException.class)
+    public ResponseEntity<ResponseDto<?>> handleForbiddenException(ForbiddenException ex) {
+        ResponseDto<?> response = new ResponseDto<>(ex.getResponseStatus(), ex.getMessage());
+        return new ResponseEntity<>(response, ex.getResponseStatus().getHttpStatus());
+    }
+
+    @ExceptionHandler(ResourceAlreadyExistsException.class)
+    public ResponseEntity<ResponseDto<?>> handleResourceAlreadyExistsException(ResourceAlreadyExistsException ex) {
+        ResponseDto<?> response = new ResponseDto<>(ex.getResponseStatus(), ex.getMessage());
+        return new ResponseEntity<>(response, ex.getResponseStatus().getHttpStatus());
+    }
+
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ResponseEntity<ResponseDto<?>> handleResourceNotFoundException(ResourceNotFoundException ex) {
+        ResponseDto<?> response = new ResponseDto<>(ex.getResponseStatus(), ex.getMessage());
+        return new ResponseEntity<>(response, ex.getResponseStatus().getHttpStatus());
+    }
+
+    // Fallback for ApiException thrown directly (not one of the subclasses above),
+    // so its ResponseStatus code/HTTP status is honored instead of falling through
+    // to the generic 500 handler.
+    @ExceptionHandler(ApiException.class)
+    public ResponseEntity<ResponseDto<?>> handleApiException(ApiException ex) {
+        ResponseDto<?> response = new ResponseDto<>(ex.getResponseStatus(), ex.getMessage());
+        return new ResponseEntity<>(response, ex.getResponseStatus().getHttpStatus());
+    }
+
+}
