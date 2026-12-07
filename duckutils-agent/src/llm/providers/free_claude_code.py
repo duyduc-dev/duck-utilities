@@ -27,6 +27,9 @@ logger = get_logger(__name__)
 # Seconds to wait after each 429, when the server does not say how long
 RATE_LIMIT_WAITS = (15, 30, 60, 60, 120)
 
+# Words in a 400 error -> the request field to leave out
+_REFUSABLE = {"max_output_tokens": "max_tokens", "max_tokens": "max_tokens", "temperature": "temperature"}
+
 
 def _retry_after(response: httpx.Response) -> float | None:
     try:
@@ -76,6 +79,38 @@ class FreeClaudeCodeProvider(BaseLLMProvider):
             })
         return formatted
 
+    async def _read_message(self, client: httpx.AsyncClient, payload: Dict[str, Any]) -> Dict[str, Any]:
+        """Call /v1/messages and collect the streamed text into a chat-style answer"""
+        text: List[str] = []
+        stop_reason = None
+        finished = False
+        async with client.stream("POST", "/v1/messages", json=payload) as response:
+            if response.is_error:
+                await response.aread()  # so the error message can be read
+                response.raise_for_status()
+            async for line in response.aiter_lines():
+                if not line.startswith("data:"):
+                    continue
+                event = json.loads(line[5:])
+                kind = event.get("type")
+                if kind == "content_block_delta" and event["delta"].get("type") == "text_delta":
+                    text.append(event["delta"]["text"])
+                elif kind == "message_delta":
+                    stop_reason = event["delta"].get("stop_reason")
+                elif kind == "message_stop":
+                    finished = True
+                elif kind == "error":
+                    raise RuntimeError(f"LLM stream failed: {event.get('error')}")
+        if not finished:
+            raise RuntimeError("LLM stream ended before the answer was complete")
+        return {
+            "choices": [{
+                "index": 0,
+                "message": {"role": "assistant", "content": "".join(text)},
+                "finish_reason": "length" if stop_reason == "max_tokens" else "stop",
+            }],
+        }
+
     async def chat_completion(
         self,
         request: ChatCompletionRequest,
@@ -84,14 +119,21 @@ class FreeClaudeCodeProvider(BaseLLMProvider):
 
         client = await self._get_client()
 
+        # Plain text goes to /v1/messages, the proxy's main format: its chat format
+        # fails with some models. Requests with tools keep the chat format.
+        use_messages = not request.tools
+
         # Prepare request
         payload = {
             "model": request.model,
             "messages": self._messages_to_openai_format(request.messages),
             "temperature": request.temperature,
             "max_tokens": request.max_tokens,
-            "stream": False,
+            "stream": use_messages,
         }
+        if use_messages:
+            payload["system"] = "\n\n".join(m.content for m in request.messages if m.role == "system")
+            payload["messages"] = [m for m in payload["messages"] if m["role"] != "system"]
 
         if request.tools:
             payload["tools"] = request.tools
@@ -106,9 +148,12 @@ class FreeClaudeCodeProvider(BaseLLMProvider):
         rate_limited = 0  # 429 answers, counted apart: they need long waits
         while True:
             try:
-                response = await client.post("/v1/chat/completions", json=payload)
-                response.raise_for_status()
-                data = response.json()
+                if use_messages:
+                    data = await self._read_message(client, payload)
+                else:
+                    response = await client.post("/v1/chat/completions", json=payload)
+                    response.raise_for_status()
+                    data = response.json()
 
                 # Sanitize usage dict to only include integer values
                 usage = data.get("usage")
@@ -141,8 +186,19 @@ class FreeClaudeCodeProvider(BaseLLMProvider):
                     logger.warning("llm_rate_limited", retry=rate_limited, wait_seconds=round(wait))
                     await asyncio.sleep(wait)
                     continue
+                detail = e.response.text[:500]
+                # Some models behind the proxy refuse a setting: drop it and ask again
+                refused = next((field for hint, field in _REFUSABLE.items()
+                                if status == 400 and hint in detail and field in payload), None)
+                if refused:
+                    del payload[refused]
+                    logger.warning("llm_setting_dropped", setting=refused, model=request.model)
+                    continue
                 if status < 500 or attempt >= self.max_retries:
-                    raise
+                    # Keep the proxy's own message: the default one does not say why
+                    raise httpx.HTTPStatusError(
+                        f"LLM request failed with {status}: {detail}", request=e.request, response=e.response
+                    ) from e
                 last_error = e
             except Exception as e:
                 if attempt >= self.max_retries:

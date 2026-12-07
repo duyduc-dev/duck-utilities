@@ -1,6 +1,7 @@
 """PDF tools for translation agent."""
 import asyncio
 import os
+import re
 import shutil
 import tempfile
 import time
@@ -12,7 +13,9 @@ import fitz  # PyMuPDF
 
 from src.core.config import get_settings
 from src.core.logging import get_logger
+from src.prompts.pdf_translation import SYSTEM_PROMPT, USER_PROMPT
 from src.services.file_content_service import FileContentService
+from src.tools.pdf import layout
 
 logger = get_logger(__name__)
 
@@ -52,51 +55,24 @@ async def download_pdf(
 
 
 async def extract_pdf_content(local_pdf_path: str) -> dict[str, Any]:
-    """Extract text and layout information from PDF using PyMuPDF."""
-    doc = fitz.open(local_pdf_path)
-    pages = []
-
-    for page_num in range(len(doc)):
-        page = doc[page_num]
-        text = page.get_text("text")
-
-        # Get page dimensions
-        width, height = page.rect.width, page.rect.height
-
-        # Get text blocks with positions using PyMuPDF
-        text_blocks = []
-        blocks = page.get_text("dict")["blocks"]
-        for block in blocks:
-            if "lines" in block:
-                for line in block["lines"]:
-                    line_text = ""
-                    line_bbox = [float('inf'), float('inf'), float('-inf'), float('-inf')]
-                    for span in line["spans"]:
-                        line_text += span["text"]
-                        line_bbox[0] = min(line_bbox[0], span["bbox"][0])
-                        line_bbox[1] = min(line_bbox[1], span["bbox"][1])
-                        line_bbox[2] = max(line_bbox[2], span["bbox"][2])
-                        line_bbox[3] = max(line_bbox[3], span["bbox"][3])
-                    if line_text.strip():
-                        text_blocks.append({
-                            "text": line_text.strip(),
-                            "bbox": line_bbox,  # (x0, y0, x1, y1)
-                            "font_size": line["spans"][0]["size"] if line["spans"] else 12,
-                            "font": line["spans"][0]["font"] if line["spans"] else "Helvetica",
-                            "color": line["spans"][0]["color"] if line["spans"] else 0,
-                        })
-
-        pages.append({
-            "page_num": page_num + 1,
-            "width": width,
-            "height": height,
-            "text": text,
-            "text_blocks": text_blocks,
-        })
-
-    doc.close()
-
+    """Extract the paragraphs to translate, with their position and style."""
+    with fitz.open(local_pdf_path) as doc:
+        pages = [
+            {"page_num": number + 1, **layout.extract_page(page)}
+            for number, page in enumerate(doc)
+        ]
+    layout.drop_references(pages)
     return {"pages": pages, "total_pages": len(pages)}
+
+
+_LANGUAGES = {
+    "auto": "the language of the text", "de": "German", "en": "English", "es": "Spanish", "fr": "French",
+    "ja": "Japanese", "ko": "Korean", "vi": "Vietnamese", "zh": "Chinese",
+}
+
+
+def _language_name(code: str) -> str:
+    return _LANGUAGES.get(code.lower(), code)
 
 
 async def _translate_lines(
@@ -106,32 +82,69 @@ async def _translate_lines(
     provider,
     model: str,
 ) -> list[str]:
-    """Translate some lines with a single LLM call. Returns exactly one string per line."""
+    """Translate some paragraphs with a single LLM call. Returns one string per paragraph."""
     from src.llm.types import ChatCompletionRequest, ChatMessage
 
-    prompt = f"""Translate the following text segments from {source_language} to {target_language}.
-Preserve the meaning and tone. Return translations in order, separated by '|||SEPARATOR|||'.
+    languages = {
+        "source_language": _language_name(source_language),
+        "target_language": _language_name(target_language),
+    }
+    translated: dict[int, str] = {}
+    pending = list(range(len(texts)))
+    for _ in range(2):  # the second round repeats only the paragraphs that came back wrong
+        numbered = "\n".join(f"[[{n + 1}]] {texts[i]}" for n, i in enumerate(pending))
+        request = ChatCompletionRequest(
+            model=model,
+            messages=[
+                ChatMessage(role="system", content=SYSTEM_PROMPT.format(**languages)),
+                ChatMessage(role="user", content=USER_PROMPT.format(paragraphs=numbered, **languages)),
+            ],
+            temperature=0.3,
+            max_tokens=8000,
+        )
+        response = await provider.chat_completion(request)
+        reply = response.choices[0]["message"]["content"] if response.choices else ""
+        pieces = re.split(r"\[\[(\d+)\]\]", reply or "")
+        # Matched by number, so a missing paragraph never moves the others
+        found = {int(number): " ".join(text.split()) for number, text in zip(pieces[1::2], pieces[2::2])}
 
-Text segments:
-{chr(10).join([f'{i+1}. {text}' for i, text in enumerate(texts)])}"""
+        wrong = []
+        for n, i in enumerate(pending):
+            text = found.get(n + 1, "")
+            if text:
+                translated[i] = text
+            if not text or _looks_wrong(texts[i], text):
+                wrong.append(i)
+        pending = wrong
+        if not pending:
+            break
 
-    request = ChatCompletionRequest(
-        model=model,
-        messages=[
-            ChatMessage(role="system", content="You are a professional translator. Return translations in order separated by '|||SEPARATOR|||'."),
-            ChatMessage(role="user", content=prompt)
-        ],
-        temperature=0.3,
-        max_tokens=8000,
-    )
+    if not translated:
+        raise RuntimeError("The model did not return any translation in the expected format")
+    if pending:
+        logger.warning("translation_problem_paragraphs", sent=len(texts), problems=len(pending))
+    return [translated.get(i, "") for i in range(len(texts))]
 
-    response = await provider.chat_completion(request)
-    translated_all = response.choices[0]["message"]["content"].strip() if response.choices else ""
-    parts = [" ".join(part.split()) for part in translated_all.removesuffix("|||SEPARATOR|||").split("|||SEPARATOR|||")]
-    if len(parts) != len(texts):
-        logger.warning("translation_count_mismatch", sent=len(texts), received=len(parts))
-    # Pad or cut, so a wrong count in one batch cannot shift the lines of the next ones
-    return (parts + [""] * len(texts))[:len(texts)]
+
+_CJK = re.compile("[぀-ヿ一-鿿]")
+
+
+def _looks_wrong(source: str, translation: str) -> bool:
+    """For Vietnamese and English: stray Chinese characters, or a long paragraph left as it was."""
+    if _CJK.search(translation) and not _CJK.search(source):
+        return True
+    return len(source.split()) > 8 and translation == " ".join(source.split())
+
+
+def _batches(texts: list[str], max_chars: int) -> list[list[str]]:
+    batches, size = [], 0
+    for text in texts:
+        if not batches or size + len(text) > max_chars:
+            batches.append([])
+            size = 0
+        batches[-1].append(text)
+        size += len(text)
+    return batches
 
 
 async def translate_content(
@@ -142,7 +155,7 @@ async def translate_content(
     on_page: Callable[..., Awaitable[None]] | None = None,
     done_pages: dict[int, list[str]] | None = None,  # already translated: page -> line by line
 ) -> dict[str, Any]:
-    """Translate pages in batches of lines, at most `pdf_translation_concurrency` requests at a time."""
+    """Translate pages in batches of paragraphs, at most `pdf_translation_concurrency` requests at a time."""
     # Use the free_claude_code provider
     from src.llm.providers import PROVIDER_BUILDERS
     from src.llm.types import ModelConfig, ModelProvider
@@ -168,7 +181,6 @@ async def translate_content(
         reused = (done_pages or {}).get(page["page_num"])
         if reused is not None:
             texts = []  # nothing to send
-        size = settings.pdf_translation_batch_lines
         started = None
 
         async def translate_batch(batch):
@@ -181,7 +193,8 @@ async def translate_content(
                     batch, source_language, target_language, provider, settings.default_model
                 )
 
-        batches = [asyncio.create_task(translate_batch(texts[i:i + size])) for i in range(0, len(texts), size)]
+        batches = [asyncio.create_task(translate_batch(batch))
+                   for batch in _batches(texts, settings.pdf_translation_batch_chars)]
         try:
             results = await asyncio.gather(*batches)
         except Exception as exc:
@@ -217,49 +230,20 @@ async def translate_content(
 
 
 async def rebuild_pdf(local_pdf_path: str, translated_content: dict[str, Any], target_language: str) -> dict[str, str]:
-    """Rebuild PDF with translated text preserving layout using TextWriter for proper Unicode support."""
-    doc = fitz.open(local_pdf_path)
+    """Write the translations into a copy of the original, leaving everything else as it is."""
     temp_dir = Path(tempfile.gettempdir()) / "pdf_translation"
-    output_path = temp_dir / f"translated_{Path(local_pdf_path).name}"
+    temp_dir.mkdir(parents=True, exist_ok=True)
+    # A new folder per run, so two runs cannot overwrite each other's output
+    output_path = Path(tempfile.mkdtemp(dir=temp_dir)) / f"translated_{Path(local_pdf_path).name}"
 
-    # Create a font that supports Unicode (use built-in helv which works with TextWriter)
-    # TextWriter with Font object properly handles Unicode including Vietnamese diacritics
-    unicode_font = fitz.Font("helv")
-
-    for page_idx, page_data in enumerate(translated_content["pages"]):
-        page = doc[page_idx]
-
-        # Create TextWriter for this page
-        tw = fitz.TextWriter(page.rect)
-
-        for block in page_data["text_blocks"]:
-            if "translated_text" in block and block["translated_text"]:
-                # Get the original text position
-                bbox = block["bbox"]
-                fontsize = block.get("font_size", 12)
-
-                # Calculate position (TextWriter uses baseline)
-                x = bbox[0]
-                y = bbox[1] + fontsize  # baseline position
-
-                # Remove old text (redact)
-                rect = fitz.Rect(bbox[0], bbox[1], bbox[2], bbox[3])
-                page.add_redact_annot(rect, fill=(1, 1, 1))
-                page.apply_redactions()
-
-                # Insert new text using TextWriter (proper Unicode support)
-                tw.append(
-                    (x, y),
-                    block["translated_text"],
-                    fontsize=fontsize,
-                    font=unicode_font,
-                )
-
-        # Write all text for this page with black color
-        tw.write_text(page, color=(0, 0, 0))
-
-    doc.save(str(output_path))
-    doc.close()
+    with fitz.open(local_pdf_path) as doc:
+        shrunk = sum(
+            layout.write_page(doc[index], page["text_blocks"])
+            for index, page in enumerate(translated_content["pages"])
+        )
+        doc.subset_fonts()  # keep only the characters used, or the file gets very large
+        doc.save(str(output_path), garbage=4, deflate=True)
+    logger.info("pdf_rebuilt", paragraphs_with_smaller_font=shrunk)
 
     return {"output_path": str(output_path)}
 

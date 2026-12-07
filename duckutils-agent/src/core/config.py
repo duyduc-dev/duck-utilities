@@ -92,7 +92,7 @@ class Settings(BaseSettings):
     requirement_visual_max_attempts: int = 2
 
     # PDF translation: pages sent to the LLM at the same time
-    pdf_translation_batch_lines: int = Field(default=40, ge=1)  # lines per LLM request
+    pdf_translation_batch_chars: int = Field(default=3000, ge=1)  # source text per LLM request
     pdf_translation_concurrency: int = Field(default=4, ge=1)
 
     # Tools
