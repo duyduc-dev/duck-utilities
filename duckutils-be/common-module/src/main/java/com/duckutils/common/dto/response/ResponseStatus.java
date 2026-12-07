@@ -29,7 +29,12 @@ public enum ResponseStatus {
     FORBIDDEN("403000", "Access denied.", HttpStatus.FORBIDDEN),
     ACCOUNT_DISABLED("403001", "Account is disabled", HttpStatus.FORBIDDEN),
 
-    INTERNAL_SERVER_ERROR("500000", "Internal Server Error", HttpStatus.INTERNAL_SERVER_ERROR);
+    METHOD_NOT_ALLOWED("405000", "Method Not Allowed", HttpStatus.METHOD_NOT_ALLOWED),
+
+    UNSUPPORTED_MEDIA_TYPE("415000", "Unsupported Media Type", HttpStatus.UNSUPPORTED_MEDIA_TYPE),
+
+    INTERNAL_SERVER_ERROR("500000", "Internal Server Error", HttpStatus.INTERNAL_SERVER_ERROR),
+    EXTERNAL_SERVICE_ERROR("502000", "External service error", HttpStatus.BAD_GATEWAY);
 
     private final String code;
     private final String message;

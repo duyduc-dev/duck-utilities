@@ -2,7 +2,13 @@ package com.duckutils.storage.services;
 
 import com.duckutils.common.exceptions.ResourceAlreadyExistsException;
 import com.duckutils.common.exceptions.ResourceNotFoundException;
-import com.duckutils.storage.dto.StorageDtos;
+import com.duckutils.storage.dto.BucketResponse;
+import com.duckutils.storage.dto.CreateBucketRequest;
+import com.duckutils.storage.dto.FileDownloadResponse;
+import com.duckutils.storage.dto.ObjectResponse;
+import com.duckutils.storage.dto.PresignedUrlRequest;
+import com.duckutils.storage.dto.PresignedUrlResponse;
+import com.duckutils.storage.dto.UploadObjectRequest;
 import com.duckutils.storage.entities.StorageBucket;
 import com.duckutils.storage.entities.StorageObject;
 import com.duckutils.storage.repositories.StorageBucketRepository;
@@ -72,12 +78,14 @@ public class StorageService {
                 .region(Region.of(s3Region))
                 .credentialsProvider(StaticCredentialsProvider.create(
                         AwsBasicCredentials.create(s3AccessKey, s3SecretKey)))
-                .forcePathStyle(forcePathStyle)
+                .serviceConfiguration(software.amazon.awssdk.services.s3.S3Configuration.builder()
+                        .pathStyleAccessEnabled(forcePathStyle)
+                        .build())
                 .build();
     }
 
     @Transactional
-    public StorageDtos.BucketResponse createBucket(StorageDtos.CreateBucketRequest request) {
+    public BucketResponse createBucket(CreateBucketRequest request) {
         if (bucketRepository.existsByName(request.getName())) {
             throw new ResourceAlreadyExistsException("Bucket already exists: " + request.getName());
         }
@@ -96,7 +104,8 @@ public class StorageService {
 
         // Create bucket in S3
         try (S3Client client = s3Client()) {
-            client.createBucket(CreateBucketRequest.builder().bucket(request.getName()).build());
+            client.createBucket(software.amazon.awssdk.services.s3.model.CreateBucketRequest.builder()
+                    .bucket(request.getName()).build());
         } catch (S3Exception e) {
             log.warn("Failed to create bucket in S3: {}", e.getMessage());
             // Continue anyway - bucket might already exist
@@ -105,26 +114,26 @@ public class StorageService {
         return mapToBucketResponse(bucket);
     }
 
-    public StorageDtos.BucketResponse getBucket(UUID bucketId) {
+    public BucketResponse getBucket(UUID bucketId) {
         StorageBucket bucket = bucketRepository.findById(bucketId)
                 .orElseThrow(() -> new ResourceNotFoundException("Bucket not found: " + bucketId));
         return mapToBucketResponse(bucket);
     }
 
-    public StorageDtos.BucketResponse getBucketByName(String name) {
+    public BucketResponse getBucketByName(String name) {
         StorageBucket bucket = bucketRepository.findByName(name)
                 .orElseThrow(() -> new ResourceNotFoundException("Bucket not found: " + name));
         return mapToBucketResponse(bucket);
     }
 
-    public List<StorageDtos.BucketResponse> listBuckets() {
+    public List<BucketResponse> listBuckets() {
         return bucketRepository.findAll().stream()
                 .map(this::mapToBucketResponse)
                 .collect(Collectors.toList());
     }
 
     @Transactional
-    public StorageDtos.ObjectResponse uploadObject(StorageDtos.UploadObjectRequest request, MultipartFile file) throws IOException {
+    public ObjectResponse uploadObject(UploadObjectRequest request, MultipartFile file) throws IOException {
         StorageBucket bucket = bucketRepository.findById(request.getBucketId())
                 .orElseThrow(() -> new ResourceNotFoundException("Bucket not found: " + request.getBucketId()));
 
@@ -163,7 +172,7 @@ public class StorageService {
     }
 
     @Transactional
-    public StorageDtos.ObjectResponse registerObject(StorageDtos.UploadObjectRequest request) {
+    public ObjectResponse registerObject(UploadObjectRequest request) {
         StorageBucket bucket = bucketRepository.findById(request.getBucketId())
                 .orElseThrow(() -> new ResourceNotFoundException("Bucket not found: " + request.getBucketId()));
 
@@ -185,7 +194,7 @@ public class StorageService {
         return mapToObjectResponse(object);
     }
 
-    public StorageDtos.ObjectResponse getObject(UUID bucketId, String path) {
+    public ObjectResponse getObject(UUID bucketId, String path) {
         StorageObject object = objectRepository.findByBucketAndPath(
                         bucketRepository.findById(bucketId).orElseThrow(), path)
                 .orElseThrow(() -> new ResourceNotFoundException("Object not found: " + path));
@@ -197,7 +206,7 @@ public class StorageService {
         return mapToObjectResponse(object);
     }
 
-    public List<StorageDtos.ObjectResponse> listObjects(UUID bucketId, String prefix) {
+    public List<ObjectResponse> listObjects(UUID bucketId, String prefix) {
         if (prefix != null && !prefix.isEmpty()) {
             return objectRepository.findByBucketIdAndPathPrefix(bucketId, prefix).stream()
                     .map(this::mapToObjectResponse)
@@ -208,7 +217,7 @@ public class StorageService {
                 .collect(Collectors.toList());
     }
 
-    public StorageDtos.PresignedUrlResponse generatePresignedUrl(StorageDtos.PresignedUrlRequest request) {
+    public PresignedUrlResponse generatePresignedUrl(PresignedUrlRequest request) {
         StorageBucket bucket = bucketRepository.findById(request.getBucketId())
                 .orElseThrow(() -> new ResourceNotFoundException("Bucket not found: " + request.getBucketId()));
 
@@ -237,7 +246,7 @@ public class StorageService {
                 url = presigner.presignGetObject(presignRequest).url();
             }
 
-            return StorageDtos.PresignedUrlResponse.builder()
+            return PresignedUrlResponse.builder()
                     .url(url.toString())
                     .httpMethod(httpMethod)
                     .expiresAt(Instant.now().plusSeconds(expiresIn * 60L).toEpochMilli())
@@ -269,7 +278,7 @@ public class StorageService {
     }
 
     @Transactional
-    public StorageDtos.FileDownloadResponse downloadFile(UUID bucketId, String path) throws IOException {
+    public FileDownloadResponse downloadFile(UUID bucketId, String path) throws IOException {
         StorageObject object = objectRepository.findByBucketAndPath(
                         bucketRepository.findById(bucketId).orElseThrow(), path)
                 .orElseThrow(() -> new ResourceNotFoundException("Object not found: " + path));
@@ -289,7 +298,7 @@ public class StorageService {
             content = client.getObject(getRequest).readAllBytes();
         }
 
-        return StorageDtos.FileDownloadResponse.builder()
+        return FileDownloadResponse.builder()
                 .objectId(object.getId())
                 .originalFilename(object.getOriginalFilename())
                 .contentType(object.getContentType())
@@ -309,8 +318,8 @@ public class StorageService {
         });
     }
 
-    private StorageDtos.BucketResponse mapToBucketResponse(StorageBucket bucket) {
-        return StorageDtos.BucketResponse.builder()
+    private BucketResponse mapToBucketResponse(StorageBucket bucket) {
+        return BucketResponse.builder()
                 .id(bucket.getId())
                 .name(bucket.getName())
                 .displayName(bucket.getDisplayName())
@@ -324,8 +333,8 @@ public class StorageService {
                 .build();
     }
 
-    private StorageDtos.ObjectResponse mapToObjectResponse(StorageObject object) {
-        return StorageDtos.ObjectResponse.builder()
+    private ObjectResponse mapToObjectResponse(StorageObject object) {
+        return ObjectResponse.builder()
                 .id(object.getId())
                 .bucketId(object.getBucket().getId())
                 .bucketName(object.getBucket().getName())

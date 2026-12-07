@@ -1,10 +1,11 @@
 """Main entry point for DuckUtils Agent"""
 import asyncio
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from src.api.router import api_router
 from src.core.config import get_settings
@@ -32,7 +33,7 @@ async def lifespan(app: FastAPI):
         print(f"Warning: Could not initialize database: {e}")
 
     # Create Postgres checkpointer
-    async with AsyncPostgresSaver.from_conn_string(settings.database_url.replace("postgresql+asyncpg", "postgresql")) as checkpointer:
+    async with AsyncPostgresSaver.from_conn_string(settings.database_url_sync) as checkpointer:
         await checkpointer.setup()
 
         # Build the LangGraph orchestrator with deps and checkpointer
@@ -50,18 +51,6 @@ async def lifespan(app: FastAPI):
         finally:
             await chat_service.shutdown()
             await close_db()
-
-    # Create chat service
-    chat_service = ChatService(graph, settings)
-    app.state.settings = settings
-    app.state.chat_service = chat_service
-
-    print(f"Service ready (env={settings.app_env})")
-    try:
-        yield
-    finally:
-        await chat_service.shutdown()
-        await close_db()
 
 
 def create_app() -> FastAPI:
@@ -94,6 +83,12 @@ def create_app() -> FastAPI:
     # Include routers
     app.include_router(api_router, prefix=settings.api_prefix)
 
+    # Manual test page; not served in production
+    if settings.app_env != "prod":
+        @app.get("/demo", include_in_schema=False)
+        async def demo():
+            return FileResponse(Path(__file__).parent / "static" / "demo.html")
+
     return app
 
 
@@ -103,7 +98,7 @@ app = create_app()
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(
-        "main:app",
+        "src.main:app",
         host=settings.host,
         port=settings.port,
         reload=settings.debug,

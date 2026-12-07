@@ -17,9 +17,6 @@ Thumbs.db
 *.log
 logs/
 
-# Docker
-docker-compose.override.yml
-
 # Build outputs
 duckutils-fe/dist/
 duckutils-fe/node_modules/

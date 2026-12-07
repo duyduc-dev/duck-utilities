@@ -13,6 +13,8 @@ import java.util.Map;
 @AllArgsConstructor
 public class PdfTranslationRequest {
 
+    private String threadId;
+
     // Local mode: provide localPath directly
     private String localPath;
 

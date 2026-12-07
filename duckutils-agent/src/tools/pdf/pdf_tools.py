@@ -1,5 +1,7 @@
 """PDF tools for translation agent."""
+import asyncio
 import os
+import shutil
 import tempfile
 from pathlib import Path
 from typing import Any, Literal
@@ -8,6 +10,7 @@ import boto3
 import fitz  # PyMuPDF
 
 from src.core.config import get_settings
+from src.services.file_content_service import FileContentService
 
 
 async def download_pdf(
@@ -17,35 +20,31 @@ async def download_pdf(
     settings = None
 ) -> dict[str, str]:
     """
-    Get local PDF path - supports two modes:
-    1. Local mode: Provide local_path directly (read from local filesystem)
-    2. S3 mode: Provide source_bucket + source_path (download from S3/MinIO)
+    Get a local PDF path. FILE_STORAGE_MODE selects the source:
+    - local: local_path (or source_path) inside FILE_STORAGE_ROOT_PATH
+    - api: source_bucket + source_path, downloaded from the backend
     """
+    settings = settings or get_settings()
+    files = FileContentService(settings)
     temp_dir = Path(tempfile.gettempdir()) / "pdf_translation"
     temp_dir.mkdir(parents=True, exist_ok=True)
 
-    # Mode 1: Local file - use directly
-    if local_path:
-        path = Path(local_path).expanduser().resolve()
-        if not path.exists():
-            raise FileNotFoundError(f"Local file not found: {local_path}")
+    if settings.file_storage_mode == "local":
+        requested = local_path or source_path
+        if not requested:
+            raise ValueError("local_path or source_path is required in local mode")
+        path = files.local_path(requested)
+        if not path.is_file():
+            raise FileNotFoundError(f"Local file not found: {requested}")
         return {"local_path": str(path)}
 
-    # Mode 2: S3/MinIO - download
-    if source_bucket and source_path and settings:
-        s3_client = boto3.client(
-            's3',
-            endpoint_url=settings.storage_endpoint,
-            aws_access_key_id=settings.storage_access_key,
-            aws_secret_access_key=settings.storage_secret_key,
-            region_name=settings.storage_region,
-        )
-
-        local_file = temp_dir / f"{os.path.basename(source_path)}"
-        s3_client.download_file(source_bucket, source_path, str(local_file))
-        return {"local_path": str(local_file)}
-
-    raise ValueError("Either local_path OR (source_bucket + source_path) must be provided")
+    if not source_path:
+        raise ValueError("source_bucket and source_path are required in api mode")
+    content = await files.read_bytes(source_path, bucket=source_bucket)
+    # A new folder per download, so two runs cannot overwrite each other's input
+    local_file = Path(tempfile.mkdtemp(dir=temp_dir)) / Path(source_path).name
+    local_file.write_bytes(content)
+    return {"local_path": str(local_file)}
 
 
 async def extract_pdf_content(local_pdf_path: str) -> dict[str, Any]:
@@ -96,16 +95,59 @@ async def extract_pdf_content(local_pdf_path: str) -> dict[str, Any]:
     return {"pages": pages, "total_pages": len(pages)}
 
 
+async def _translate_page(
+    page: dict[str, Any],
+    source_language: str,
+    target_language: str,
+    provider,
+    model: str,
+) -> dict[str, Any]:
+    """Translate the text blocks of one page with a single LLM call."""
+    from src.llm.types import ChatCompletionRequest, ChatMessage
+
+    texts = [block["text"] for block in page["text_blocks"] if block["text"].strip()]
+    translated_texts: list[str] = []
+
+    if texts:
+        prompt = f"""Translate the following text segments from {source_language} to {target_language}.
+Preserve the meaning and tone. Return translations in order, separated by '|||SEPARATOR|||'.
+
+Text segments:
+{chr(10).join([f'{i+1}. {text}' for i, text in enumerate(texts)])}"""
+
+        request = ChatCompletionRequest(
+            model=model,
+            messages=[
+                ChatMessage(role="system", content="You are a professional translator. Return translations in order separated by '|||SEPARATOR|||'."),
+                ChatMessage(role="user", content=prompt)
+            ],
+            temperature=0.3,
+            max_tokens=8000,
+        )
+
+        response = await provider.chat_completion(request)
+        translated_all = response.choices[0]["message"]["content"].strip() if response.choices else ""
+        translated_texts = translated_all.split("|||SEPARATOR|||")
+
+    # Map translations back to blocks
+    translations = iter(translated_texts)
+    translated_blocks = [
+        {**block, "translated_text": next(translations, "").strip() if block["text"].strip() else ""}
+        for block in page["text_blocks"]
+    ]
+    return {**page, "text_blocks": translated_blocks}
+
+
 async def translate_content(
     extracted_content: dict[str, Any],
     source_language: str,
     target_language: str,
     settings
 ) -> dict[str, Any]:
-    """Translate extracted text using LLM - batch multiple pages per call for efficiency."""
+    """Translate pages in parallel, at most `pdf_translation_concurrency` at a time."""
     # Use the free_claude_code provider
     from src.llm.providers import PROVIDER_BUILDERS
-    from src.llm.types import ModelConfig, ModelProvider, ChatCompletionRequest, ChatMessage
+    from src.llm.types import ModelConfig, ModelProvider
 
     config = ModelConfig(
         provider=ModelProvider.FREE_CLAUDE_CODE,
@@ -115,69 +157,24 @@ async def translate_content(
     )
 
     provider = PROVIDER_BUILDERS["free_claude_code"](config)
+    limit = asyncio.Semaphore(settings.pdf_translation_concurrency)
 
-    translated_pages = []
-
-    # Process pages in batches of 3 to reduce LLM calls
-    BATCH_SIZE = 3
-    pages = extracted_content["pages"]
-
-    for batch_start in range(0, len(pages), BATCH_SIZE):
-        batch_pages = pages[batch_start:batch_start + BATCH_SIZE]
-
-        # Collect all text blocks from batch pages
-        batch_texts = []  # list of (page_idx, block_idx, text)
-        for page_idx, page in enumerate(batch_pages):
-            for block_idx, block in enumerate(page["text_blocks"]):
-                if block["text"].strip():
-                    batch_texts.append((page_idx, block_idx, block["text"]))
-
-        if batch_texts:
-            # Translate all text blocks in this batch
-            prompt = f"""Translate the following text segments from {source_language} to {target_language}.
-Preserve the meaning and tone. Return translations in order, separated by '|||SEPARATOR|||'.
-
-Text segments:
-{chr(10).join([f'{i+1}. {text}' for i, (_, _, text) in enumerate(batch_texts)])}"""
-
-            request = ChatCompletionRequest(
-                model=settings.default_model,
-                messages=[
-                    ChatMessage(role="system", content="You are a professional translator. Return translations in order separated by '|||SEPARATOR|||'."),
-                    ChatMessage(role="user", content=prompt)
-                ],
-                temperature=0.3,
-                max_tokens=8000,
+    async def translate(page):
+        async with limit:
+            return await _translate_page(
+                page, source_language, target_language, provider, settings.default_model
             )
 
-            response = await provider.chat_completion(request)
-            translated_all = response.choices[0]["message"]["content"].strip() if response.choices else ""
-            translated_texts = translated_all.split("|||SEPARATOR|||")
-        else:
-            translated_texts = []
-
-        # Map translations back to blocks
-        text_idx = 0
-        for page_idx, page in enumerate(batch_pages):
-            translated_blocks = []
-            for block_idx, block in enumerate(page["text_blocks"]):
-                if block["text"].strip() and text_idx < len(translated_texts):
-                    translated_text = translated_texts[text_idx].strip()
-                    text_idx += 1
-                else:
-                    translated_text = ""
-
-                translated_blocks.append({
-                    **block,
-                    "translated_text": translated_text,
-                })
-
-            translated_pages.append({
-                **page,
-                "text_blocks": translated_blocks,
-            })
-
-    await provider.close()
+    tasks = [asyncio.create_task(translate(page)) for page in extracted_content["pages"]]
+    try:
+        # gather returns results in page order, whichever finishes first
+        translated_pages = await asyncio.gather(*tasks)
+    finally:
+        # If one page failed, stop the others before closing the client
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        await provider.close()
 
     return {"pages": translated_pages, "total_pages": len(translated_pages)}
 
@@ -231,7 +228,13 @@ async def rebuild_pdf(local_pdf_path: str, translated_content: dict[str, Any], t
 
 
 async def upload_pdf(local_pdf_path: str, target_bucket: str, target_path: str, settings) -> dict[str, str]:
-    """Upload translated PDF to S3-compatible storage."""
+    """Save the translated PDF: to the storage folder in local mode, else to S3-compatible storage."""
+    if settings.file_storage_mode == "local":
+        target = FileContentService(settings).local_path(f"{target_bucket}/{target_path}")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(local_pdf_path, target)
+        return {"download_url": str(target)}
+
     s3_client = boto3.client(
         's3',
         endpoint_url=settings.storage_endpoint,

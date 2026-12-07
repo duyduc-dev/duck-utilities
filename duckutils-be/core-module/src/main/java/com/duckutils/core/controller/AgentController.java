@@ -5,7 +5,7 @@ import com.duckutils.agentgateway.dto.AgentChatResponse;
 import com.duckutils.agentgateway.dto.AgentRunStatus;
 import com.duckutils.agentgateway.dto.AgentWorkflow;
 import com.duckutils.agentgateway.dto.PdfTranslationRequest;
-import com.duckutils.common.dto.ResponseDto;
+import com.duckutils.common.dto.response.ResponseDto;
 import com.duckutils.core.facade.AgentFacade;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;

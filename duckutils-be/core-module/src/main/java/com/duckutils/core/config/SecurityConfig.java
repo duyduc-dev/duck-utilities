@@ -1,5 +1,6 @@
 package com.duckutils.core.config;
 
+import com.duckutils.core.service.ApiKeyAuthenticationFilter;
 import com.duckutils.core.service.JwtAuthenticationFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
@@ -50,7 +51,9 @@ public class SecurityConfig {
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 )
                 .authenticationProvider(authenticationProvider())
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(new ApiKeyAuthenticationFilter(appConfig.getInternalApiKey()),
+                        UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }

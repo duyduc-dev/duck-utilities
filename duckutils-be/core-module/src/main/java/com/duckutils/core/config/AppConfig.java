@@ -13,6 +13,8 @@ public class AppConfig {
 
     private CorsConfig cors = new CorsConfig();
     private JwtConfig jwt = new JwtConfig();
+    /** Shared with the agent service; empty disables API key access. */
+    private String internalApiKey = "";
 
     @Data
     public static class CorsConfig {

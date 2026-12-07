@@ -8,8 +8,7 @@ A monorepo containing three services for building everyday utility applications:
 duck_utilitis/
 ├── duckutils-fe/     # Frontend - React + TypeScript + Vite + TailwindCSS + shadcn/ui
 ├── duckutils-be/     # Backend - Java Spring Boot + PostgreSQL
-├── duckutils-agent/  # Agent - Python FastAPI + LangGraph + PostgreSQL
-└── docker-compose.yml # Shared infrastructure
+└── duckutils-agent/  # Agent - Python FastAPI + LangGraph + PostgreSQL
 ```
 
 ## Services
@@ -19,7 +18,7 @@ duck_utilitis/
 - **Styling**: TailwindCSS v4 + shadcn/ui (Base UI)
 - **State Management**: React Compiler for automatic memoization
 - **Package Manager**: pnpm
-- **Port**: 5173 (dev), 80 (prod via nginx)
+- **Port**: 5173 (dev)
 
 **Quick Start:**
 ```bash
@@ -51,7 +50,7 @@ mvn spring-boot:run
 - **Vector Store**: ChromaDB / pgvector
 - **LLM Providers**: OpenAI, Anthropic, Gemini, Azure OpenAI
 - **Package Manager**: uv
-- **Port**: 8000
+- **Port**: 8002
 
 **Quick Start:**
 ```bash
@@ -62,26 +61,12 @@ uv run python src/main.py
 
 ## Infrastructure
 
-All services share a single PostgreSQL and Redis instance managed via docker-compose:
-
-```bash
-# Start all infrastructure
-docker-compose up -d postgres redis
-
-# Start all services
-docker-compose up -d
-
-# View logs
-docker-compose logs -f
-
-# Stop all
-docker-compose down
-```
+All services share a single PostgreSQL and Redis instance. Install and run them locally.
 
 ## Development
 
 ### Prerequisites
-- Docker & Docker Compose
+- PostgreSQL 16 and Redis 7
 - Node.js 22+ (for frontend)
 - Java 21 + Maven 3.9+ (for backend)
 - Python 3.11+ + uv (for agent)
@@ -110,7 +95,7 @@ cp duckutils-agent/.env.example duckutils-agent/.env
 ## API Documentation
 
 - **Backend**: http://localhost:8080/swagger-ui.html
-- **Agent**: http://localhost:8000/docs
+- **Agent**: http://localhost:8002/docs
 
 ## Testing
 
@@ -123,18 +108,6 @@ cd duckutils-be && mvn test
 
 # Agent
 cd duckutils-agent && uv run pytest
-```
-
-## Building for Production
-
-```bash
-# Build all Docker images
-docker-compose build
-
-# Or build individually
-cd duckutils-fe && docker build -t duckutils/duckutils-fe .
-cd duckutils-be && docker build -t duckutils/duckutils-be .
-cd duckutils-agent && docker build -t duckutils/duckutils-agent .
 ```
 
 ## License

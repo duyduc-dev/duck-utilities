@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 @Data
 public class AgentClientConfig {
 
-    private String baseUrl = "http://localhost:8001";
+    private String baseUrl = "http://localhost:8002/api/v1";
     private String apiKey;
     private int connectTimeoutSeconds = 30;
     private int readTimeoutSeconds = 300;

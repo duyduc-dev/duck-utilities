@@ -22,7 +22,13 @@ spring:
     locations: classpath:db/migration
     baseline-on-migrate: true
 
+agent:
+  client:
+    base-url: ${AGENT_URL:http://localhost:8002/api/v1}
+    api-key: ${INTERNAL_API_KEY:}
+
 app:
+  internal-api-key: ${INTERNAL_API_KEY:}
   cors:
     allowed-origins:
       - "http://localhost:5173"

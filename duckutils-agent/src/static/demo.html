@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DuckUtils Agent Demo</title>
+  <style>
+    body { font: 14px system-ui, sans-serif; margin: 0; padding: 16px; background: #f5f5f4; color: #1c1917; }
+    agent-demo { display: block; max-width: 1100px; margin: auto; }
+    section { background: #fff; border: 1px solid #e7e5e4; border-radius: 8px; padding: 14px; margin-bottom: 12px; }
+    h1 { font-size: 20px; } h2 { font-size: 15px; margin: 0 0 10px; }
+    label { display: inline-flex; flex-direction: column; gap: 3px; margin: 0 8px 8px 0; font-size: 12px; color: #57534e; }
+    input, textarea, select { font: inherit; padding: 6px 8px; border: 1px solid #d6d3d1; border-radius: 5px; }
+    textarea { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; font-size: 12px; }
+    button { font: inherit; padding: 6px 12px; margin: 0 6px 6px 0; border: 1px solid #d6d3d1; border-radius: 5px; background: #fafaf9; cursor: pointer; }
+    button.primary { background: #1c1917; color: #fff; border-color: #1c1917; }
+    button:disabled { opacity: .5; cursor: default; }
+    pre { background: #1c1917; color: #e7e5e4; padding: 10px; border-radius: 6px; overflow: auto; max-height: 320px; white-space: pre-wrap; word-break: break-word; margin: 8px 0 0; }
+    .badge { padding: 2px 8px; border-radius: 99px; background: #e7e5e4; font-size: 12px; }
+    .completed { background: #bbf7d0; } .failed { background: #fecaca; } .running { background: #fde68a; }
+  </style>
+</head>
+<body>
+  <agent-demo></agent-demo>
+  <script type="module">
+    import { LitElement, html } from 'https://cdn.jsdelivr.net/gh/lit/dist@3.2.1/core/lit-core.min.js'
+
+    const API = '/api/v1'
+    const DEFAULT_PAYLOAD = {
+      local_path: 'sample.pdf',
+      source_language: 'en',
+      target_language: 'vi',
+      target_bucket: 'output',
+      target_path: 'sample_vi.pdf',
+    }
+
+    class AgentDemo extends LitElement {
+      static properties = {
+        apiKey: { state: true }, userId: { state: true }, threadId: { state: true },
+        payload: { state: true }, response: { state: true }, events: { state: true },
+        steps: { state: true }, runStatus: { state: true }, running: { state: true },
+        method: { state: true }, path: { state: true }, body: { state: true },
+      }
+
+      constructor() {
+        super()
+        this.apiKey = ''
+        this.userId = 'demo-user'
+        this.threadId = ''
+        this.payload = JSON.stringify(DEFAULT_PAYLOAD, null, 2)
+        this.response = 'No request yet.'
+        this.events = []
+        this.steps = {}
+        this.runStatus = 'idle'
+        this.running = false
+        this.method = 'GET'
+        this.path = '/workflows'
+        this.body = ''
+      }
+
+      createRenderRoot() { return this }  // use the page styles
+
+      headers(hasBody) {
+        const h = { 'X-User-Id': this.userId }
+        if (this.apiKey) h['X-API-Key'] = this.apiKey
+        if (hasBody) h['Content-Type'] = 'application/json'
+        return h
+      }
+
+      async call(method, path, body) {
+        const started = performance.now()
+        this.response = `${method} ${API}${path} ...`
+        try {
+          const res = await fetch(API + path, { method, headers: this.headers(!!body), body: body || undefined })
+          const text = await res.text()
+          let pretty = text
+          try { pretty = JSON.stringify(JSON.parse(text), null, 2) } catch { /* not JSON */ }
+          const ms = Math.round(performance.now() - started)
+          this.response = `${method} ${API}${path} -> ${res.status} (${ms} ms)\n\n${pretty}`
+        } catch (err) {
+          this.response = `${method} ${API}${path} failed: ${err.message}`
+        }
+      }
+
+      addEvent(name, data) {
+        this.events = [...this.events, { time: new Date().toLocaleTimeString(), name, data }]
+      }
+
+      handle(name, data) {
+        this.addEvent(name, data)
+        if (name === 'run_queued') this.runStatus = 'queued'
+        if (name === 'run_started') this.runStatus = 'running'
+        if (name === 'run_completed') this.runStatus = 'completed'
+        if (name === 'run_failed') this.runStatus = 'failed'
+        if (data.step_id) this.steps = { ...this.steps, [data.step_id]: name.replace('step_', '') }
+      }
+
+      // EventSource cannot POST, so read the stream from fetch and split it into events
+      async startRun() {
+        let payload
+        try { payload = JSON.parse(this.payload) } catch (err) { this.addEvent('invalid_payload', err.message); return }
+        this.events = []
+        this.steps = {}
+        this.runStatus = 'connecting'
+        this.running = true
+        this.abort = new AbortController()
+        try {
+          const res = await fetch(`${API}/chat/stream`, {
+            method: 'POST',
+            headers: this.headers(true),
+            signal: this.abort.signal,
+            body: JSON.stringify({ workflow: 'pdf_translation', payload, thread_id: this.threadId || null }),
+          })
+          if (!res.ok) {
+            this.runStatus = 'failed'
+            this.addEvent(`http_${res.status}`, await res.text())
+            return
+          }
+          this.threadId = res.headers.get('X-Thread-Id') ?? this.threadId
+          const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
+          let buffer = ''
+          for (;;) {
+            const { value, done } = await reader.read()
+            if (done) break
+            buffer += value
+            const blocks = buffer.split(/\r?\n\r?\n/)
+            buffer = blocks.pop()
+            for (const block of blocks) {
+              const name = block.match(/^event: (.*)$/m)?.[1] ?? 'message'
+              const raw = [...block.matchAll(/^data: (.*)$/gm)].map((m) => m[1]).join('\n')
+              if (!raw) continue  // keepalive
+              let data = raw
+              try { data = JSON.parse(raw) } catch { /* plain text */ }
+              this.handle(name, data)
+            }
+          }
+          if (this.runStatus === 'running') this.runStatus = 'stream closed'
+        } catch (err) {
+          this.runStatus = err.name === 'AbortError' ? 'disconnected' : 'failed'
+          this.addEvent('client_error', err.message)
+        } finally {
+          this.running = false
+        }
+      }
+
+      input(label, prop, width = 200) {
+        return html`<label>${label}
+          <input style="width:${width}px" .value=${this[prop]} @input=${(e) => { this[prop] = e.target.value }}>
+        </label>`
+      }
+
+      render() {
+        return html`
+          <h1>DuckUtils Agent Demo</h1>
+
+          <section>
+            <h2>Connection</h2>
+            ${this.input('X-API-Key (empty if not set)', 'apiKey', 280)}
+            ${this.input('X-User-Id', 'userId')}
+            ${this.input('Thread ID (empty = new)', 'threadId', 280)}
+          </section>
+
+          <section>
+            <h2>SSE: PDF translation <span class="badge ${this.runStatus}">${this.runStatus}</span></h2>
+            <textarea rows="8" .value=${this.payload} @input=${(e) => { this.payload = e.target.value }}></textarea>
+            <button class="primary" ?disabled=${this.running} @click=${this.startRun}>Start run</button>
+            <button ?disabled=${!this.running} @click=${() => this.abort.abort()}>Disconnect</button>
+            <div>${Object.entries(this.steps).map(([id, state]) => html`<span class="badge ${state}">${id}: ${state}</span> `)}</div>
+            <pre>${this.events.length
+              ? this.events.map((e) => `${e.time}  ${e.name}  ${JSON.stringify(e.data)}\n`)
+              : 'No events yet.'}</pre>
+          </section>
+
+          <section>
+            <h2>HTTP</h2>
+            <button @click=${() => this.call('GET', '/health')}>Health</button>
+            <button @click=${() => this.call('GET', '/workflows')}>Workflows</button>
+            <button ?disabled=${!this.threadId} @click=${() => this.call('GET', `/runs/${encodeURIComponent(this.threadId)}`)}>Run status</button>
+            <button ?disabled=${!this.threadId} @click=${() => this.call('POST', `/runs/${encodeURIComponent(this.threadId)}/cancel`)}>Cancel run</button>
+            <div>
+              <label>Method
+                <select @change=${(e) => { this.method = e.target.value }}>
+                  ${['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((m) => html`<option ?selected=${m === this.method}>${m}</option>`)}
+                </select>
+              </label>
+              ${this.input(`Path after ${API}`, 'path', 360)}
+              <button class="primary" @click=${() => this.call(this.method, this.path, this.method === 'GET' ? '' : this.body)}>Send</button>
+            </div>
+            <textarea rows="3" placeholder="JSON body (optional)" .value=${this.body} @input=${(e) => { this.body = e.target.value }}></textarea>
+            <pre>${this.response}</pre>
+          </section>
+        `
+      }
+    }
+
+    customElements.define('agent-demo', AgentDemo)
+  </script>
+</body>
+</html>

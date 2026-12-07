@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 @Data
 public class AgentGatewayConfig {
 
-    private String baseUrl = "http://localhost:8000";
+    private String baseUrl = "http://localhost:8002";
     private String apiKey;
     private int connectTimeoutSeconds = 30;
     private int readTimeoutSeconds = 300;

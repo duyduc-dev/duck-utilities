@@ -12,7 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 
-import java.security.Key;
+import javax.crypto.SecretKey;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
@@ -25,7 +25,7 @@ import java.util.function.Function;
 public class JwtService {
 
     private final JwtConfig jwtConfig;
-    private Key key;
+    private SecretKey key;
 
     @PostConstruct
     public void init() {
@@ -38,9 +38,13 @@ public class JwtService {
     }
 
     public String generateToken(Map<String, Object> extraClaims, UserDetails userDetails) {
+        return buildToken(extraClaims, userDetails.getUsername());
+    }
+
+    private String buildToken(Map<String, Object> claims, String subject) {
         return Jwts.builder()
-                .claims(extraClaims)
-                .subject(userDetails.getUsername())
+                .claims(claims)
+                .subject(subject)
                 .issuedAt(new Date(System.currentTimeMillis()))
                 .expiration(new Date(System.currentTimeMillis() + jwtConfig.getExpiration()))
                 .signWith(key)
@@ -52,7 +56,7 @@ public class JwtService {
         claims.put("userId", user.getId().toString());
         claims.put("email", user.getEmail());
         claims.put("roles", user.getRoles().stream().map(Role::getName).toList());
-        return generateToken(claims, user);
+        return buildToken(claims, user.getEmail());
     }
 
     public String generateRefreshToken(User user) {
@@ -88,7 +92,7 @@ public class JwtService {
 
     private Claims extractAllClaims(String token) {
         return Jwts.parser()
-                .verifyWith((io.jsonwebtoken.security.Key) key)
+                .verifyWith(key)
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();

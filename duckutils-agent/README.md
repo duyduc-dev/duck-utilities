@@ -14,15 +14,7 @@ FastAPI + LangGraph multi-agent service with PostgreSQL memory and free-claude-c
 
 ### 1. Start free-claude-code server
 
-```bash
-# Using the provided script
-./scripts/start_free_claude_code.sh
-
-# Or with Docker Compose (includes postgres, redis, free-claude-code)
-docker-compose up -d free-claude-code
-```
-
-The free-claude-code server will be available at `http://localhost:8082` with:
+Run [free-claude-code](https://github.com/alishahryar1/free-claude-code) locally. It should be available at `http://localhost:8082` with:
 - OpenAI Chat Completions: `POST /v1/chat/completions`
 - OpenAI Models: `GET /v1/models`
 - Anthropic Messages: `POST /v1/messages`
@@ -57,10 +49,10 @@ uv sync --dev
 uv run python src/main.py
 
 # Or with uvicorn
-uv run uvicorn src.main:app --reload --port 8000
+uv run uvicorn src.main:app --reload --port 8002
 ```
 
-Open `http://localhost:8000/docs` for API documentation.
+Open `http://localhost:8002/docs` for API documentation.
 
 ### 5. Run tests
 
@@ -114,25 +106,8 @@ duckutils-agent/
 ├── tests/              # Unit and integration tests
 ├── scripts/            # Helper scripts
 ├── pyproject.toml      # Dependencies (uv)
-├── Dockerfile          # Container image
 └── .env.example        # Environment template
 ```
-
-## Docker Compose
-
-Full stack with shared infrastructure:
-
-```bash
-docker-compose up -d
-```
-
-Services:
-- `postgres:5432` - Shared PostgreSQL
-- `redis:6379` - Shared Redis
-- `free-claude-code:8082` - LLM proxy server
-- `backend:8080` - Spring Boot API
-- `frontend:5173` - React frontend
-- `agent:8000` - Python agent
 
 ## Development
 

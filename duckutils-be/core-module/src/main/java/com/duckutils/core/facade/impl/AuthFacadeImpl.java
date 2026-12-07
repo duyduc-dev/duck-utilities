@@ -12,7 +12,7 @@ import com.duckutils.usermanagement.entities.User;
 import com.duckutils.usermanagement.repositories.RefreshTokenRepository;
 import com.duckutils.usermanagement.repositories.RoleRepository;
 import com.duckutils.usermanagement.repositories.UserRepository;
-import com.duckutils.usermanagement.services.JwtService;
+import com.duckutils.core.service.JwtService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.AuthenticationManager;

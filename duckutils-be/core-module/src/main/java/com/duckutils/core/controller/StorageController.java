@@ -1,6 +1,6 @@
 package com.duckutils.core.controller;
 
-import com.duckutils.common.dto.ResponseDto;
+import com.duckutils.common.dto.response.ResponseDto;
 import com.duckutils.core.facade.StorageFacade;
 import com.duckutils.storage.dto.BucketResponse;
 import com.duckutils.storage.dto.CreateBucketRequest;

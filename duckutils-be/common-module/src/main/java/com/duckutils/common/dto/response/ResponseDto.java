@@ -34,4 +34,8 @@ public class ResponseDto<T extends Object> {
         this.data = data;
         this.message = ResponseStatus.OK.getMessage();
     }
+
+    public static <T> ResponseDto<T> success(T data) {
+        return new ResponseDto<>(data);
+    }
 }

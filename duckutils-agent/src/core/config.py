@@ -1,7 +1,7 @@
 """Configuration settings for DuckUtils Agent"""
 
 from functools import lru_cache
-from typing import List, Optional
+from typing import List, Literal, Optional
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import Field
 
@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     debug: bool = False
     log_level: str = "INFO"
     host: str = "0.0.0.0"
-    port: int = 8000
+    port: int = 8002
 
     # API
     api_prefix: str = "/api/v1"
@@ -41,17 +41,19 @@ class Settings(BaseSettings):
     db_user: str = "postgres"
     db_password: str = "postgres"
     db_name: str = "duckutils"
+    db_schema: str = "agent_workspace"
     db_pool_max_size: int = 10
     db_connect_timeout_seconds: int = 10
     langgraph_setup_on_startup: bool = True
 
     @property
     def database_url(self) -> str:
+        # asyncpg gets the schema through connect_args (see db/session.py)
         return f"postgresql+asyncpg://{self.db_user}:{self.db_password}@{self.db_host}:{self.db_port}/{self.db_name}"
 
     @property
     def database_url_sync(self) -> str:
-        return f"postgresql://{self.db_user}:{self.db_password}@{self.db_host}:{self.db_port}/{self.db_name}"
+        return f"postgresql://{self.db_user}:{self.db_password}@{self.db_host}:{self.db_port}/{self.db_name}?options=-c%20search_path%3D{self.db_schema}"
 
     @property
     def cors_origins_list(self) -> List[str]:
@@ -88,6 +90,9 @@ class Settings(BaseSettings):
     requirement_max_visual_requests: int = 32
     requirement_visual_max_attempts: int = 2
 
+    # PDF translation: pages sent to the LLM at the same time
+    pdf_translation_concurrency: int = Field(default=4, ge=1)
+
     # Tools
     tool_timeout_seconds: int = 30
 
@@ -98,6 +103,16 @@ class Settings(BaseSettings):
     embedding_api_key: str = ""
     embedding_dimension: int = 1536
     embedding_local_model_path: str = ""
+
+    # Shared with the backend and sent as X-API-Key in both directions
+    internal_api_key: str = ""
+
+    # Input files: read from a local folder, or through the backend storage API
+    file_storage_mode: Literal["local", "api"] = "local"
+    file_storage_root_path: str = "upload"
+    file_storage_api_url: str = "http://localhost:8080"
+    file_storage_timeout_seconds: int = 60
+    file_storage_max_bytes: int = 52428800
 
     # Storage (S3-compatible)
     storage_endpoint: str = "http://localhost:9000"

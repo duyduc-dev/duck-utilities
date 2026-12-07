@@ -32,6 +32,7 @@ def create_engine() -> AsyncEngine:
         connect_args={
             "timeout": settings.db_connect_timeout_seconds,
             "command_timeout": 60,
+            "server_settings": {"search_path": settings.db_schema},
         },
         echo=settings.debug,
     )
