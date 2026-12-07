@@ -131,3 +131,23 @@ uv python pin 3.14.10
 ## License
 
 MIT
+
+## PDF translation: optional features
+
+All are on by default. The layout model is used only once its file is downloaded.
+
+**Layout detection model** (keeps more tables, formulas and images untouched):
+
+```bash
+uv sync --extra dev --extra layout
+uv run python scripts/download_layout_model.py
+```
+
+An empty `PDF_TRANSLATION_LAYOUT_MODEL_PATH` turns it off
+(Apache-2.0, 130 MB, sha256 `77afb2caa74dd13240d087d2eced91d7fcd2caebd16006a0a66162fc8707ff0e`).
+
+**Scanned pages:** install Tesseract (`brew install tesseract`, plus `tesseract-lang` for sources other
+than English). `PDF_TRANSLATION_OCR=false` turns it off.
+
+**Context options:** `PDF_TRANSLATION_NAME_RECORD`, `PDF_TRANSLATION_MEMORY`, `PDF_TRANSLATION_RELATIONS`.
+Compare them with `scripts/pdf_quality.py`.

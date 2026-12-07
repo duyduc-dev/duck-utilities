@@ -14,7 +14,7 @@ class PageReader:
     """Reads the paragraphs of a page."""
 
     @staticmethod
-    def extract_page(page: pymupdf.Page) -> Page:
+    def extract_page(page: pymupdf.Page, protected: list = ()) -> Page:
         """Paragraphs to translate, plus the areas new text must not grow into."""
         blocks = [b for b in page.get_text("dict", flags=pymupdf.TEXTFLAGS_TEXT)["blocks"] if b.get("lines")]
         figures = [r for r in page.cluster_drawings() if r.height > 40 and r.width > 40]
@@ -50,6 +50,7 @@ class PageReader:
                 or block.get("keep")
                 or any(line["dir"] != (1.0, 0.0) for line in block["lines"])
                 or any(center in figure for figure in figures)
+                or BlockShape.covered(block["bbox"], protected)
                 # a lone label on the same row as a table header belongs to the table
                 or (len(block["lines"]) == 1 and not block.get("heading") and any(
                     BlockShape.share_a_row(block["bbox"], line["bbox"]) and box.width < 120

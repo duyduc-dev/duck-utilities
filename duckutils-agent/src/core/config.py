@@ -94,10 +94,13 @@ class Settings(BaseSettings):
     # PDF translation: pages sent to the LLM at the same time
     pdf_translation_batch_chars: int = Field(default=3000, ge=1)  # source text per LLM request
     pdf_translation_concurrency: int = Field(default=4, ge=1)
-    # Ideas from the DelTA paper, off until a quality run shows they help
-    pdf_translation_name_record: bool = False  # one more request per batch
-    pdf_translation_memory: bool = False  # translates in order, so much slower
-    pdf_translation_relations: bool = False  # sends the section heading and referenced captions
+    # Layout detection model; empty, or no file there: only the reading rules
+    pdf_translation_layout_model_path: str = "ml-models/pp-doclayout-plus-l/inference.onnx"
+    pdf_translation_ocr: bool = True  # read scanned pages with Tesseract
+    # Ideas from the DelTA paper
+    pdf_translation_name_record: bool = True  # one more request per batch
+    pdf_translation_memory: bool = True  # translates in order, so much slower
+    pdf_translation_relations: bool = True  # sends the section heading and referenced captions
 
     # Tools
     tool_timeout_seconds: int = 30

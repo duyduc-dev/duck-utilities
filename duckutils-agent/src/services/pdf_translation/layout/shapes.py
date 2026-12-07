@@ -1,4 +1,5 @@
 """Questions about where lines and blocks sit on the page."""
+import pymupdf
 import re
 
 from src.services.pdf_translation.layout.text import SpanText
@@ -6,6 +7,13 @@ from src.services.pdf_translation.layout.text import SpanText
 
 class BlockShape:
     """Questions about where lines and blocks sit on the page."""
+
+    @staticmethod
+    def covered(box, regions) -> bool:
+        """Whether most of the box lies in the regions."""
+        area = pymupdf.Rect(box).get_area()
+        inside = sum((pymupdf.Rect(box) & region).get_area() for region in regions)
+        return area > 0 and inside >= 0.6 * area
 
     @staticmethod
     def share_a_row(a, b) -> bool:

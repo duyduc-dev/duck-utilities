@@ -39,6 +39,9 @@ class PageWriter:
         if not blocks:
             return 0
         for block in blocks:
+            if block.get("scanned"):
+                PageWriter._paint_over(page, block)
+                continue
             for x0, y0, x1, y1 in block["lines"] + block.get("erase", []):
                 inset = (y1 - y0) * 0.15  # do not catch characters of the neighboring lines
                 page.add_redact_annot(pymupdf.Rect(x0, y0 + inset, x1, y1 - inset), fill=False)
@@ -69,3 +72,11 @@ class PageWriter:
                 shrunk += size < block["size"]
                 TextFitter.insert(page, aligned, size, spacing, scale_low=0)
         return shrunk
+
+    @staticmethod
+    def _paint_over(page: pymupdf.Page, block: Paragraph) -> None:
+        """Hide text that is part of a picture, with the color around it."""
+        for line in block["lines"]:
+            box = pymupdf.Rect(line) + (-1, -1, 1, 1)
+            color = page.get_pixmap(clip=box, colorspace=pymupdf.csRGB, alpha=False).color_topusage()[1]
+            page.draw_rect(box, color=None, fill=[value / 255 for value in color])

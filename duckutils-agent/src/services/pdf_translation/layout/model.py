@@ -39,6 +39,7 @@ class Paragraph(TypedDict):
     column: tuple[float, float]  # left and right of the column it is in
     alone: bool  # no running text around to give the column width
     header: bool  # a running title at the top of the page
+    scanned: NotRequired[bool]  # read by OCR: the original is a picture, painted over
 
 
 class Page(TypedDict):

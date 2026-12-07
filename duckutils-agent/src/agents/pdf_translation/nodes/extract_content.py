@@ -12,7 +12,7 @@ from src.services.pdf_translation.document_service import PdfDocumentService
 def extract_content(documents: PdfDocumentService, repository: PdfTranslationRepository):
     @tracked_node(Node.EXTRACT_CONTENT.step)
     async def node(state: PdfTranslationState, config: RunnableConfig) -> dict:
-        result = await documents.extract(state["local_pdf_path"])
+        result = await documents.extract(state["local_pdf_path"], state["source_language"])
         translation_id = None
         recorder = config.get("configurable", {}).get("recorder")  # absent in scripts and tests
         if recorder:

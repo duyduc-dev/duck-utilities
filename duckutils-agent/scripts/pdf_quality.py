@@ -28,8 +28,8 @@ RESULTS = ROOT / "quality"
 
 
 async def measure(path: Path, folder: Path, service: PdfTranslationService, source: str, target: str) -> dict:
-    documents = PdfDocumentService()
-    content = await documents.extract(str(path))
+    documents = PdfDocumentService(service.settings)
+    content = await documents.extract(str(path), source)
     provider = service.create_provider()
     requests = 0
     ask = provider.chat_completion
@@ -58,6 +58,8 @@ async def run(args) -> None:
         "pdf_translation_name_record": args.names,
         "pdf_translation_memory": args.memory,
         "pdf_translation_relations": args.relations,
+        "pdf_translation_ocr": args.ocr,
+        "pdf_translation_layout_model_path": args.layout_model,
     })
     folder = RESULTS / args.label
     folder.mkdir(parents=True, exist_ok=True)
@@ -87,6 +89,8 @@ def main() -> None:
     running.add_argument("--names", action="store_true", help="proper noun record")
     running.add_argument("--memory", action="store_true", help="translation memory, in order")
     running.add_argument("--relations", action="store_true", help="headings and referenced captions")
+    running.add_argument("--ocr", action="store_true", help="read scanned pages")
+    running.add_argument("--layout-model", default="", help="path of the layout detection model")
     running.set_defaults(action=lambda args: asyncio.run(run(args)))
     comparing = commands.add_parser("compare", help="two saved runs side by side")
     comparing.add_argument("first")

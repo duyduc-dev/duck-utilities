@@ -42,3 +42,4 @@ build/
 # Local file storage used by the agent
 upload/
 quality/
+/ml-models/

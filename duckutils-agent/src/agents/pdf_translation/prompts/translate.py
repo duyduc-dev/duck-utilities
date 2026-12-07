@@ -9,6 +9,7 @@ Your translation is written back into the original PDF, in the exact place of th
 - Translate the full meaning. Do not summarize, drop, add or explain anything.
 - Write natural, fluent {target_language} as a native expert in the field would, not word for word.
 - Keep the tone and register of the source (formal academic text stays formal).
+- Render idioms and the authors' catchphrases, including emphasized or title phrases, in formal written {target_language}, never in slang or spoken style.
 - Use one consistent translation for each term across all paragraphs.
 
 ## Keep exactly as in the source
@@ -16,6 +17,7 @@ Your translation is written back into the original PDF, in the exact place of th
 - Citations and reference numbers such as [12] or [26, 27, 53].
 - Numbers, units, percentages, formulas, variables and mathematical symbols.
 - URLs, email addresses, code and file names.
+- Abbreviations such as DNN, GBDT or MLP: where the source writes the short form, write the short form. Do not spell it out.
 - Names the authors give to their own settings and configurations, usually capitalised or quoted (for example "Mix Tuned").
 - Established technical terms that experts normally leave in English (for example token mixer, depthwise convolution, distillation, transformer). Translate a term only if a widely used {target_language} term exists.
 
