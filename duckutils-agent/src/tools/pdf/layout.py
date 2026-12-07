@@ -5,6 +5,7 @@ references and rotated text are never touched.
 """
 import html
 import re
+from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 
@@ -29,25 +30,44 @@ def _text(line) -> str:
     return "".join(span["text"] for span in line["spans"])
 
 
-def _marked_text(line) -> str:
-    """Line text with raised and lowered parts kept as ^{..} and _{..}, so 10^{5} is not "105"."""
+def _marked_text(line, style=lambda span: "") -> str:
+    """Line text with its marks: ^{..} and _{..} for raised and lowered parts, so 10^{5} is not
+    "105", and <b>, <i> around words that differ from the rest of the paragraph."""
     size = max(s["size"] for s in line["spans"])
     full = [s for s in line["spans"] if s["size"] >= 0.9 * size and s.get("origin")]
-    if not full:
-        return _text(line)
-    baseline = max(full, key=lambda s: len(s["text"]))["origin"][1]
-    parts: list[list] = []  # [mark, text], neighbors with the same mark are joined
+    baseline = max(full, key=lambda s: len(s["text"]))["origin"][1] if full else None
+    parts: list[list] = []  # [style, script, text], equal neighbors are joined
     for span in line["spans"]:
-        mark = ""
-        if span.get("origin") and span["size"] <= 0.85 * size and span["text"].strip():
+        script = ""
+        if baseline is not None and span.get("origin") and span["size"] <= 0.85 * size and span["text"].strip():
             shift = span["origin"][1] - baseline
-            mark = "^" if shift < -0.15 * size else "_" if shift > 0.08 * size else ""
-        if parts and parts[-1][0] == mark:
-            parts[-1][1] += span["text"]
+            script = "^" if shift < -0.15 * size else "_" if shift > 0.08 * size else ""
+        key = style(span) if span["text"].strip() else (parts[-1][0] if parts else "")
+        if parts and parts[-1][:2] == [key, script]:
+            parts[-1][2] += span["text"]
         else:
-            parts.append([mark, span["text"]])
-    return "".join(f"{mark}{{{text.strip()}}}" + (" " if text.endswith(" ") else "") if mark else text
-                   for mark, text in parts)
+            parts.append([key, script, span["text"]])
+
+    runs: list[list] = []  # [style, text]
+    for key, script, text in parts:
+        if script:
+            text = f"{script}{{{text.strip()}}}" + (" " if text.endswith(" ") else "")
+        if runs and runs[-1][0] == key:
+            runs[-1][1] += text
+        else:
+            runs.append([key, text])
+
+    result = ""
+    for key, text in runs:
+        word = text.strip()
+        if key and len(re.findall(r"\w", word)) >= 2 and re.search(r"[^\W\d_]", word):  # "(P1)" too
+            text = text.replace(word, f"<{key}>{word}</{key}>", 1)
+        result += text
+    return result
+
+
+def _plain(text: str) -> str:
+    return re.sub(r"</?[bi]>|\*\*", "", text).strip()
 
 
 def _is_bold(span) -> bool:
@@ -184,6 +204,26 @@ def _continues(first: dict, second: dict) -> bool:
     )
 
 
+def _merge_scripts(blocks: list) -> list:
+    """A formula with stacked scripts can cut a line into two blocks: join them again."""
+    result: list = []
+    for block in blocks:
+        if result and not block.get("keep") and not result[-1].get("keep"):
+            last, following = result[-1]["lines"][-1], block["lines"][0]
+            if (-12 < following["bbox"][0] - last["bbox"][2] < 6
+                    and min(last["bbox"][3], following["bbox"][3]) - max(last["bbox"][1], following["bbox"][1]) > 2
+                    and _is_prose(result[-1]["lines"] + block["lines"])):
+                previous = result.pop()
+                block = {
+                    "lines": previous["lines"] + block["lines"],
+                    "bbox": _union([previous["bbox"], block["bbox"]]),
+                    "bars": previous.get("bars", []) + block.get("bars", []),
+                    "erase": previous.get("erase", []) + block.get("erase", []),
+                }
+        result.append(block)
+    return result
+
+
 def _merge_wrapped(blocks: list) -> list:
     """Some PDFs make one block per line (list items): join them back into paragraphs."""
     result: list = []
@@ -227,8 +267,22 @@ def _rows(spans: list) -> list:
         rows[row].append(s)
 
     lines = []
-    for row in filter(None, rows):
+    for anchor, row in zip(anchors, rows):
+        if not row:
+            continue
         row.sort(key=lambda s: s["bbox"][0])
+        ordered: list = []
+        cluster: list = []
+        for s in row + [None]:
+            if s is not None and s["size"] < 0.85 * main:
+                cluster.append(s)
+                continue
+            # stacked scripts: the whole subscript first, then the whole superscript
+            ordered += sorted(cluster, key=lambda x: (center(x) < anchor, x["bbox"][0]))
+            cluster = []
+            if s is not None:
+                ordered.append(s)
+        row = ordered
         spaced = [row[0]]
         for previous, s in zip(row, row[1:]):
             gap = s["bbox"][0] - previous["bbox"][2]
@@ -251,7 +305,7 @@ def drop_references(pages: list[dict]) -> None:
     for page in pages:
         kept = []
         for block in page["text_blocks"]:
-            title = block["text"].strip("* ").lower()
+            title = _plain(block["text"]).lower()
             if title in ("references", "bibliography"):
                 heading_size = block["size"]
                 kept.append(block)
@@ -268,7 +322,7 @@ def keep_authors(pages: list[dict]) -> None:
     if not pages:
         return
     blocks = pages[0]["text_blocks"]
-    abstract = next((b for b in blocks if b["text"].strip("* ").lower() == "abstract"), None)
+    abstract = next((b for b in blocks if _plain(b["text"]).lower() == "abstract"), None)
     if not abstract:
         return
     above = [b for b in blocks if b["bbox"][3] <= abstract["bbox"][1]]
@@ -301,23 +355,32 @@ def _paragraphs(lines: list) -> list[list]:
     return groups
 
 
-def _join(lines: list) -> str:
+def _join(lines: list, style=lambda span: "") -> str:
     """Join wrapped lines into one string, undoing hyphenation."""
     text = ""
     for line in lines:
-        part = _marked_text(line).strip()
-        if text.endswith("-") and part[:1].islower():
-            text = text[:-1] + part
+        part = _marked_text(line, style).strip()
+        hyphen = re.search(r"-(</[bi]>)?$", text)
+        if hyphen and re.sub(r"^<[bi]>", "", part)[:1].islower():
+            text = text[: hyphen.start()] + (hyphen[1] or "") + part
         elif text.endswith(":") and part.startswith("//"):
+            text += part
+        elif part.startswith(("^{", "_{")):  # a script stored apart from its symbol
             text += part
         else:
             text = f"{text} {part}".strip()
+    text = re.sub(r"</([bi])>(\s*)<\1>", r"\2", text)  # one run over several lines
+    for mark in ("^", "_"):  # one script cut into pieces
+        pieces = re.compile(re.escape(mark) + r"\{([^{}]*)\}\s*" + re.escape(mark) + r"\{")
+        while pieces.search(text):
+            text = pieces.sub(lambda m: f"{m.re.pattern[1]}{{{m[1]}", text)
+    text = re.sub(r"(\^\{[^{}]*\})\s*(_\{[^{}]*\})", r"\2\1", text)  # z_{1}^{(0)}
     return " ".join(text.split())
 
 
 def _paragraph(lines: list) -> dict | None:
     spans = [span for line in lines for span in line["spans"] if span["text"].strip()]
-    text = _join(lines)
+    text = _join(lines)  # without marks, to decide whether to translate it at all
     total = sum(len(span["text"]) for span in spans)
     if not total or _REFERENCE.match(text) or not _WORD.search(_EMAIL_OR_URL.sub("", text)):
         return None
@@ -327,17 +390,16 @@ def _paragraph(lines: list) -> dict | None:
     def mostly(test) -> bool:
         return sum(len(s["text"]) for s in spans if test(s)) > total / 2
 
-    bold = mostly(_is_bold)
-    # A bold lead-in such as "Latency metric." is marked so the translation keeps it
-    if not bold and _is_bold(spans[0]):
-        lead = ""
-        for span in lines[0]["spans"]:
-            if not _is_bold(span):
-                break
-            lead += span["text"]
-        lead = lead.strip()
-        if lead and text.startswith(lead):
-            text = f"**{lead}**{text[len(lead):]}"
+    bold, italic = mostly(_is_bold), mostly(_is_italic)
+
+    def style(span) -> str:
+        if _MATH_FONT.search(span["font"]):
+            return ""
+        if not bold and _is_bold(span):
+            return "b"
+        return "i" if not italic and _is_italic(span) else ""
+
+    text = _join(lines, style)
 
     main_color = max(spans, key=lambda s: len(s["text"]))["color"]
     citation_colors = [s["color"] for s in spans
@@ -345,6 +407,8 @@ def _paragraph(lines: list) -> dict | None:
     boxes = [tuple(line["bbox"]) for line in lines]
     size = max(spans, key=lambda s: len(s["text"]))["size"]
     tops = [box[1] for box in boxes]
+    first = max((s for s in lines[0]["spans"] if s.get("origin")), key=lambda s: (s["size"], len(s["text"])),
+                default=None)
     pitches = sorted(b - a for a, b in zip(tops, tops[1:]) if b - a > size * 0.5)
     return {
         "text": text,
@@ -356,9 +420,33 @@ def _paragraph(lines: list) -> dict | None:
         "color": main_color,
         "citation_color": max(set(citation_colors), key=citation_colors.count) if citation_colors else None,
         "bold": bold,
-        "italic": mostly(_is_italic),
+        "italic": italic,
+        "baseline": first["origin"][1] if first else None,
         "serif": mostly(lambda s: bool(s["flags"] & _SERIF)),
     }
+
+
+def _small_caps(page: pymupdf.Page) -> list[str]:
+    """Words set in small capitals: same font and letters, but other glyphs than usual."""
+    trace = page.get_texttrace()
+    counts: dict[tuple, Counter] = {}
+    for span in trace:
+        for char in span["chars"]:
+            counts.setdefault((span["font"], char[0]), Counter())[char[1]] += 1
+    usual = {key: glyphs.most_common(1)[0][0] for key, glyphs in counts.items()}
+    words = set()
+    for span in trace:
+        text = "".join(chr(char[0]) for char in span["chars"])
+        for match in re.finditer(r"[A-Za-z][A-Za-z\-]+", text):
+            lower = [char for char in span["chars"][match.start():match.end()] if chr(char[0]).islower()]
+            if any(char[1] < 0 for char in lower):  # a ligature such as "ffi"
+                continue
+            changed = sum(char[1] != usual[(span["font"], char[0])] for char in lower)
+            if changed >= 2 and changed >= 0.8 * len(lower):  # small capitals change every letter
+                words.add(match[0].strip("-"))
+    # "Mix" cut off from "Hid-Mix" by a line break must not restyle the word "Mix" elsewhere
+    words = {w for w in words if not any(w != other and w in other.split("-") for other in words)}
+    return sorted(words, key=len, reverse=True)
 
 
 def extract_page(page: pymupdf.Page) -> dict:
@@ -370,7 +458,7 @@ def extract_page(page: pymupdf.Page) -> dict:
             if d["rect"].height < 1.5 and 2 < d["rect"].width < 30
             and not any(d["rect"].tl in figure for figure in figures)]
     blocks = _merge_fractions(blocks, bars)
-    blocks = _split_headings(blocks)
+    blocks = _merge_scripts(_split_headings(blocks))
     # Running text split into pieces (subscripts, wide gaps) is put back into visual lines
     for i, block in enumerate(blocks):
         lines = block["lines"]
@@ -386,6 +474,7 @@ def extract_page(page: pymupdf.Page) -> dict:
     underlines = [d["rect"] for d in page.get_drawings()
                   if d["rect"].height < 1.5 and 8 < d["rect"].width < 100]
 
+    small_caps = _small_caps(page)
     paragraphs = []
     for block in blocks:
         box = pymupdf.Rect(block["bbox"])
@@ -410,6 +499,7 @@ def extract_page(page: pymupdf.Page) -> dict:
                        for x0, y0, x1, y1 in paragraph["lines"])
             ]
             paragraph["erase"] = [tuple(box) for box in block.get("erase", [])]
+            paragraph["small_caps"] = [w for w in small_caps if w in paragraph["text"]]
             paragraphs.append(paragraph)
 
     obstacles = ([tuple(b["bbox"]) for b in blocks] + [tuple(f) for f in figures]
@@ -429,7 +519,7 @@ def _set_alignment(paragraphs: list[dict], page_rect) -> None:
         p["indent"] = 0.0
         columns = [q["bbox"] for q in paragraphs
                    if len(q["lines"]) > 2 and q["bbox"][0] <= x0 + 1 and q["bbox"][2] >= x1 - 1]
-        column = max(columns, key=lambda b: b[2] - b[0], default=None)
+        column = min(columns, key=lambda b: b[2] - b[0], default=None)
         p["column"] = (column[0], column[2]) if column else (x0, x1)
         if len(lines) > 1:
             left = min(b[0] for b in lines[1:])
@@ -524,8 +614,13 @@ def _insert(page: pymupdf.Page, block: dict, size: float, line_height: float, sc
         f" font-weight: {'bold' if block['bold'] else 'normal'};"
         f" font-style: {'italic' if block['italic'] else 'normal'};}}"
     )
-    body = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", html.escape(block["translated_text"], quote=False))
-    body = re.sub(r"(\})\s+(?=[\^_]\{)", r"\1", body)  # z^{(0)}_{1} must not break apart
+    body = html.escape(block["translated_text"], quote=False)
+    body = re.sub(r"&lt;(/?[bi])&gt;", r"<\1>", body)
+    body = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", body)
+    body = re.sub(r"(\})\s+(?=[\^_]\{)", r"\1", body)
+    # a symbol and its scripts must not be split over two lines
+    body = re.sub(r"[^\s<>]{0,15}(?:[\^_]\{[^{}]{0,12}\})+[^\s<>^_{}]{0,6}",
+                  lambda m: f'<span style="white-space:nowrap">{m[0]}</span>', body)
     body = re.sub(r"\^\{([^{}]*)\}", r"<sup>\1</sup>", body)
     body = re.sub(r"_\{([^{}]*)\}", r"<sub>\1</sub>", body)
     if block["citation_color"] is not None:
@@ -533,6 +628,10 @@ def _insert(page: pymupdf.Page, block: dict, size: float, line_height: float, sc
         body = re.sub(r"\[(\d+(?:\s*,\s*\d+)*)\]",
                       lambda m: "[" + re.sub(r"\d+", lambda n: f'<span style="color:{color}">{n[0]}</span>', m[1]) + "]",
                       body)
+    for word in block.get("small_caps", []):
+        # capitals at a smaller size: MuPDF's own small-caps would break copy and search
+        shrunk = re.sub(r"[a-z]+", lambda m: f'<span style="font-size:76%">{m[0].upper()}</span>', word)
+        body = re.sub(rf"(?<![\w-]){re.escape(word)}(?![\w])(?![^<>]*>)", lambda m: shrunk, body)
     spare, _ = page.insert_htmlbox(
         pymupdf.Rect(block["room"]), f"<p>{body}</p>", css=css, archive=archive, scale_low=scale_low
     )
@@ -540,14 +639,34 @@ def _insert(page: pymupdf.Page, block: dict, size: float, line_height: float, sc
 
 
 def _fit(scratch: pymupdf.Page, block: dict) -> tuple[float, float]:
-    """Font size and line height to use: the original size, unless the text cannot fit with it."""
-    size = block["size"]
-    spacings = [block["line_height"], 1.08, 1.0]
-    for factor in (1.0, 0.96, 0.92, 0.88, 0.84, 0.8, 0.74, 0.68, 0.62):
-        for spacing in spacings if factor == 1.0 else [1.0]:
-            if _insert(scratch, block, size * factor, spacing, scale_low=1):
-                return size * factor, spacing
+    """Font size and line height to use: as close to the original as the room allows.
+
+    A slightly smaller font is preferred to lines pressed together.
+    """
+    size, spacing = block["size"], block["line_height"]
+    middle, tight = min(spacing, 1.1), min(spacing, 1.02)
+    attempts = [(1.0, spacing), (1.0, middle), (0.96, middle), (1.0, tight), (0.96, tight), (0.92, middle)]
+    attempts += [(factor, 1.0) for factor in (0.92, 0.88, 0.84, 0.8, 0.74, 0.68, 0.62)]
+    for factor, line_height in attempts:
+        if _insert(scratch, block, size * factor, line_height, scale_low=1):
+            return size * factor, line_height
     return size * 0.62, 1.0
+
+
+def _align_baseline(block: dict, size: float, line_height: float, rect: pymupdf.Rect) -> dict:
+    """Move the box so the first line sits where the original one did, next to its section number."""
+    if block.get("baseline") is None:
+        return block
+    with pymupdf.open() as trial:
+        page = trial.new_page(width=rect.width, height=rect.height)
+        _insert(page, block, size, line_height, scale_low=0)
+        lines = [line for b in page.get_text("dict")["blocks"] for line in b.get("lines", [])]
+    if not lines:
+        return block
+    written = max(lines[0]["spans"], key=lambda s: (s["size"], len(s["text"])))["origin"][1]
+    shift = max(-4.0, min(4.0, block["baseline"] - written))
+    x0, y0, x1, y1 = block["room"]
+    return {**block, "room": [x0, y0 + shift, x1, y1 + shift]}
 
 
 def write_page(page: pymupdf.Page, blocks: list[dict]) -> int:
@@ -579,5 +698,5 @@ def write_page(page: pymupdf.Page, blocks: list[dict]) -> int:
         for block in blocks:
             size, spacing = _fit(scratch, block)
             shrunk += size < block["size"]
-            _insert(page, block, size, spacing, scale_low=0)
+            _insert(page, _align_baseline(block, size, spacing, page.rect), size, spacing, scale_low=0)
     return shrunk
