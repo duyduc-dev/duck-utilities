@@ -1,0 +1,37 @@
+"""Reads the paragraphs of a PDF and builds the translated copy."""
+from pathlib import Path
+from typing import Any
+
+import pymupdf
+
+from src.core.logging import get_logger
+from src.services.pdf_translation.layout import PageReader, PageWriter
+from src.services.pdf_translation.temp_folder import new_folder
+
+logger = get_logger(__name__)
+
+
+class PdfDocumentService:
+    async def extract(self, local_pdf_path: str) -> dict[str, Any]:
+        """Extract the paragraphs to translate, with their position and style."""
+        with pymupdf.open(local_pdf_path) as doc:
+            pages = [
+                {"page_num": number + 1, **PageReader.extract_page(page)}
+                for number, page in enumerate(doc)
+            ]
+        PageReader.keep_authors(pages)
+        PageReader.drop_references(pages)
+        return {"pages": pages, "total_pages": len(pages)}
+
+    async def rebuild(self, local_pdf_path: str, translated_content: dict[str, Any]) -> dict[str, str]:
+        """Write the translations into a copy of the original, leaving everything else as it is."""
+        output_path = new_folder() / f"translated_{Path(local_pdf_path).name}"
+        with pymupdf.open(local_pdf_path) as doc:
+            shrunk = sum(
+                PageWriter.write_page(doc[index], page["text_blocks"])
+                for index, page in enumerate(translated_content["pages"])
+            )
+            doc.subset_fonts()  # keep only the characters used, or the file gets very large
+            doc.save(str(output_path), garbage=4, deflate=True)
+        logger.info("pdf_rebuilt", paragraphs_with_smaller_font=shrunk)
+        return {"output_path": str(output_path)}

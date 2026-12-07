@@ -1,1 +1,1 @@
-"""PDF tools package."""
+"""PDF tools a model can call."""
