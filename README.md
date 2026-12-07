@@ -61,15 +61,15 @@ uv run python src/main.py
 
 ## Infrastructure
 
-All services share a single PostgreSQL and Redis instance. Install and run them locally.
+The agent and the backend share a single PostgreSQL database. See [Database setup](docs/database.md).
 
 ## Development
 
 ### Prerequisites
-- PostgreSQL 16 and Redis 7
+- PostgreSQL 19 (see [Database setup](docs/database.md))
 - Node.js 22+ (for frontend)
 - Java 21 + Maven 3.9+ (for backend)
-- Python 3.11+ + uv (for agent)
+- Python 3.12 + uv (for agent)
 - SDKMAN (recommended for Java version management)
 
 ### Environment Variables
@@ -89,8 +89,8 @@ cp duckutils-agent/.env.example duckutils-agent/.env
 
 ### Database Migrations
 
-- **Backend**: Flyway migrations in `duckutils-be/src/main/resources/db/migration/`
-- **Agent**: LangGraph checkpoint tables auto-created on startup
+- **Backend**: Flyway migrations in `duckutils-be/db-module/src/main/resources/db/migration/`, run on startup
+- **Agent**: `uv run alembic upgrade head`; LangGraph checkpoint tables are created on startup
 
 ## API Documentation
 

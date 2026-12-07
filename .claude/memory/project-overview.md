@@ -34,7 +34,7 @@ Modules:
 - `common-module` - Shared utilities
 - `db-module` - Database configuration
 - `user-management-module` - User auth/management
-- `storage-module` - S3-compatible storage (MinIO)
+- `storage-module` - File storage on local disk (no S3 or MinIO, by the user's choice)
 - `agent-gateway-module` - Bridge to Python agent (PDF translation, chat)
 - `core-module` - Main Spring Boot app with controllers (Auth, Agent, Storage)
 - **Security**: JWT authentication, Spring Security
@@ -48,7 +48,7 @@ Modules:
 - **LLM Providers**: OpenAI, Anthropic, Gemini, Azure OpenAI, free-claude-code
 - **Package Manager**: uv (Python 3.12)
 - **Port**: 8002
-- **Key features**: PDF Translation Agent (local/S3 modes, Vietnamese support), LangGraph orchestrator
+- **Key features**: PDF Translation Agent (local mode for development, otherwise files go through the backend API; Vietnamese support), LangGraph orchestrator
 
 ## Infrastructure
 No Docker config in the repo; run services locally.

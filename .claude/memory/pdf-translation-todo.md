@@ -9,18 +9,9 @@ On 2026-12-07 the user asked to note this and start later. Do not start it until
 
 `local` storage mode is only for testing the agent during development, so it needs no extra restrictions. Real files go through the backend storage module.
 
-## 1. Save translated PDFs through the backend (`api` mode)
+## 1. Save translated PDFs through the backend (`api` mode): code written, not run end to end
 
-Reading the input already goes through the backend. Saving does not: `upload_pdf` in `duckutils-agent/src/tools/pdf/pdf_tools.py` writes straight to S3 with boto3, so the backend has no record of the file. Found by reading code, not by running the backend.
-
-Agent:
-- Upload to `POST /api/v1/storage/objects` (multipart parts `request` and `file`) and remove the direct S3 upload.
-- Name files `<run id>_<name>.pdf`, without folders: the download route cannot handle `/` in a path.
-
-Backend (`duckutils-be`):
-- `ApiKeyAuthenticationFilter` only lets the agent's API key do GET; open just the one upload route.
-- No multipart size setting found (Spring default is 1 MB); raise to 50 MB.
-- S3 storage settings are missing from `application.yml`.
+The user decided there are only two modes: `local` and the backend API. The backend keeps files in a local folder (`storage.root-path`); the user wants no S3 or MinIO. Code was changed on 2026-12-07; agent upload tests use a fake backend. The backend compiles (Maven in Docker) but does not start, because of older bugs: the JWT secret in `application.yml` is not base64, `AuditLog.ip_address` does not match its `inet` column, and `RefreshTokenRepository.revokeAllUserTokens` queries a missing `userId` attribute. There may be more. Still to do: fix these and run one `api` mode translation end to end.
 
 ## 2. File ownership (separate task)
 
