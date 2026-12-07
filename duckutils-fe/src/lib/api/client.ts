@@ -1,6 +1,8 @@
+import type { AxiosError, AxiosRequestConfig, InternalAxiosRequestConfig } from 'axios'
 import { useAuthStore, type TokenPair } from '@/stores/auth-store'
 import { ApiError } from './api-error'
-import { request, type RequestOptions } from './request'
+import { parseFileName } from './content-disposition'
+import { createHttp, request, toApiError, unwrap } from './request'
 
 let refreshing: Promise<string> | null = null
 
@@ -14,7 +16,7 @@ async function rotateTokens(staleAccessToken: string): Promise<string> {
   try {
     const next = await request<TokenPair>('/auth/refresh', {
       method: 'POST',
-      body: { refreshToken: tokens.refreshToken },
+      data: { refreshToken: tokens.refreshToken },
     })
     // The user may have logged out while the request was in flight.
     if (useAuthStore.getState().tokens?.refreshToken !== tokens.refreshToken) {
@@ -43,19 +45,44 @@ function refreshAccessToken(staleAccessToken: string): Promise<string> {
   return refreshing
 }
 
-/** Authenticated request: attaches the access token and retries once after a refresh. */
-export async function apiFetch<T>(path: string, options?: RequestOptions): Promise<T> {
+type RetryableConfig = InternalAxiosRequestConfig & { retried?: boolean }
+
+/** Authenticated calls: attaches the access token and retries once after a refresh. */
+const http = createHttp()
+
+http.interceptors.request.use((config) => {
   const accessToken = useAuthStore.getState().tokens?.accessToken
-  try {
-    return await request<T>(path, options, accessToken)
-  } catch (error) {
-    // A disabled account cannot be fixed by refreshing.
-    if (error instanceof ApiError && error.code === '403001') useAuthStore.getState().clear()
-    if (!(error instanceof ApiError) || error.httpStatus !== 401 || !accessToken) throw error
-    // A late 401 from a request sent before the last refresh needs no new refresh.
-    const current = useAuthStore.getState().tokens?.accessToken
-    const next =
-      current && current !== accessToken ? current : await refreshAccessToken(accessToken)
-    return request<T>(path, options, next)
+  // A retry already carries the new token.
+  if (accessToken && !config.headers.has('Authorization')) {
+    config.headers.set('Authorization', `Bearer ${accessToken}`)
   }
+  return config
+})
+
+http.interceptors.response.use(undefined, async (failure: AxiosError) => {
+  const error = await toApiError(failure)
+  // A disabled account cannot be fixed by refreshing.
+  if (error.code === '403001') useAuthStore.getState().clear()
+
+  const config = failure.config as RetryableConfig | undefined
+  const sent = String(config?.headers.get('Authorization') ?? '').replace('Bearer ', '')
+  if (error.httpStatus !== 401 || !config || !sent || config.retried) throw error
+
+  // A late 401 from a request sent before the last refresh needs no new refresh.
+  const current = useAuthStore.getState().tokens?.accessToken
+  const next = current && current !== sent ? current : await refreshAccessToken(sent)
+  config.retried = true
+  config.headers.set('Authorization', `Bearer ${next}`)
+  return http.request(config)
+})
+
+export const apiFetch = async <T>(url: string, config?: AxiosRequestConfig): Promise<T> =>
+  unwrap<T>((await http.request({ ...config, url })).data)
+
+/** A raw file response (no envelope). `fileName` is null if the header is not readable. */
+export async function apiDownload(url: string) {
+  const response = await http.get<Blob>(url, { responseType: 'blob' })
+  const disposition = response.headers['content-disposition']
+  const fileName = parseFileName(typeof disposition === 'string' ? disposition : null)
+  return { blob: response.data, fileName }
 }

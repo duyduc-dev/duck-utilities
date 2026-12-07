@@ -12,7 +12,7 @@ export interface User {
 }
 
 async function startSession(path: string, body: unknown): Promise<void> {
-  const tokens = await request<TokenPair>(path, { method: 'POST', body })
+  const tokens = await request<TokenPair>(path, { method: 'POST', data: body })
   useAuthStore.getState().setTokens(tokens)
 }
 
@@ -27,5 +27,5 @@ export async function logout(): Promise<void> {
   useAuthStore.getState().clear()
   if (!refreshToken) return
   // The local session is already gone; revoking on the server is best effort.
-  await request('/auth/logout', { method: 'POST', body: { refreshToken } }).catch(() => {})
+  await request('/auth/logout', { method: 'POST', data: { refreshToken } }).catch(() => {})
 }

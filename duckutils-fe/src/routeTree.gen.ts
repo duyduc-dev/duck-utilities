@@ -14,6 +14,7 @@ import { Route as MainRouteImport } from './routes/_main'
 import { Route as AuthLoginRouteImport } from './routes/_auth/login'
 import { Route as AuthRegisterRouteImport } from './routes/_auth/register'
 import { Route as MainIndexRouteImport } from './routes/_main/index'
+import { Route as MainToolsTranslatePdfRouteImport } from './routes/_main/tools/translate-pdf'
 
 const AuthRoute = AuthRouteImport.update({
   id: '/_auth',
@@ -38,16 +39,23 @@ const MainIndexRoute = MainIndexRouteImport.update({
   path: '/',
   getParentRoute: () => MainRoute,
 } as any)
+const MainToolsTranslatePdfRoute = MainToolsTranslatePdfRouteImport.update({
+  id: '/tools/translate-pdf',
+  path: '/tools/translate-pdf',
+  getParentRoute: () => MainRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof MainIndexRoute
   '/login': typeof AuthLoginRoute
   '/register': typeof AuthRegisterRoute
+  '/tools/translate-pdf': typeof MainToolsTranslatePdfRoute
 }
 export interface FileRoutesByTo {
   '/': typeof MainIndexRoute
   '/login': typeof AuthLoginRoute
   '/register': typeof AuthRegisterRoute
+  '/tools/translate-pdf': typeof MainToolsTranslatePdfRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -56,12 +64,13 @@ export interface FileRoutesById {
   '/_auth/login': typeof AuthLoginRoute
   '/_auth/register': typeof AuthRegisterRoute
   '/_main/': typeof MainIndexRoute
+  '/_main/tools/translate-pdf': typeof MainToolsTranslatePdfRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/login' | '/register'
+  fullPaths: '/' | '/login' | '/register' | '/tools/translate-pdf'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/login' | '/register'
+  to: '/' | '/login' | '/register' | '/tools/translate-pdf'
   id:
     | '__root__'
     | '/_auth'
@@ -69,6 +78,7 @@ export interface FileRouteTypes {
     | '/_auth/login'
     | '/_auth/register'
     | '/_main/'
+    | '/_main/tools/translate-pdf'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -113,6 +123,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MainIndexRouteImport
       parentRoute: typeof MainRoute
     }
+    '/_main/tools/translate-pdf': {
+      id: '/_main/tools/translate-pdf'
+      path: '/tools/translate-pdf'
+      fullPath: '/tools/translate-pdf'
+      preLoaderRoute: typeof MainToolsTranslatePdfRouteImport
+      parentRoute: typeof MainRoute
+    }
   }
 }
 
@@ -130,10 +147,12 @@ const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
 
 interface MainRouteChildren {
   MainIndexRoute: typeof MainIndexRoute
+  MainToolsTranslatePdfRoute: typeof MainToolsTranslatePdfRoute
 }
 
 const MainRouteChildren: MainRouteChildren = {
   MainIndexRoute: MainIndexRoute,
+  MainToolsTranslatePdfRoute: MainToolsTranslatePdfRoute,
 }
 
 const MainRouteWithChildren = MainRoute._addFileChildren(MainRouteChildren)

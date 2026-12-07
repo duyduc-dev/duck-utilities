@@ -12,7 +12,7 @@ import {
   SidebarHeader,
   SidebarRail,
 } from "@/components/ui/sidebar";
-import { RowsIcon, HouseIcon } from "@phosphor-icons/react";
+import { RowsIcon, SquaresFourIcon } from "@phosphor-icons/react";
 
 const data = {
   teams: [
@@ -24,10 +24,11 @@ const data = {
   ],
   navMain: [
     {
-      title: "Home",
+      title: "Tools",
       url: "/",
-      icon: <HouseIcon />,
-      isActive: true,
+      // Tools are reached from this page only, so it stays highlighted inside them.
+      activePrefix: "/tools",
+      icon: <SquaresFourIcon />,
     },
   ],
 };
