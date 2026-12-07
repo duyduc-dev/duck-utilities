@@ -37,6 +37,28 @@ class TextRules:
         return sorted(re.findall(r"\[\d[\d,\s]*\]|[\^_]\{[^{}]*\}", text))
 
     @staticmethod
+    def mentions(text: str, term: str) -> bool:
+        """Whether the term is in the text as whole words, whatever the case."""
+        return bool(re.search(rf"(?<!\w){re.escape(term)}(?!\w)", text, re.IGNORECASE))
+
+    @staticmethod
+    def quality(pages: list[dict], glossary: dict[str, str]) -> dict[str, int]:
+        """Counts to compare one run with another. They say nothing about fluency."""
+        counts = {"paragraphs": 0, "untranslated": 0, "term_uses": 0, "terms_not_followed": 0}
+        for block in (block for page in pages for block in page["text_blocks"] if block["text"].strip()):
+            source = TextRules.strip_styles(block["text"])
+            translation = TextRules.strip_styles(block.get("translated_text", ""))
+            counts["paragraphs"] += 1
+            if not translation or (len(source.split()) > 8 and translation == " ".join(source.split())):
+                counts["untranslated"] += 1
+                continue
+            for term, wording in glossary.items():
+                if TextRules.mentions(source, term):
+                    counts["term_uses"] += 1
+                    counts["terms_not_followed"] += wording.casefold() not in translation.casefold()
+        return counts
+
+    @staticmethod
     def plain_text(page: dict) -> str:
         return TextRules.strip_styles(" ".join(block["text"] for block in page["text_blocks"]))
 

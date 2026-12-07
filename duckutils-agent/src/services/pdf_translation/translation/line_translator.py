@@ -1,7 +1,9 @@
 """One request to the model: some paragraphs in, their translations out."""
 import re
 
-from src.agents.pdf_translation.prompts import CONTEXT_PROMPT, GLOSSARY_PROMPT, SYSTEM_PROMPT, USER_PROMPT
+from src.agents.pdf_translation.prompts import (
+    CONTEXT_PROMPT, GLOSSARY_PROMPT, SUMMARY_CONTEXT_PROMPT, SYSTEM_PROMPT, USER_PROMPT,
+)
 from src.core.logging import get_logger
 from src.llm.types import ChatCompletionRequest, ChatMessage
 from src.services.pdf_translation.translation.text_rules import TextRules
@@ -26,6 +28,7 @@ class LineTranslator:
             "target_language": TextRules.language_name(target_language),
         }
         self.glossary: dict[str, str] = {}  # term -> translation
+        self.summary = ""  # what the document is about
 
     async def translate(
         self,
@@ -35,6 +38,8 @@ class LineTranslator:
     ) -> list[str]:
         """Translate some paragraphs with a single request. Returns one string per paragraph."""
         system = SYSTEM_PROMPT.format(**self.languages)
+        if self.summary:
+            system += SUMMARY_CONTEXT_PROMPT.format(summary=self.summary)
         if self.glossary:
             system += GLOSSARY_PROMPT.format(terms="\n".join(f"- {a} => {b}" for a, b in self.glossary.items()))
         system += note

@@ -7,7 +7,9 @@ import pymupdf
 import pytest
 
 from src.llm.providers import free_claude_code
+from src.core.exceptions import ValidationError
 from src.llm.types import ChatCompletionRequest, ChatMessage, ModelConfig, ModelProvider
+from src.services.pdf_translation.document_service import PdfDocumentService
 from src.services.pdf_translation.layout import PageReader, PageWriter
 from src.services.pdf_translation.translation.glossary import GlossaryBuilder
 from src.services.pdf_translation.translation.line_translator import LineTranslator
@@ -109,6 +111,33 @@ def test_neighboring_text_is_sent_as_context():
         ["middle"], context=("the <b>start</b>", "the end")))
     prompt = provider.requests[0].messages[1].content
     assert "Before: the start" in prompt and "After: the end" in prompt
+
+
+def test_pdf_without_text_is_refused(tmp_path):
+    path = tmp_path / "scanned.pdf"
+    document = pymupdf.open()
+    document.new_page()
+    document.save(path)
+    with pytest.raises(ValidationError, match="Scanned pages"):
+        asyncio.run(PdfDocumentService().extract(str(path)))
+
+
+def test_long_document_is_summarized_for_every_request():
+    provider = FakeProvider("[[1]] về bảng")
+    translator = PdfTranslator(provider, "model", "en", "vi", batch_chars=20)
+    assert asyncio.run(translator._summary([{"text_blocks": [{"text": "short"}]}])) == ""
+    translator.lines.summary = asyncio.run(
+        translator._summary([{"text_blocks": [{"text": "a study of tabular data models"}]}]))
+    asyncio.run(translator.lines.translate(["tables"]))
+    assert "## About the document" in provider.requests[-1].messages[0].content
+
+
+def test_quality_counts_untranslated_text_and_ignored_terms():
+    blocks = [{"text": "a <b>sure bet</b>", "translated_text": "chắc chắn"},
+              {"text": "the sure bet", "translated_text": "cửa khác"},
+              {"text": "left alone", "translated_text": ""}]
+    assert TextRules.quality([{"text_blocks": blocks}], {"sure bet": "chắc chắn"}) == {
+        "paragraphs": 3, "untranslated": 1, "term_uses": 2, "terms_not_followed": 1}
 
 
 @pytest.mark.parametrize("reply, kept", [("[[1]] ngắn [3]", "ngắn [3]"), ("[[1]] mất trích dẫn", None)])

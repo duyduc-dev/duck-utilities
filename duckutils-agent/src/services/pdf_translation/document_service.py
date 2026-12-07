@@ -4,6 +4,7 @@ from typing import Any
 
 import pymupdf
 
+from src.core.exceptions import ValidationError
 from src.core.logging import get_logger
 from src.services.pdf_translation.layout import PageReader, PageWriter
 from src.services.pdf_translation.temp_folder import new_folder
@@ -21,6 +22,8 @@ class PdfDocumentService:
             ]
         PageReader.keep_authors(pages)
         PageReader.drop_references(pages)
+        if not any(page["text_blocks"] for page in pages):
+            raise ValidationError("No text to translate was found in this PDF. Scanned pages are not supported yet.")
         return {"pages": pages, "total_pages": len(pages)}
 
     async def rebuild(self, local_pdf_path: str, translated_content: dict[str, Any]) -> dict[str, str]:
@@ -34,4 +37,4 @@ class PdfDocumentService:
             doc.subset_fonts()  # keep only the characters used, or the file gets very large
             doc.save(str(output_path), garbage=4, deflate=True)
         logger.info("pdf_rebuilt", paragraphs_with_smaller_font=shrunk)
-        return {"output_path": str(output_path)}
+        return {"output_path": str(output_path), "shrunk": shrunk}

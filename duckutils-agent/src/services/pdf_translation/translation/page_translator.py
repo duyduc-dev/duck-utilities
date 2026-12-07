@@ -4,22 +4,32 @@ import time
 from collections import Counter
 from typing import Awaitable, Callable
 
-from src.agents.pdf_translation.prompts import SHORTER_PROMPT
+from src.agents.pdf_translation.prompts import SHORTER_PROMPT, SUMMARY_PROMPT
 from src.core.logging import get_logger
 from src.services.pdf_translation.layout import PageWriter
 from src.services.pdf_translation.translation.glossary import GlossaryBuilder
 from src.services.pdf_translation.translation.line_translator import LineTranslator
+from src.services.pdf_translation.translation.memory import TranslationMemory
+from src.services.pdf_translation.translation.name_record import NameRecord
+from src.services.pdf_translation.translation.relations import Relations
 from src.services.pdf_translation.translation.text_rules import TextRules
 
 logger = get_logger(__name__)
+_SUMMARY_SAMPLE_CHARS = 6000  # the start of a document: title, abstract, introduction
+_SUMMARY_MAX_CHARS = 600
 
 
 class PdfTranslator:
     """Call from outside: translate_pages."""
 
     def __init__(self, provider, model: str, source_language: str, target_language: str,
-                 *, batch_chars: int = 4000, concurrency: int = 1):
+                 *, batch_chars: int = 4000, concurrency: int = 1,
+                 name_record: bool = False, memory: bool = False, relations: bool = False):
         self.lines = LineTranslator(provider, model, source_language, target_language)
+        self.names = NameRecord(self.lines) if name_record else None
+        self.memory = TranslationMemory() if memory else None  # makes translation go in order
+        self.use_relations = relations
+        self.relations: Relations | None = None
         self.batch_chars = batch_chars
         self.limit = asyncio.Semaphore(concurrency)  # requests at the same time
         self.repeated: dict[str, str] = {}  # text found on several pages -> translation
@@ -34,19 +44,41 @@ class PdfTranslator:
         done_pages = done_pages or {}
         if any(page["page_num"] not in done_pages for page in pages):
             await self._prepare(pages)
+        if self.use_relations:
+            self.relations = Relations(pages)
 
-        tasks = [asyncio.create_task(self._translate_page(page, pages, on_page, done_pages.get(page["page_num"])))
-                 for page in pages]
-        try:
-            # gather returns results in page order, whichever finishes first
-            return await asyncio.gather(*tasks)
-        finally:
-            await PdfTranslator._stop(tasks)  # if one page failed, the others stop too
+        def translate(page):
+            return self._translate_page(page, pages, on_page, done_pages.get(page["page_num"]))
+
+        if self.memory:  # each page needs the translations before it
+            translated = [await translate(page) for page in pages]
+        else:
+            tasks = [asyncio.create_task(translate(page)) for page in pages]
+            try:
+                # gather returns results in page order, whichever finishes first
+                translated = await asyncio.gather(*tasks)
+            finally:
+                await PdfTranslator._stop(tasks)  # if one page failed, the others stop too
+        logger.info("translation_quality", **TextRules.quality(translated, self.lines.glossary))
+        return translated
 
     async def _prepare(self, pages: list[dict]) -> None:
         """Settle what must be worded the same everywhere."""
         await GlossaryBuilder(self.lines).build(pages)
+        self.lines.summary = await self._summary(pages)
         self.repeated.update(await self._repeated_text(pages))
+
+    async def _summary(self, pages: list[dict]) -> str:
+        """What the document is about, so each batch can choose words that fit the subject."""
+        document = " ".join(TextRules.plain_text(page) for page in pages)
+        if len(document) <= self.batch_chars:  # one request already sees all of it
+            return ""
+        try:
+            reply = await self.lines.ask(SUMMARY_PROMPT, document[:_SUMMARY_SAMPLE_CHARS])
+        except Exception as exc:  # the summary only improves wording: never fail the run for it
+            logger.warning("summary_failed", error=type(exc).__name__)
+            return ""
+        return " ".join(reply.split())[:_SUMMARY_MAX_CHARS]
 
     async def _repeated_text(self, pages: list[dict]) -> dict[str, str]:
         """Translate text found on several pages (running headers) once, so it is the same everywhere."""
@@ -83,15 +115,25 @@ class PdfTranslator:
                 if started is None:  # the first batch of this page
                     started = time.monotonic()
                     await report("running")
-                return await self.lines.translate(batch, context=context)
+                result = await self.lines.translate(batch, context=context, note=self._note(batch))
+                if self.names:
+                    await self.names.learn(batch, result)
+                if self.memory:
+                    self.memory.add(batch, result)
+                return result
 
-        batches = []
+        planned = []  # (batch, where it starts in the document)
         texts = self._to_send(page) if reused is None else []  # a reused page sends nothing
         for batch in PdfTranslator._batches(texts, self.batch_chars):
-            batches.append(asyncio.create_task(translate_batch(batch, offset)))
+            planned.append((batch, offset))
             offset += len(batch)
+        batches = []
         try:
-            results = await asyncio.gather(*batches)
+            if self.memory:
+                results = [await translate_batch(*one) for one in planned]
+            else:
+                batches = [asyncio.create_task(translate_batch(*one)) for one in planned]
+                results = await asyncio.gather(*batches)
         except Exception as exc:
             await report("failed", error=str(exc) or type(exc).__name__)
             raise
@@ -113,9 +155,17 @@ class PdfTranslator:
         ]}
         if reused is None:
             await self._shorten(translated["text_blocks"])
+        elif self.memory:  # a page kept from an earlier run is remembered too
+            self.memory.add([b["text"] for b in translated["text_blocks"]],
+                            [b["translated_text"] for b in translated["text_blocks"]])
         elapsed_ms = int((time.monotonic() - started) * 1000) if started else 0
         await report("completed", page=translated, elapsed_ms=elapsed_ms)
         return translated
+
+    def _note(self, texts: list[str], recall: bool = True) -> str:
+        """What the optional records add to the system prompt of one request."""
+        parts = [self.names, self.relations, self.memory if recall else None]
+        return "".join(part.note(texts) for part in parts if part is not None)
 
     async def _shorten(self, blocks: list[dict]) -> None:
         """Translate again, with a character limit, what would be written in a much smaller font."""
@@ -123,7 +173,8 @@ class PdfTranslator:
             try:
                 async with self.limit:
                     text = (await self.lines.translate(
-                        [block["text"]], note=SHORTER_PROMPT.format(limit=characters)
+                        [block["text"]],
+                        note=self._note([block["text"]], recall=False) + SHORTER_PROMPT.format(limit=characters),
                     ))[0]
             except Exception as exc:  # the longer translation is still good
                 logger.warning("shorten_failed", error=type(exc).__name__)
