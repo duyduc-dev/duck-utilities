@@ -139,7 +139,7 @@ All are on by default. The layout model is used only once its file is downloaded
 **Layout detection model** (keeps more tables, formulas and images untouched):
 
 ```bash
-uv sync --extra dev --extra layout
+uv sync --extra dev
 uv run python scripts/download_layout_model.py
 ```
 

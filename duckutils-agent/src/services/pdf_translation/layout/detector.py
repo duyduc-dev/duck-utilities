@@ -1,7 +1,7 @@
 """Finds the areas of a page that must not be translated, with a layout detection model.
 
 The model is PP-DocLayout_plus-L (PaddlePaddle, Apache-2.0) in ONNX form. It only adds to what
-the reading rules already leave alone. Needs the "layout" extra (onnxruntime).
+the reading rules already leave alone.
 """
 from functools import lru_cache
 from pathlib import Path
