@@ -9,7 +9,7 @@ from src.services.chat_service import ChatService
 router = APIRouter(tags=["runs"])
 
 
-@router.get("/runs/{thread_id}")
+@router.get("/runs/{thread_id}", response_model=RunRecord)
 async def get_run(
     thread_id: str,
     user_id: str = Depends(get_user_id),
@@ -29,7 +29,7 @@ async def cancel_run(
     service: ChatService = Depends(get_chat_service),
 ):
     """Cancel the run in progress on this thread."""
-    if not service.cancel(user_id, thread_id):
+    if not await service.cancel(user_id, thread_id):
         raise HTTPException(status_code=404, detail="No run in progress on this thread")
     return {"status": "cancelling"}
 
