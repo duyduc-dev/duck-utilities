@@ -13,7 +13,7 @@
 
     <artifactId>storage-module</artifactId>
     <name>storage-module</name>
-    <description>Storage module for S3-like file management</description>
+    <description>Storage module for file management on local disk</description>
 
     <dependencies>
         <!-- DB module for entities and migrations -->
@@ -42,13 +42,6 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
-        </dependency>
-
-        <!-- AWS S3 SDK -->
-        <dependency>
-            <groupId>software.amazon.awssdk</groupId>
-            <artifactId>s3</artifactId>
-            <version>2.25.0</version>
         </dependency>
 
         <!-- Lombok -->

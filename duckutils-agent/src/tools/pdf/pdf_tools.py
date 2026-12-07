@@ -9,7 +9,6 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Literal
 
-import boto3
 import fitz  # PyMuPDF
 
 from src.core.config import get_settings
@@ -325,29 +324,20 @@ async def rebuild_pdf(local_pdf_path: str, translated_content: dict[str, Any], t
     return {"output_path": str(output_path)}
 
 
-async def upload_pdf(local_pdf_path: str, target_bucket: str, target_path: str, settings) -> dict[str, str]:
-    """Save the translated PDF: to the storage folder in local mode, else to S3-compatible storage."""
+async def upload_pdf(
+    local_pdf_path: str, target_bucket: str, target_path: str, run_id: str, settings
+) -> dict[str, str]:
+    """Save the translated PDF: to the storage folder in local mode, else through the backend.
+
+    Returns where it was saved: the backend takes no folders, so there it gets another name.
+    """
+    files = FileContentService(settings)
     if settings.file_storage_mode == "local":
-        target = FileContentService(settings).local_path(f"{target_bucket}/{target_path}")
+        target = files.local_path(f"{target_bucket}/{target_path}")
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(local_pdf_path, target)
-        return {"download_url": str(target)}
+        return {"target_path": target_path, "download_url": str(target)}
 
-    s3_client = boto3.client(
-        's3',
-        endpoint_url=settings.storage_endpoint,
-        aws_access_key_id=settings.storage_access_key,
-        aws_secret_access_key=settings.storage_secret_key,
-        region_name=settings.storage_region,
-    )
-
-    s3_client.upload_file(local_pdf_path, target_bucket, target_path)
-
-    # Generate presigned URL for download
-    url = s3_client.generate_presigned_url(
-        'get_object',
-        Params={'Bucket': target_bucket, 'Key': target_path},
-        ExpiresIn=3600
-    )
-
-    return {"download_url": url}
+    name = f"{run_id}_{Path(target_path).name}"  # unique, so runs do not collide
+    url = await files.upload(Path(local_pdf_path).read_bytes(), bucket=target_bucket, name=name)
+    return {"target_path": name, "download_url": url}

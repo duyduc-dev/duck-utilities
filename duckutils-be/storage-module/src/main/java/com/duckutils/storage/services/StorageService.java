@@ -1,13 +1,13 @@
 package com.duckutils.storage.services;
 
+import com.duckutils.common.dto.response.ResponseStatus;
+import com.duckutils.common.exceptions.ApiException;
 import com.duckutils.common.exceptions.ResourceAlreadyExistsException;
 import com.duckutils.common.exceptions.ResourceNotFoundException;
 import com.duckutils.storage.dto.BucketResponse;
 import com.duckutils.storage.dto.CreateBucketRequest;
 import com.duckutils.storage.dto.FileDownloadResponse;
 import com.duckutils.storage.dto.ObjectResponse;
-import com.duckutils.storage.dto.PresignedUrlRequest;
-import com.duckutils.storage.dto.PresignedUrlResponse;
 import com.duckutils.storage.dto.UploadObjectRequest;
 import com.duckutils.storage.entities.StorageBucket;
 import com.duckutils.storage.entities.StorageObject;
@@ -19,26 +19,23 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
-import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
-import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
-import software.amazon.awssdk.core.sync.RequestBody;
-import software.amazon.awssdk.regions.Region;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.model.*;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
-import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
-import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
 import java.io.IOException;
-import java.net.URL;
-import java.time.Duration;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+/**
+ * Keeps file records in the database and file contents in a folder:
+ * {storage.root-path}/{bucket id}/{object path}.
+ */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -47,41 +44,17 @@ public class StorageService {
     private final StorageBucketRepository bucketRepository;
     private final StorageObjectRepository objectRepository;
 
-    @Value("${storage.s3.endpoint}")
-    private String s3Endpoint;
+    @Value("${storage.root-path}")
+    private String rootPath;
 
-    @Value("${storage.s3.region}")
-    private String s3Region;
-
-    @Value("${storage.s3.access-key}")
-    private String s3AccessKey;
-
-    @Value("${storage.s3.secret-key}")
-    private String s3SecretKey;
-
-    @Value("${storage.s3.force-path-style:true}")
-    private boolean forcePathStyle;
-
-    private S3Client s3Client() {
-        return S3Client.builder()
-                .endpointOverride(java.net.URI.create(s3Endpoint))
-                .region(Region.of(s3Region))
-                .credentialsProvider(StaticCredentialsProvider.create(
-                        AwsBasicCredentials.create(s3AccessKey, s3SecretKey)))
-                .forcePathStyle(forcePathStyle)
-                .build();
-    }
-
-    private S3Presigner s3Presigner() {
-        return S3Presigner.builder()
-                .endpointOverride(java.net.URI.create(s3Endpoint))
-                .region(Region.of(s3Region))
-                .credentialsProvider(StaticCredentialsProvider.create(
-                        AwsBasicCredentials.create(s3AccessKey, s3SecretKey)))
-                .serviceConfiguration(software.amazon.awssdk.services.s3.S3Configuration.builder()
-                        .pathStyleAccessEnabled(forcePathStyle)
-                        .build())
-                .build();
+    /** Where an object's content lives. Refuses paths that leave the bucket's folder. */
+    private Path filePath(UUID bucketId, String path) {
+        Path folder = Path.of(rootPath).toAbsolutePath().normalize().resolve(bucketId.toString());
+        Path file = folder.resolve(path).normalize();
+        if (!file.startsWith(folder) || file.equals(folder)) {
+            throw new ApiException(ResponseStatus.BAD_REQUEST, "Invalid file path: " + path);
+        }
+        return file;
     }
 
     @Transactional
@@ -94,24 +67,13 @@ public class StorageService {
                 .name(request.getName())
                 .displayName(request.getDisplayName())
                 .description(request.getDescription())
-                .region(request.getRegion() != null ? request.getRegion() : s3Region)
+                .region(request.getRegion() != null ? request.getRegion() : "local")
                 .isPublic(request.getIsPublic() != null ? request.getIsPublic() : false)
                 .isActive(true)
                 .maxSizeBytes(request.getMaxSizeBytes())
                 .build();
 
-        bucket = bucketRepository.save(bucket);
-
-        // Create bucket in S3
-        try (S3Client client = s3Client()) {
-            client.createBucket(software.amazon.awssdk.services.s3.model.CreateBucketRequest.builder()
-                    .bucket(request.getName()).build());
-        } catch (S3Exception e) {
-            log.warn("Failed to create bucket in S3: {}", e.getMessage());
-            // Continue anyway - bucket might already exist
-        }
-
-        return mapToBucketResponse(bucket);
+        return mapToBucketResponse(bucketRepository.save(bucket));
     }
 
     public BucketResponse getBucket(UUID bucketId) {
@@ -132,78 +94,39 @@ public class StorageService {
                 .collect(Collectors.toList());
     }
 
-    @Transactional
+    @Transactional(rollbackFor = IOException.class)
     public ObjectResponse uploadObject(UploadObjectRequest request, MultipartFile file) throws IOException {
         StorageBucket bucket = bucketRepository.findById(request.getBucketId())
                 .orElseThrow(() -> new ResourceNotFoundException("Bucket not found: " + request.getBucketId()));
+        Path target = filePath(bucket.getId(), request.getPath());
 
-        // Upload to S3
-        String s3Key = request.getPath();
-        try (S3Client client = s3Client()) {
-            PutObjectRequest putRequest = PutObjectRequest.builder()
-                    .bucket(bucket.getName())
-                    .key(s3Key)
-                    .contentType(request.getContentType())
-                    .metadata(request.getMetadata())
-                    .build();
+        StorageObject object = StorageObject.builder()
+                .bucket(bucket)
+                .path(request.getPath())
+                .originalFilename(request.getOriginalFilename())
+                .contentType(request.getContentType())
+                .sizeBytes(file.getSize())
+                .etag(request.getEtag())
+                .storageClass(request.getStorageClass())
+                .metadata(convertMetadataToJson(request.getMetadata()))
+                .isDeleted(false)
+                .build();
 
-            client.putObject(putRequest, RequestBody.fromBytes(file.getBytes()));
+        // Record first: a path that is already taken fails here, before its file is touched
+        object = objectRepository.saveAndFlush(object);
+
+        Files.createDirectories(target.getParent());
+        try (InputStream content = file.getInputStream()) {
+            Files.copy(content, target, StandardCopyOption.REPLACE_EXISTING);
         }
 
-        // Save metadata to DB
-        StorageObject object = StorageObject.builder()
-                .bucket(bucket)
-                .path(request.getPath())
-                .originalFilename(request.getOriginalFilename())
-                .contentType(request.getContentType())
-                .sizeBytes(request.getSizeBytes())
-                .etag(request.getEtag())
-                .storageClass(request.getStorageClass())
-                .metadata(convertMetadataToJson(request.getMetadata()))
-                .isDeleted(false)
-                .build();
-
-        object = objectRepository.save(object);
-
-        // Update bucket stats
-        updateBucketStats(bucket.getId());
-
-        return mapToObjectResponse(object);
-    }
-
-    @Transactional
-    public ObjectResponse registerObject(UploadObjectRequest request) {
-        StorageBucket bucket = bucketRepository.findById(request.getBucketId())
-                .orElseThrow(() -> new ResourceNotFoundException("Bucket not found: " + request.getBucketId()));
-
-        StorageObject object = StorageObject.builder()
-                .bucket(bucket)
-                .path(request.getPath())
-                .originalFilename(request.getOriginalFilename())
-                .contentType(request.getContentType())
-                .sizeBytes(request.getSizeBytes())
-                .etag(request.getEtag())
-                .storageClass(request.getStorageClass())
-                .metadata(convertMetadataToJson(request.getMetadata()))
-                .isDeleted(false)
-                .build();
-
-        object = objectRepository.save(object);
         updateBucketStats(bucket.getId());
 
         return mapToObjectResponse(object);
     }
 
     public ObjectResponse getObject(UUID bucketId, String path) {
-        StorageObject object = objectRepository.findByBucketAndPath(
-                        bucketRepository.findById(bucketId).orElseThrow(), path)
-                .orElseThrow(() -> new ResourceNotFoundException("Object not found: " + path));
-
-        if (object.getIsDeleted()) {
-            throw new ResourceNotFoundException("Object not found: " + path);
-        }
-
-        return mapToObjectResponse(object);
+        return mapToObjectResponse(findObject(bucketId, path));
     }
 
     public List<ObjectResponse> listObjects(UUID bucketId, String prefix) {
@@ -217,85 +140,32 @@ public class StorageService {
                 .collect(Collectors.toList());
     }
 
-    public PresignedUrlResponse generatePresignedUrl(PresignedUrlRequest request) {
-        StorageBucket bucket = bucketRepository.findById(request.getBucketId())
-                .orElseThrow(() -> new ResourceNotFoundException("Bucket not found: " + request.getBucketId()));
-
-        String httpMethod = request.getHttpMethod() != null ? request.getHttpMethod() : "GET";
-        int expiresIn = request.getExpiresInMinutes() != null ? request.getExpiresInMinutes() : 60;
-
-        try (S3Presigner presigner = s3Presigner()) {
-            URL url;
-            if ("PUT".equalsIgnoreCase(httpMethod)) {
-                PutObjectPresignRequest presignRequest = PutObjectPresignRequest.builder()
-                        .signatureDuration(Duration.ofMinutes(expiresIn))
-                        .putObjectRequest(PutObjectRequest.builder()
-                                .bucket(bucket.getName())
-                                .key(request.getPath())
-                                .build())
-                        .build();
-                url = presigner.presignPutObject(presignRequest).url();
-            } else {
-                GetObjectPresignRequest presignRequest = GetObjectPresignRequest.builder()
-                        .signatureDuration(Duration.ofMinutes(expiresIn))
-                        .getObjectRequest(GetObjectRequest.builder()
-                                .bucket(bucket.getName())
-                                .key(request.getPath())
-                                .build())
-                        .build();
-                url = presigner.presignGetObject(presignRequest).url();
-            }
-
-            return PresignedUrlResponse.builder()
-                    .url(url.toString())
-                    .httpMethod(httpMethod)
-                    .expiresAt(Instant.now().plusSeconds(expiresIn * 60L).toEpochMilli())
-                    .build();
-        }
-    }
-
     @Transactional
     public void deleteObject(UUID bucketId, String path) {
-        StorageObject object = objectRepository.findByBucketAndPath(
-                        bucketRepository.findById(bucketId).orElseThrow(), path)
-                .orElseThrow(() -> new ResourceNotFoundException("Object not found: " + path));
+        StorageObject object = findObject(bucketId, path);
 
         // Soft delete in DB
         object.setIsDeleted(true);
         object.setDeletedAt(Instant.now());
         objectRepository.save(object);
 
-        // Delete from S3
-        StorageBucket bucket = bucketRepository.findById(bucketId).orElseThrow();
-        try (S3Client client = s3Client()) {
-            client.deleteObject(DeleteObjectRequest.builder()
-                    .bucket(bucket.getName())
-                    .key(path)
-                    .build());
+        try {
+            Files.deleteIfExists(filePath(bucketId, path));
+        } catch (IOException e) {
+            throw new UncheckedIOException("Could not delete file: " + path, e);
         }
 
         updateBucketStats(bucketId);
     }
 
-    @Transactional
+    @Transactional(readOnly = true)
     public FileDownloadResponse downloadFile(UUID bucketId, String path) throws IOException {
-        StorageObject object = objectRepository.findByBucketAndPath(
-                        bucketRepository.findById(bucketId).orElseThrow(), path)
-                .orElseThrow(() -> new ResourceNotFoundException("Object not found: " + path));
+        StorageObject object = findObject(bucketId, path);
 
-        if (object.getIsDeleted()) {
+        Path file = filePath(bucketId, path);
+        if (!Files.isRegularFile(file)) {
+            log.warn("File missing on disk: {}", file);
             throw new ResourceNotFoundException("Object not found: " + path);
-        }
-
-        StorageBucket bucket = bucketRepository.findById(bucketId).orElseThrow();
-
-        byte[] content;
-        try (S3Client client = s3Client()) {
-            GetObjectRequest getRequest = GetObjectRequest.builder()
-                    .bucket(bucket.getName())
-                    .key(path)
-                    .build();
-            content = client.getObject(getRequest).readAllBytes();
         }
 
         return FileDownloadResponse.builder()
@@ -303,8 +173,16 @@ public class StorageService {
                 .originalFilename(object.getOriginalFilename())
                 .contentType(object.getContentType())
                 .sizeBytes(object.getSizeBytes())
-                .content(content)
+                .content(Files.readAllBytes(file))
                 .build();
+    }
+
+    private StorageObject findObject(UUID bucketId, String path) {
+        StorageBucket bucket = bucketRepository.findById(bucketId)
+                .orElseThrow(() -> new ResourceNotFoundException("Bucket not found: " + bucketId));
+        return objectRepository.findByBucketAndPath(bucket, path)
+                .filter(object -> !object.getIsDeleted())
+                .orElseThrow(() -> new ResourceNotFoundException("Object not found: " + path));
     }
 
     private void updateBucketStats(UUID bucketId) {

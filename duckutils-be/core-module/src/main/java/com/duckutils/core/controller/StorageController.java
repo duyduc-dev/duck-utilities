@@ -6,8 +6,6 @@ import com.duckutils.storage.dto.BucketResponse;
 import com.duckutils.storage.dto.CreateBucketRequest;
 import com.duckutils.storage.dto.FileDownloadResponse;
 import com.duckutils.storage.dto.ObjectResponse;
-import com.duckutils.storage.dto.PresignedUrlRequest;
-import com.duckutils.storage.dto.PresignedUrlResponse;
 import com.duckutils.storage.dto.UploadObjectRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -64,13 +62,6 @@ public class StorageController {
         return ResponseEntity.ok(ResponseDto.success(response));
     }
 
-    @PostMapping("/objects/register")
-    public ResponseEntity<ResponseDto<ObjectResponse>> registerObject(
-            @Valid @RequestBody UploadObjectRequest request) {
-        ObjectResponse response = storageFacade.registerObject(request);
-        return ResponseEntity.ok(ResponseDto.success(response));
-    }
-
     @GetMapping("/buckets/{bucketId}/objects")
     public ResponseEntity<ResponseDto<List<ObjectResponse>>> listObjects(
             @PathVariable UUID bucketId,
@@ -84,13 +75,6 @@ public class StorageController {
             @PathVariable UUID bucketId,
             @PathVariable String path) {
         ObjectResponse response = storageFacade.getObject(bucketId, path);
-        return ResponseEntity.ok(ResponseDto.success(response));
-    }
-
-    @PostMapping("/presigned-url")
-    public ResponseEntity<ResponseDto<PresignedUrlResponse>> generatePresignedUrl(
-            @Valid @RequestBody PresignedUrlRequest request) {
-        PresignedUrlResponse response = storageFacade.generatePresignedUrl(request);
         return ResponseEntity.ok(ResponseDto.success(response));
     }
 

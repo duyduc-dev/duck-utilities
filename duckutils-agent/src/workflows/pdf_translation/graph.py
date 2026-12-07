@@ -16,13 +16,13 @@ from src.workflows.base import WorkflowSpec
 class PdfTranslationPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
     # Local mode: provide local_path directly
-    local_path: str | None = Field(default=None, description="Local file path (alternative to S3)")
-    # S3 mode: provide bucket + path
-    source_bucket: str | None = Field(default=None, description="Source S3 bucket name")
+    local_path: str | None = Field(default=None, description="Local file path (local mode)")
+    # api mode: bucket + path in the backend storage
+    source_bucket: str | None = Field(default=None, description="Source bucket name or id")
     source_path: str | None = Field(default=None, description="Source PDF file path in bucket")
     source_language: str = Field(default="auto", max_length=10, description="Source language code (e.g., 'en', 'vi', 'auto')")
     target_language: str = Field(min_length=1, max_length=10, description="Target language code (e.g., 'vi', 'en', 'fr')")
-    target_bucket: str = Field(min_length=1, description="Target S3 bucket name")
+    target_bucket: str = Field(min_length=1, description="Target bucket name or id")
     target_path: str = Field(min_length=1, description="Target PDF file path in bucket")
     retry_of: str | None = Field(
         default=None, pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
@@ -74,7 +74,7 @@ def public_results(results: dict) -> dict:
 PDF_TRANSLATION_WORKFLOW = WorkflowSpec(
     name=ExecutionName.PDF_TRANSLATION,
     label="PDF Translation",
-    description="Translate a PDF document from one language to another while preserving layout using S3-compatible storage",
+    description="Translate a PDF document from one language to another while preserving layout",
     agents=(PDF_TRANSLATION_AGENT,),
     build_graph=build_graph,
     public_results=public_results,

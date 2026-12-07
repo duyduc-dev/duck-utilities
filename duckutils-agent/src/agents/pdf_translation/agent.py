@@ -127,13 +127,15 @@ def build_graph(deps: AppDeps):
             state["output_pdf_path"],
             state["target_bucket"],
             state["target_path"],
+            state["run_id"],
             deps.settings
         )
         if state.get("translation_id"):
-            await store.set_output(state["translation_id"], f'{state["target_bucket"]}/{state["target_path"]}')
+            await store.set_output(state["translation_id"], f'{state["target_bucket"]}/{result["target_path"]}')
         return {
             **state,
             "status": "completed",
+            "target_path": result["target_path"],
             "download_url": result["download_url"],
             "pages_translated": len(state.get("extracted_content", {}).get("pages", [])),
             "steps": {**state.get("steps", {}), "upload_pdf": "completed"},

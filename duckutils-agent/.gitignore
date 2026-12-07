@@ -15,8 +15,6 @@ env/
 ENV/
 .python-version
 
-# MinIO data
-minio/
 
 # IDE
 .idea/

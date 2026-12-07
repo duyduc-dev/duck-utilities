@@ -33,7 +33,7 @@ class AgentState(TypedDict, total=False):
     message: str
     user_id: str
     run_id: str
-    local_path: str | None  # Local file path (alternative to S3)
+    local_path: str | None  # Local file path (local mode)
     source_bucket: str
     source_path: str
     source_language: str

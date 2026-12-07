@@ -76,7 +76,7 @@ def setup_logging(log_level: str | None = None) -> None:
     logging.getLogger("langchain").setLevel(logging.WARNING)
     logging.getLogger("langgraph").setLevel(logging.WARNING)
     # At DEBUG these write request bodies, which contain document text
-    for name in ("openai", "anthropic", "botocore", "boto3", "s3transfer", "urllib3", "asyncio", "psycopg"):
+    for name in ("openai", "anthropic", "urllib3", "asyncio", "psycopg"):
         logging.getLogger(name).setLevel(logging.WARNING)
 
 

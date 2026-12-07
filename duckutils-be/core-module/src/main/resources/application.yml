@@ -21,6 +21,14 @@ spring:
     enabled: true
     locations: classpath:db/migration
     baseline-on-migrate: true
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 51MB
+
+storage:
+  # Folder that holds the uploaded files
+  root-path: ${STORAGE_ROOT_PATH:storage-data}
 
 agent:
   client:

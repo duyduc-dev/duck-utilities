@@ -109,18 +109,12 @@ class Settings(BaseSettings):
     # Shared with the backend and sent as X-API-Key in both directions
     internal_api_key: str = ""
 
-    # Input files: read from a local folder, or through the backend storage API
+    # Files: a local folder (testing and development), or the backend storage API
     file_storage_mode: Literal["local", "api"] = "local"
     file_storage_root_path: str = "upload"
     file_storage_api_url: str = "http://localhost:8080"
     file_storage_timeout_seconds: int = 60
     file_storage_max_bytes: int = 52428800
-
-    # Storage (S3-compatible)
-    storage_endpoint: str = "http://localhost:9000"
-    storage_access_key: str = "minioadmin"
-    storage_secret_key: str = "minioadmin"
-    storage_region: str = "us-east-1"
 
     # Default LLM model
     default_model: str = "claude-3-5-sonnet-20241022"
