@@ -61,6 +61,7 @@ async def extract_pdf_content(local_pdf_path: str) -> dict[str, Any]:
             {"page_num": number + 1, **layout.extract_page(page)}
             for number, page in enumerate(doc)
         ]
+    layout.keep_authors(pages)
     layout.drop_references(pages)
     return {"pages": pages, "total_pages": len(pages)}
 

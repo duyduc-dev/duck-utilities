@@ -22,6 +22,7 @@ Your translation is written back into the original PDF, in the exact place of th
 - Translate heading numbers as they are: "3.2. Block design" keeps "3.2.".
 - Translate caption labels: "Figure" and "Table" become their {target_language} words, with the same number.
 - Text between ** ** is bold. Keep the markers around the matching words.
+- ^{{..}} is a superscript and _{{..}} a subscript, as in 10^{{-4}} or W_{{i}}. Copy them exactly, attached to the same symbol.
 - A paragraph can start or end in the middle of a sentence, because the page or column breaks there. Translate only what is given; never complete it.
 
 ## Length
