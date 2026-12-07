@@ -2,6 +2,8 @@
 
 import logging
 import sys
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
 from typing import Any, Dict
 
 import structlog
@@ -10,6 +12,7 @@ from structlog.types import Processor
 from .config import get_settings
 
 settings = get_settings()
+AGENT_ROOT = Path(__file__).resolve().parents[2]
 
 
 def setup_logging(log_level: str | None = None) -> None:
@@ -28,31 +31,42 @@ def setup_logging(log_level: str | None = None) -> None:
         structlog.processors.UnicodeDecoder(),
     ]
 
-    if settings.debug or settings.app_env == "dev":
-        # Pretty printing for development
-        processors = shared_processors + [
-            structlog.dev.ConsoleRenderer(colors=True),
-        ]
-    else:
-        # JSON output for production
-        processors = shared_processors + [
-            structlog.processors.dict_tracebacks,
-            structlog.processors.JSONRenderer(),
-        ]
+    pretty = settings.debug or settings.app_env == "dev"
+
+    def formatter(colors: bool) -> logging.Formatter:
+        # Pretty text for development, JSON for production; no color codes in files
+        renderers: list[Processor] = (
+            [structlog.dev.ConsoleRenderer(colors=colors)] if pretty
+            else [structlog.processors.dict_tracebacks, structlog.processors.JSONRenderer()]
+        )
+        return structlog.stdlib.ProcessorFormatter(
+            foreign_pre_chain=shared_processors,
+            processors=[structlog.stdlib.ProcessorFormatter.remove_processors_meta, *renderers],
+        )
 
     structlog.configure(
-        processors=processors,
+        processors=shared_processors + [structlog.stdlib.ProcessorFormatter.wrap_for_formatter],
         wrapper_class=structlog.stdlib.BoundLogger,
         logger_factory=structlog.stdlib.LoggerFactory(),
         cache_logger_on_first_use=True,
     )
 
-    # Configure standard library logging
-    logging.basicConfig(
-        format="%(message)s",
-        stream=sys.stdout,
-        level=getattr(logging, level.upper()),
-    )
+    console = logging.StreamHandler(sys.stdout)
+    console.setFormatter(formatter(colors=True))
+    handlers: list[logging.Handler] = [console]
+
+    if settings.log_dir:
+        log_dir = AGENT_ROOT / settings.log_dir  # an absolute log_dir replaces AGENT_ROOT
+        log_dir.mkdir(parents=True, exist_ok=True)
+        file = RotatingFileHandler(log_dir / "agent.log", maxBytes=10_000_000, backupCount=5, encoding="utf-8")
+        file.setFormatter(formatter(colors=False))
+        handlers.append(file)
+        # uvicorn does not pass its records to the root logger
+        logging.getLogger("uvicorn").addHandler(file)
+
+    root = logging.getLogger()
+    root.handlers = handlers
+    root.setLevel(getattr(logging, level.upper()))
 
     # Reduce noise from third-party libraries
     logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
@@ -61,6 +75,9 @@ def setup_logging(log_level: str | None = None) -> None:
     logging.getLogger("sqlalchemy.engine").setLevel(logging.WARNING)
     logging.getLogger("langchain").setLevel(logging.WARNING)
     logging.getLogger("langgraph").setLevel(logging.WARNING)
+    # At DEBUG these write request bodies, which contain document text
+    for name in ("openai", "anthropic", "botocore", "boto3", "s3transfer", "urllib3", "asyncio", "psycopg"):
+        logging.getLogger(name).setLevel(logging.WARNING)
 
 
 def get_logger(name: str) -> structlog.stdlib.BoundLogger:

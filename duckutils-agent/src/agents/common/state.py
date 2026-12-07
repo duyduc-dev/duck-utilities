@@ -41,8 +41,10 @@ class AgentState(TypedDict, total=False):
     target_bucket: str
     target_path: str
     options: dict
+    retry_of: str | None  # run_id whose translated pages are reused
 
     # Internal state
+    translation_id: str | None  # pdf_translations.id
     local_pdf_path: str
     extracted_content: dict
     translated_content: dict

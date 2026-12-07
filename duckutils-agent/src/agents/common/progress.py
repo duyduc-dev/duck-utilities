@@ -16,6 +16,7 @@ from langchain_core.runnables import RunnableConfig
 from src.agents.common.steps import Step
 from src.core.events import EventType
 from src.core.logging import log_context
+from src.models import JobStatus
 
 
 def _noop_emit(type_: str, **fields) -> None:  # when running without the service (tests, scripts)
@@ -42,10 +43,15 @@ def tracked_node(step: Step):
 
         async def execute(state, config: RunnableConfig):
             emit = get_emit(config)
+            recorder = None if step.children else (config.get("configurable") or {}).get("recorder")
             emit(EventType.STEP_STARTED, step_id=step.id, label=step.label)
+            if recorder:
+                await recorder.step_started(step.id)
             try:
                 out = await fn(state, config)
             except Exception as exc:
+                if recorder:
+                    await recorder.step_finished(step.id, JobStatus.FAILED, str(exc))
                 # An error may carry a list of problems (exc.issues): let the UI show them all.
                 extra = {"issues": exc.to_dict()} if getattr(exc, "issues", None) else {}
                 emit(EventType.STEP_FAILED, step_id=step.id, error=str(exc), **extra)
@@ -55,6 +61,8 @@ def tracked_node(step: Step):
             steps = dict(out.get("steps") or {})
             steps[step.id] = "completed"
             out["steps"] = steps
+            if recorder:
+                await recorder.step_finished(step.id, JobStatus.COMPLETED)
             emit(EventType.STEP_COMPLETED, step_id=step.id, outcome=outcome)
             return out
 

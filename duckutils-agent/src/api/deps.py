@@ -8,9 +8,9 @@ from src.core.config import get_settings
 from src.services.chat_service import ChatService
 
 
-async def get_user_id(x_user_id: Annotated[str | None, Header()] = None) -> str:
-    """Extract user ID from header (for multi-tenancy)."""
-    return x_user_id or "default"
+async def get_user_id(x_user_id: Annotated[str | None, Header(max_length=255)] = None) -> str | None:
+    """The app's user id. None means the system is calling, not a user."""
+    return x_user_id or None
 
 
 async def get_chat_service() -> ChatService:

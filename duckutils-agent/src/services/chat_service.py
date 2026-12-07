@@ -1,4 +1,5 @@
 """Chat service for managing agent runs."""
+import asyncio
 import uuid
 from typing import Any
 from dataclasses import dataclass, field
@@ -9,6 +10,11 @@ from langgraph.checkpoint.memory import MemorySaver
 from src.orchestrator.graph import build_orchestrator
 from src.orchestrator.registry import get_execution
 from src.core.config import get_settings
+from src.core.logging import get_logger
+from src.models import JobStatus
+from src.services.job_recorder import JobRecorder
+
+logger = get_logger(__name__)
 
 
 @dataclass
@@ -17,9 +23,10 @@ class RunContext:
     thread_id: str
     run_id: str
     workflow: str
-    user_id: str
+    user_id: str | None
     state: dict
     position: int | None = None
+    task: asyncio.Task | None = None
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
 
@@ -31,6 +38,7 @@ class ChatService:
         self.settings = settings
         self._runs: dict[str, RunContext] = {}  # thread_id -> RunContext
         self._queue: list[str] = []  # thread_ids in queue order
+        self._tasks: set[asyncio.Task] = set()  # keeps a run alive while it records how it ended
 
     async def start(self, user_id: str, req) -> RunContext:
         """Start a new run."""
@@ -94,6 +102,7 @@ class ChatService:
             yield f"event: run_queued\ndata: {json.dumps({'thread_id': ctx.thread_id, 'run_id': ctx.run_id, 'workflow': ctx.workflow, 'position': ctx.position})}\n\n"
 
         # Execute the graph
+        task: asyncio.Task | None = None
         try:
             # Remove from queue when starting
             if ctx.thread_id in self._queue:
@@ -104,31 +113,70 @@ class ChatService:
             spec = get_execution(ctx.workflow)
             yield f"event: run_started\ndata: {json.dumps({'thread_id': ctx.thread_id, 'run_id': ctx.run_id, 'workflow': ctx.workflow, 'steps': [s.to_dict() for s in spec.steps]})}\n\n"
 
-            # Run the graph
-            config = {"configurable": {"thread_id": ctx.thread_id}}
-            async for event in self.graph.astream(ctx.state, config=config):
-                # Convert LangGraph events to SSE
-                for key, value in event.items():
-                    if key == "__interrupt__":
-                        continue
-                    # Emit step events
-                    if isinstance(value, dict) and "steps" in value:
-                        for step_id, status in value["steps"].items():
-                            if status == "completed":
-                                yield f"event: step_completed\ndata: {json.dumps({'step_id': step_id, 'outcome': 'completed'})}\n\n"
+            # Run the graph in a task and stream what its steps emit, as they emit it
+            events: asyncio.Queue = asyncio.Queue()
 
-            # Get final state
-            final_state = await self.graph.aget_state(config)
-            results = final_state.values.get("results", {})
+            def emit(type_: str, **fields) -> None:
+                logger.info(str(type_), thread_id=ctx.thread_id, run_id=ctx.run_id, **fields)
+                events.put_nowait((str(type_), fields))
+
+            config = {"configurable": {"thread_id": ctx.thread_id, "emit": emit}}
+
+            async def run_graph() -> dict:
+                try:
+                    recorder = await JobRecorder.start(
+                        uuid.UUID(ctx.run_id), ctx.workflow, ctx.thread_id, ctx.user_id, ctx.state["payload"]
+                    )
+                    config["configurable"]["recorder"] = recorder
+                    try:
+                        await self.graph.ainvoke(ctx.state, config=config)
+                        results = (await self.graph.aget_state(config)).values.get("results", {})
+                        if spec.public_results:
+                            results = spec.public_results(results)
+                    except asyncio.CancelledError:
+                        await recorder.finish(JobStatus.CANCELLED)
+                        raise
+                    except Exception as exc:
+                        await recorder.finish(JobStatus.FAILED, error=str(exc))
+                        raise
+                    await recorder.finish(JobStatus.COMPLETED, result=results)
+                    return results
+                finally:
+                    events.put_nowait(None)
+
+            logger.info("run_started", thread_id=ctx.thread_id, run_id=ctx.run_id, workflow=ctx.workflow)
+            task = ctx.task = asyncio.create_task(run_graph())
+            self._tasks.add(task)
+            task.add_done_callback(self._tasks.discard)
+            while True:
+                try:
+                    item = await asyncio.wait_for(events.get(), timeout=15)
+                except TimeoutError:
+                    yield ": keepalive\n\n"
+                    continue
+                if item is None:
+                    break
+                yield f"event: {item[0]}\ndata: {json.dumps(item[1])}\n\n"
+
+            await asyncio.wait([task])
+            if task.cancelled():
+                logger.warning("run_cancelled", thread_id=ctx.thread_id, run_id=ctx.run_id)
+                yield f"event: run_cancelled\ndata: {json.dumps({'thread_id': ctx.thread_id, 'run_id': ctx.run_id})}\n\n"
+                return
+            public_results = task.result()  # re-raises a failure from the graph
 
             # Send run_completed
-            spec = get_execution(ctx.workflow)
-            public_results = spec.public_results(results) if spec.public_results else results
+            logger.info("run_completed", thread_id=ctx.thread_id, run_id=ctx.run_id)
             yield f"event: run_completed\ndata: {json.dumps({'thread_id': ctx.thread_id, 'run_id': ctx.run_id, 'workflow': ctx.workflow, 'outcome': 'completed', 'results': public_results})}\n\n"
 
         except Exception as e:
+            logger.exception("run_failed", thread_id=ctx.thread_id, run_id=ctx.run_id)
             yield f"event: run_failed\ndata: {json.dumps({'thread_id': ctx.thread_id, 'run_id': ctx.run_id, 'workflow': ctx.workflow, 'error': str(e), 'error_type': type(e).__name__})}\n\n"
         finally:
+            # The client went away: stop the work too
+            if task and not task.done():
+                task.cancel()
+                logger.warning("run_cancelled", thread_id=ctx.thread_id, run_id=ctx.run_id)
             # Clean up
             if ctx.thread_id in self._runs:
                 del self._runs[ctx.thread_id]
@@ -150,14 +198,21 @@ class ChatService:
 
     def cancel(self, user_id: str, thread_id: str) -> bool:
         """Cancel a run."""
-        if thread_id in self._runs:
+        ctx = self._runs.get(thread_id)
+        if not ctx:
+            return False
+        if ctx.task:
+            ctx.task.cancel()  # the stream removes the run once it has stopped
+        else:
             if thread_id in self._queue:
                 self._queue.remove(thread_id)
             del self._runs[thread_id]
-            return True
-        return False
+        return True
 
     async def shutdown(self):
         """Shutdown the service."""
+        for task in self._tasks:
+            task.cancel()
+        await asyncio.gather(*self._tasks, return_exceptions=True)
         self._runs.clear()
         self._queue.clear()

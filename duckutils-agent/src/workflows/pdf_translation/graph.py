@@ -20,10 +20,14 @@ class PdfTranslationPayload(BaseModel):
     # S3 mode: provide bucket + path
     source_bucket: str | None = Field(default=None, description="Source S3 bucket name")
     source_path: str | None = Field(default=None, description="Source PDF file path in bucket")
-    source_language: str = Field(default="auto", description="Source language code (e.g., 'en', 'vi', 'auto')")
-    target_language: str = Field(min_length=1, description="Target language code (e.g., 'vi', 'en', 'fr')")
+    source_language: str = Field(default="auto", max_length=10, description="Source language code (e.g., 'en', 'vi', 'auto')")
+    target_language: str = Field(min_length=1, max_length=10, description="Target language code (e.g., 'vi', 'en', 'fr')")
     target_bucket: str = Field(min_length=1, description="Target S3 bucket name")
     target_path: str = Field(min_length=1, description="Target PDF file path in bucket")
+    retry_of: str | None = Field(
+        default=None, pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+        description="run_id of a failed or cancelled run: reuse the pages it already translated",
+    )
     options: dict[str, Any] = Field(default_factory=dict, description="Additional options")
 
 
@@ -41,6 +45,7 @@ def _pdf_translation_input(state: WorkflowState) -> dict:
         "target_bucket": payload["target_bucket"],
         "target_path": payload["target_path"],
         "options": payload.get("options", {}),
+        "retry_of": payload.get("retry_of"),
     }
 
 

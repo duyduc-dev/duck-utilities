@@ -38,7 +38,7 @@
       static properties = {
         apiKey: { state: true }, userId: { state: true }, threadId: { state: true },
         payload: { state: true }, response: { state: true }, events: { state: true },
-        steps: { state: true }, runStatus: { state: true }, running: { state: true },
+        steps: { state: true }, runStatus: { state: true }, running: { state: true }, lastRunId: { state: true },
         method: { state: true }, path: { state: true }, body: { state: true },
       }
 
@@ -53,6 +53,7 @@
         this.steps = {}
         this.runStatus = 'idle'
         this.running = false
+        this.lastRunId = ''
         this.method = 'GET'
         this.path = '/workflows'
         this.body = ''
@@ -88,17 +89,24 @@
 
       handle(name, data) {
         this.addEvent(name, data)
+        if (name === 'run_started') this.lastRunId = data.run_id
         if (name === 'run_queued') this.runStatus = 'queued'
         if (name === 'run_started') this.runStatus = 'running'
         if (name === 'run_completed') this.runStatus = 'completed'
         if (name === 'run_failed') this.runStatus = 'failed'
-        if (data.step_id) this.steps = { ...this.steps, [data.step_id]: name.replace('step_', '') }
+        if (name === 'run_cancelled') this.runStatus = 'cancelled'
+        if (!data.step_id) return
+        const p = data.progress
+        const state = { started: 'running', progress: 'running' }[name.replace('step_', '')] ?? name.replace('step_', '')
+        const pages = p ? `${p.completed}/${p.total}` : this.steps[data.step_id]?.pages
+        this.steps = { ...this.steps, [data.step_id]: { state, pages } }
       }
 
       // EventSource cannot POST, so read the stream from fetch and split it into events
-      async startRun() {
+      async startRun(retryOf) {
         let payload
         try { payload = JSON.parse(this.payload) } catch (err) { this.addEvent('invalid_payload', err.message); return }
+        if (retryOf) payload.retry_of = retryOf
         this.events = []
         this.steps = {}
         this.runStatus = 'connecting'
@@ -163,9 +171,11 @@
           <section>
             <h2>SSE: PDF translation <span class="badge ${this.runStatus}">${this.runStatus}</span></h2>
             <textarea rows="8" .value=${this.payload} @input=${(e) => { this.payload = e.target.value }}></textarea>
-            <button class="primary" ?disabled=${this.running} @click=${this.startRun}>Start run</button>
+            <button class="primary" ?disabled=${this.running} @click=${() => this.startRun()}>Start run</button>
+            <button ?disabled=${this.running || !this.lastRunId || !['failed', 'cancelled', 'disconnected'].includes(this.runStatus)}
+              @click=${() => this.startRun(this.lastRunId)}>Retry (keep done pages)</button>
             <button ?disabled=${!this.running} @click=${() => this.abort.abort()}>Disconnect</button>
-            <div>${Object.entries(this.steps).map(([id, state]) => html`<span class="badge ${state}">${id}: ${state}</span> `)}</div>
+            <div>${Object.entries(this.steps).map(([id, s]) => html`<span class="badge ${s.state}">${id}: ${s.state}${s.pages ? ` (${s.pages} pages)` : ''}</span> `)}</div>
             <pre>${this.events.length
               ? this.events.map((e) => `${e.time}  ${e.name}  ${JSON.stringify(e.data)}\n`)
               : 'No events yet.'}</pre>

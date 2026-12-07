@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import json
+import random
 import uuid
 from typing import Any, AsyncGenerator, Dict, List, Optional
 
 import httpx
 
+from ...core.logging import get_logger
 from ...core.config import get_settings
 from ..types import (
     ChatCompletionRequest,
@@ -18,6 +20,19 @@ from ..types import (
     ModelProvider,
 )
 from .base import BaseLLMProvider
+
+
+logger = get_logger(__name__)
+
+# Seconds to wait after each 429, when the server does not say how long
+RATE_LIMIT_WAITS = (15, 30, 60, 60, 120)
+
+
+def _retry_after(response: httpx.Response) -> float | None:
+    try:
+        return min(float(response.headers["retry-after"]), 300)
+    except (KeyError, ValueError):
+        return None
 
 
 class FreeClaudeCodeProvider(BaseLLMProvider):
@@ -87,8 +102,9 @@ class FreeClaudeCodeProvider(BaseLLMProvider):
         payload.update(request.extra_params)
 
         # Execute with retries
-        last_error = None
-        for attempt in range(self.max_retries + 1):
+        attempt = 0       # server and network errors
+        rate_limited = 0  # 429 answers, counted apart: they need long waits
+        while True:
             try:
                 response = await client.post("/v1/chat/completions", json=payload)
                 response.raise_for_status()
@@ -117,25 +133,25 @@ class FreeClaudeCodeProvider(BaseLLMProvider):
                 )
 
             except httpx.HTTPStatusError as e:
-                last_error = RuntimeError(f"HTTP {e.response.status_code}: {e.response.text}")
-                if e.response.status_code >= 500 and attempt < self.max_retries:
-                    await asyncio.sleep(2 ** attempt)  # Exponential backoff
+                status = e.response.status_code
+                if status == 429 and rate_limited < len(RATE_LIMIT_WAITS):
+                    wait = _retry_after(e.response) or RATE_LIMIT_WAITS[rate_limited]
+                    wait += random.uniform(0, 5)  # so parallel requests do not return together
+                    rate_limited += 1
+                    logger.warning("llm_rate_limited", retry=rate_limited, wait_seconds=round(wait))
+                    await asyncio.sleep(wait)
                     continue
-                raise
-            except httpx.RequestError as e:
-                last_error = RuntimeError(f"Request failed: {str(e)}")
-                if attempt < self.max_retries:
-                    await asyncio.sleep(2 ** attempt)
-                    continue
-                raise
+                if status < 500 or attempt >= self.max_retries:
+                    raise
+                last_error = e
             except Exception as e:
-                last_error = RuntimeError(f"Unexpected error: {str(e)}")
-                if attempt < self.max_retries:
-                    await asyncio.sleep(2 ** attempt)
-                    continue
-                raise
+                if attempt >= self.max_retries:
+                    raise
+                last_error = e
 
-        raise last_error or RuntimeError("Max retries exceeded")
+            await asyncio.sleep(2 ** attempt)  # Exponential backoff
+            attempt += 1
+            logger.warning("llm_retry", retry=attempt, error=type(last_error).__name__)
 
     async def chat_completion_stream(
         self,

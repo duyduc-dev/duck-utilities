@@ -3,14 +3,18 @@ import asyncio
 import os
 import shutil
 import tempfile
+import time
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Awaitable, Callable, Literal
 
 import boto3
 import fitz  # PyMuPDF
 
 from src.core.config import get_settings
+from src.core.logging import get_logger
 from src.services.file_content_service import FileContentService
+
+logger = get_logger(__name__)
 
 
 async def download_pdf(
@@ -95,56 +99,50 @@ async def extract_pdf_content(local_pdf_path: str) -> dict[str, Any]:
     return {"pages": pages, "total_pages": len(pages)}
 
 
-async def _translate_page(
-    page: dict[str, Any],
+async def _translate_lines(
+    texts: list[str],
     source_language: str,
     target_language: str,
     provider,
     model: str,
-) -> dict[str, Any]:
-    """Translate the text blocks of one page with a single LLM call."""
+) -> list[str]:
+    """Translate some lines with a single LLM call. Returns exactly one string per line."""
     from src.llm.types import ChatCompletionRequest, ChatMessage
 
-    texts = [block["text"] for block in page["text_blocks"] if block["text"].strip()]
-    translated_texts: list[str] = []
-
-    if texts:
-        prompt = f"""Translate the following text segments from {source_language} to {target_language}.
+    prompt = f"""Translate the following text segments from {source_language} to {target_language}.
 Preserve the meaning and tone. Return translations in order, separated by '|||SEPARATOR|||'.
 
 Text segments:
 {chr(10).join([f'{i+1}. {text}' for i, text in enumerate(texts)])}"""
 
-        request = ChatCompletionRequest(
-            model=model,
-            messages=[
-                ChatMessage(role="system", content="You are a professional translator. Return translations in order separated by '|||SEPARATOR|||'."),
-                ChatMessage(role="user", content=prompt)
-            ],
-            temperature=0.3,
-            max_tokens=8000,
-        )
+    request = ChatCompletionRequest(
+        model=model,
+        messages=[
+            ChatMessage(role="system", content="You are a professional translator. Return translations in order separated by '|||SEPARATOR|||'."),
+            ChatMessage(role="user", content=prompt)
+        ],
+        temperature=0.3,
+        max_tokens=8000,
+    )
 
-        response = await provider.chat_completion(request)
-        translated_all = response.choices[0]["message"]["content"].strip() if response.choices else ""
-        translated_texts = translated_all.split("|||SEPARATOR|||")
-
-    # Map translations back to blocks
-    translations = iter(translated_texts)
-    translated_blocks = [
-        {**block, "translated_text": next(translations, "").strip() if block["text"].strip() else ""}
-        for block in page["text_blocks"]
-    ]
-    return {**page, "text_blocks": translated_blocks}
+    response = await provider.chat_completion(request)
+    translated_all = response.choices[0]["message"]["content"].strip() if response.choices else ""
+    parts = [" ".join(part.split()) for part in translated_all.removesuffix("|||SEPARATOR|||").split("|||SEPARATOR|||")]
+    if len(parts) != len(texts):
+        logger.warning("translation_count_mismatch", sent=len(texts), received=len(parts))
+    # Pad or cut, so a wrong count in one batch cannot shift the lines of the next ones
+    return (parts + [""] * len(texts))[:len(texts)]
 
 
 async def translate_content(
     extracted_content: dict[str, Any],
     source_language: str,
     target_language: str,
-    settings
+    settings,
+    on_page: Callable[..., Awaitable[None]] | None = None,
+    done_pages: dict[int, list[str]] | None = None,  # already translated: page -> line by line
 ) -> dict[str, Any]:
-    """Translate pages in parallel, at most `pdf_translation_concurrency` at a time."""
+    """Translate pages in batches of lines, at most `pdf_translation_concurrency` requests at a time."""
     # Use the free_claude_code provider
     from src.llm.providers import PROVIDER_BUILDERS
     from src.llm.types import ModelConfig, ModelProvider
@@ -154,16 +152,55 @@ async def translate_content(
         model=settings.default_model,
         temperature=0.3,
         max_tokens=8000,
+        timeout_seconds=settings.free_claude_code_timeout_seconds,
+        max_retries=settings.free_claude_code_max_retries,
     )
 
     provider = PROVIDER_BUILDERS["free_claude_code"](config)
     limit = asyncio.Semaphore(settings.pdf_translation_concurrency)
 
+    async def report(source_page, status, **details):
+        if on_page:
+            await on_page(source_page["page_num"], status, **details)
+
     async def translate(page):
-        async with limit:
-            return await _translate_page(
-                page, source_language, target_language, provider, settings.default_model
-            )
+        texts = [block["text"] for block in page["text_blocks"] if block["text"].strip()]
+        reused = (done_pages or {}).get(page["page_num"])
+        if reused is not None:
+            texts = []  # nothing to send
+        size = settings.pdf_translation_batch_lines
+        started = None
+
+        async def translate_batch(batch):
+            nonlocal started
+            async with limit:
+                if started is None:  # the first batch of this page
+                    started = time.monotonic()
+                    await report(page, "running")
+                return await _translate_lines(
+                    batch, source_language, target_language, provider, settings.default_model
+                )
+
+        batches = [asyncio.create_task(translate_batch(texts[i:i + size])) for i in range(0, len(texts), size)]
+        try:
+            results = await asyncio.gather(*batches)
+        except Exception as exc:
+            await report(page, "failed", error=str(exc) or type(exc).__name__)
+            raise
+        finally:
+            for task in batches:
+                task.cancel()
+            await asyncio.gather(*batches, return_exceptions=True)
+
+        # Map translations back to blocks
+        translations = iter(reused if reused is not None else [line for batch in results for line in batch])
+        translated = {**page, "text_blocks": [
+            {**block, "translated_text": next(translations) if block["text"].strip() else ""}
+            for block in page["text_blocks"]
+        ]}
+        elapsed_ms = int((time.monotonic() - started) * 1000) if started else 0
+        await report(page, "completed", page=translated, elapsed_ms=elapsed_ms)
+        return translated
 
     tasks = [asyncio.create_task(translate(page)) for page in extracted_content["pages"]]
     try:

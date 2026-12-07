@@ -10,27 +10,21 @@ from fastapi.responses import FileResponse, JSONResponse
 from src.api.router import api_router
 from src.core.config import get_settings
 from src.core.exceptions import AppError
-from src.core.logging import setup_logging
-from src.db.session import close_db, init_db
+from src.core.logging import get_logger, setup_logging
+from src.db.session import close_db
 from src.orchestrator.graph import build_orchestrator
 from src.services.chat_service import ChatService
 from src.agents.common.deps import AppDeps
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 
 settings = get_settings()
+logger = get_logger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application lifespan manager"""
     setup_logging(settings.log_level)
-
-    # Initialize database
-    try:
-        await init_db()
-        print(f"Database initialized: {settings.database_url}")
-    except Exception as e:
-        print(f"Warning: Could not initialize database: {e}")
 
     # Create Postgres checkpointer
     async with AsyncPostgresSaver.from_conn_string(settings.database_url_sync) as checkpointer:
@@ -45,7 +39,7 @@ async def lifespan(app: FastAPI):
         app.state.settings = settings
         app.state.chat_service = chat_service
 
-        print(f"Service ready (env={settings.app_env})")
+        logger.info("service_ready", env=settings.app_env)
         try:
             yield
         finally:
