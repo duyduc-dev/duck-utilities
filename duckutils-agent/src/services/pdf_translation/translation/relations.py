@@ -3,6 +3,7 @@ import re
 
 from src.agents.pdf_translation.prompts import RELATED_PROMPT
 from src.services.pdf_translation.translation.text_rules import TextRules
+from src.services.pdf_translation.layout.model import Page
 
 # English captions and references. Section numbers are not part of the extracted titles,
 # so "see Section 3" cannot be followed.
@@ -14,7 +15,7 @@ _CHARS = 300  # of a caption
 class Relations:
     """Built once per document. Call from outside: note."""
 
-    def __init__(self, pages: list[dict]):
+    def __init__(self, pages: list[Page]):
         self.captions: dict[tuple[str, str], str] = {}  # ("T", "2") -> caption
         self.headings: dict[str, str] = {}  # paragraph -> the heading above it
         heading = ""

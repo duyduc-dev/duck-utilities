@@ -1,5 +1,6 @@
 """Decides how a translation is aligned and how much room it has."""
 
+from src.services.pdf_translation.layout.model import Paragraph
 from src.services.pdf_translation.layout.shapes import BlockShape
 
 
@@ -7,7 +8,7 @@ class Placement:
     """Decides how a translation is aligned and how much room it has."""
 
     @staticmethod
-    def set_alignment(paragraphs: list[dict], page_rect) -> None:
+    def set_alignment(paragraphs: list[Paragraph], page_rect) -> None:
         if not paragraphs:
             return
         text_center = (min(p["bbox"][0] for p in paragraphs) + max(p["bbox"][2] for p in paragraphs)) / 2
@@ -40,7 +41,7 @@ class Placement:
                 p["align"], p["indent"] = "left", 0.0
 
     @staticmethod
-    def set_room(paragraphs: list[dict], obstacles: list[tuple], page_rect) -> None:
+    def set_room(paragraphs: list[Paragraph], obstacles: list[tuple], page_rect) -> None:
         """The box the translation may use: the original one, plus empty space around it."""
         for p in paragraphs:
             x0, y0, x1, y1 = p["bbox"]

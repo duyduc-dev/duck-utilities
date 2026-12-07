@@ -13,6 +13,7 @@ from src.services.pdf_translation.translation.memory import TranslationMemory
 from src.services.pdf_translation.translation.name_record import NameRecord
 from src.services.pdf_translation.translation.relations import Relations
 from src.services.pdf_translation.translation.text_rules import TextRules
+from src.services.pdf_translation.layout.model import Page, Paragraph
 
 logger = get_logger(__name__)
 _SUMMARY_SAMPLE_CHARS = 6000  # the start of a document: title, abstract, introduction
@@ -36,10 +37,10 @@ class PdfTranslator:
 
     async def translate_pages(
         self,
-        pages: list[dict],
+        pages: list[Page],
         on_page: Callable[..., Awaitable[None]] | None = None,
         done_pages: dict[int, list[str]] | None = None,  # already translated: page -> line by line
-    ) -> list[dict]:
+    ) -> list[Page]:
         """Return the pages in order, each paragraph with its `translated_text`."""
         done_pages = done_pages or {}
         if any(page["page_num"] not in done_pages for page in pages):
@@ -62,13 +63,13 @@ class PdfTranslator:
         logger.info("translation_quality", **TextRules.quality(translated, self.lines.glossary))
         return translated
 
-    async def _prepare(self, pages: list[dict]) -> None:
+    async def _prepare(self, pages: list[Page]) -> None:
         """Settle what must be worded the same everywhere."""
         await GlossaryBuilder(self.lines).build(pages)
         self.lines.summary = await self._summary(pages)
         self.repeated.update(await self._repeated_text(pages))
 
-    async def _summary(self, pages: list[dict]) -> str:
+    async def _summary(self, pages: list[Page]) -> str:
         """What the document is about, so each batch can choose words that fit the subject."""
         document = " ".join(TextRules.plain_text(page) for page in pages)
         if len(document) <= self.batch_chars:  # one request already sees all of it
@@ -80,7 +81,7 @@ class PdfTranslator:
             return ""
         return " ".join(reply.split())[:_SUMMARY_MAX_CHARS]
 
-    async def _repeated_text(self, pages: list[dict]) -> dict[str, str]:
+    async def _repeated_text(self, pages: list[Page]) -> dict[str, str]:
         """Translate text found on several pages (running headers) once, so it is the same everywhere."""
         counts = Counter(text for page in pages for text in {b["text"] for b in page["text_blocks"]} if text.strip())
         texts = [text for text, n in counts.items() if n >= 3]
@@ -93,11 +94,11 @@ class PdfTranslator:
             return {}
         return {text: translation for text, translation in zip(texts, translations) if translation}
 
-    def _to_send(self, page: dict) -> list[str]:
+    def _to_send(self, page: Page) -> list[str]:
         return [block["text"] for block in page["text_blocks"]
                 if block["text"].strip() and block["text"] not in self.repeated]
 
-    async def _translate_page(self, page: dict, pages: list[dict], on_page, reused: list[str] | None) -> dict:
+    async def _translate_page(self, page: Page, pages: list[Page], on_page, reused: list[str] | None) -> Page:
         async def report(status, **details):
             if on_page:
                 await on_page(page["page_num"], status, **details)
@@ -167,7 +168,7 @@ class PdfTranslator:
         parts = [self.names, self.relations, self.memory if recall else None]
         return "".join(part.note(texts) for part in parts if part is not None)
 
-    async def _shorten(self, blocks: list[dict]) -> None:
+    async def _shorten(self, blocks: list[Paragraph]) -> None:
         """Translate again, with a character limit, what would be written in a much smaller font."""
         async def shorten(block, characters):
             try:

@@ -3,6 +3,7 @@
 import pymupdf
 
 from src.services.pdf_translation.layout.merging import BlockMerger
+from src.services.pdf_translation.layout.model import Page
 from src.services.pdf_translation.layout.paragraphs import ParagraphBuilder
 from src.services.pdf_translation.layout.placement import Placement
 from src.services.pdf_translation.layout.shapes import BlockShape
@@ -13,7 +14,7 @@ class PageReader:
     """Reads the paragraphs of a page."""
 
     @staticmethod
-    def extract_page(page: pymupdf.Page) -> dict:
+    def extract_page(page: pymupdf.Page) -> Page:
         """Paragraphs to translate, plus the areas new text must not grow into."""
         blocks = [b for b in page.get_text("dict", flags=pymupdf.TEXTFLAGS_TEXT)["blocks"] if b.get("lines")]
         figures = [r for r in page.cluster_drawings() if r.height > 40 and r.width > 40]
@@ -76,7 +77,7 @@ class PageReader:
         return {"text_blocks": paragraphs}
 
     @staticmethod
-    def keep_authors(pages: list[dict]) -> None:
+    def keep_authors(pages: list[Page]) -> None:
         """Names and addresses between the title and the abstract stay as they are."""
         if not pages:
             return
@@ -92,7 +93,7 @@ class PageReader:
             ]
 
     @staticmethod
-    def drop_references(pages: list[dict]) -> None:
+    def drop_references(pages: list[Page]) -> None:
         """Leave the reference list as it is: only its heading is translated.
 
         The list ends at the next heading as large as its own (an appendix, whatever its name).

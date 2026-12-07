@@ -1,7 +1,7 @@
 """Layout rules of the PDF translation, each one from a bug seen in a real paper."""
 import pymupdf
 
-from src.services.pdf_translation.layout import PageReader, PageWriter
+from src.services.pdf_translation.layout import PageReader, PageWriter, Paragraph
 
 ROMAN, BOLD, ITALIC = "tiro", "tibo", "tiit"
 SENTENCE = "this is a plain line of running text that goes on and on for"
@@ -142,3 +142,10 @@ def test_long_title_wraps_upwards_instead_of_shrinking():
     PageWriter.write_page(page, blocks)
     spans = [s for b in page.get_text("dict")["blocks"] for line in b.get("lines", []) for s in line["spans"]]
     assert max(s["size"] for s in spans) >= 0.9 * 17
+
+
+def test_reader_fills_every_field_of_the_paragraph_model():
+    page = pymupdf.open().new_page()
+    write(page, 50, 100, ("A short line of ordinary text", ROMAN))
+    paragraph = PageReader.extract_page(page)["text_blocks"][0]
+    assert set(paragraph) == Paragraph.__required_keys__

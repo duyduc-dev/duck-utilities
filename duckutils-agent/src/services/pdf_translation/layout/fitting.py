@@ -5,13 +5,14 @@ import re
 import pymupdf
 
 from src.services.pdf_translation.layout.fonts import Fonts
+from src.services.pdf_translation.layout.model import Paragraph
 
 
 class TextFitter:
     """Finds the font size that fits and writes one translation."""
 
     @staticmethod
-    def insert(page: pymupdf.Page, block: dict, size: float, line_height: float, scale_low: float) -> float:
+    def insert(page: pymupdf.Page, block: Paragraph, size: float, line_height: float, scale_low: float) -> float:
         """Write one translation and return the unused height of its box.
 
         With scale_low=1 nothing is written, and -1 returned, unless the text fits at `size`.
@@ -48,7 +49,7 @@ class TextFitter:
         return spare
 
     @staticmethod
-    def fit(scratch: pymupdf.Page, block: dict) -> tuple[float, float]:
+    def fit(scratch: pymupdf.Page, block: Paragraph) -> tuple[float, float]:
         """Font size and line height to use: as close to the original as the room allows.
 
         A slightly smaller font is preferred to lines pressed together.
@@ -63,7 +64,7 @@ class TextFitter:
         return size * 0.62, 1.0
 
     @staticmethod
-    def align_baseline(block: dict, size: float, line_height: float, rect: pymupdf.Rect) -> dict:
+    def align_baseline(block: Paragraph, size: float, line_height: float, rect: pymupdf.Rect) -> Paragraph:
         """Move the box so the first line sits where the original one did, next to its section number."""
         if block.get("baseline") is None:
             return block
@@ -79,7 +80,7 @@ class TextFitter:
         return {**block, "room": [x0, y0 + shift, x1, y1 + min(shift, 0.0)]}
 
     @staticmethod
-    def share_room(scratch: pymupdf.Page, blocks: list[dict]) -> None:
+    def share_room(scratch: pymupdf.Page, blocks: list[Paragraph]) -> None:
         """Where a translation needs a smaller font and the paragraph below it does not use all of
         its room, move the border between them, so both keep the original size."""
         for block in blocks:
@@ -106,7 +107,7 @@ class TextFitter:
                 other["baseline"] += shift
 
     @staticmethod
-    def wrap_upwards(scratch: pymupdf.Page, blocks: list[dict]) -> None:
+    def wrap_upwards(scratch: pymupdf.Page, blocks: list[Paragraph]) -> None:
         """A centered one-line title that would get much smaller takes a second line above instead."""
         for block in blocks:
             if len(block["lines"]) != 1 or block["align"] != "center":

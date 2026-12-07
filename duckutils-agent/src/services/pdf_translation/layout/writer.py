@@ -3,6 +3,7 @@
 import pymupdf
 
 from src.services.pdf_translation.layout.fitting import TextFitter
+from src.services.pdf_translation.layout.model import Paragraph
 from src.services.pdf_translation.layout.text import SpanText
 
 
@@ -10,7 +11,7 @@ class PageWriter:
     """Writes translations back in the place of the original text."""
 
     @staticmethod
-    def crowded(blocks: list[dict], min_scale: float = 0.8) -> dict[int, int]:
+    def crowded(blocks: list[Paragraph], min_scale: float = 0.8) -> dict[int, int]:
         """Translations that would be written below `min_scale` of their font size.
 
         Returns the index of each such block with the number of characters it should fit in.
@@ -32,7 +33,7 @@ class PageWriter:
         return limits
 
     @staticmethod
-    def write_page(page: pymupdf.Page, blocks: list[dict]) -> int:
+    def write_page(page: pymupdf.Page, blocks: list[Paragraph]) -> int:
         """Replace the paragraphs that have a translation. Returns how many needed a smaller font."""
         blocks = [dict(b) for b in blocks if b.get("translated_text")]  # rooms may be adjusted
         if not blocks:
