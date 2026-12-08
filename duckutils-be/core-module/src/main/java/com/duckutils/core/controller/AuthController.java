@@ -5,6 +5,7 @@ import com.duckutils.common.dto.response.ResponseStatus;
 import com.duckutils.core.dto.auth.LoginRequest;
 import com.duckutils.core.dto.auth.RegisterRequest;
 import com.duckutils.core.dto.auth.TokenResponse;
+import com.duckutils.core.dto.auth.UserResponse;
 import com.duckutils.core.facade.AuthFacade;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -14,8 +15,11 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -54,11 +58,19 @@ public class AuthController {
         return ResponseEntity.ok(new ResponseDto<>(ResponseStatus.OK, "Logged out successfully"));
     }
 
+    @GetMapping("/me")
+    @Operation(summary = "Get the signed-in user")
+    public ResponseEntity<ResponseDto<UserResponse>> me(@AuthenticationPrincipal UserDetails principal) {
+        UserResponse response = authFacade.getUser(principal.getUsername());
+        return ResponseEntity.ok(ResponseDto.success(response));
+    }
+
     @Data
     @Builder
     @NoArgsConstructor
     @AllArgsConstructor
     public static class RefreshTokenRequest {
+        @ToString.Exclude
         @NotBlank
         private String refreshToken;
     }

@@ -1,13 +1,20 @@
 server:
-  port: 8080
+  port: ${SERVER_PORT:8080}
 
 spring:
   application:
     name: duckutils-core
+  config:
+    # Loads duckutils-be/.env when started from core-module, duckutils-be or the repo root.
+    # Later entries win over earlier ones; real environment variables win over all of them.
+    import:
+      - optional:file:../.env[.properties]
+      - optional:file:.env[.properties]
+      - optional:file:duckutils-be/.env[.properties]
   datasource:
-    url: jdbc:postgresql://localhost:5432/duckutils
-    username: ${DB_USERNAME:postgres}
-    password: ${DB_PASSWORD:postgres}
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/duckutils}
+    username: ${DATABASE_USERNAME:${DB_USERNAME:postgres}}
+    password: ${DATABASE_PASSWORD:${DB_PASSWORD:postgres}}
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
@@ -16,11 +23,22 @@ spring:
     properties:
       hibernate:
         format_sql: true
+        default_schema: ${DATABASE_SCHEMA:workspace}
         dialect: org.hibernate.dialect.PostgreSQLDialect
   flyway:
     enabled: true
     locations: classpath:db/migration
+    # Created if missing; holds the tables and the Flyway history
+    default-schema: ${DATABASE_SCHEMA:workspace}
     baseline-on-migrate: true
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 51MB
+
+storage:
+  # Folder that holds the uploaded files
+  root-path: ${STORAGE_ROOT_PATH:storage-data}
 
 agent:
   client:
@@ -30,13 +48,13 @@ agent:
 app:
   internal-api-key: ${INTERNAL_API_KEY:}
   cors:
-    allowed-origins:
-      - "http://localhost:5173"
-      - "http://localhost:3000"
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}
   jwt:
-    secret: "your-super-secret-jwt-key-change-in-production-min-256-bits-for-hs256"
-    expiration: 86400000
-    refresh-expiration: 604800000
+    # Base64 of at least 32 random bytes (openssl rand -base64 32). No default on purpose.
+    secret: ${JWT_SECRET:}
+    # Milliseconds
+    expiration: ${JWT_EXPIRATION:86400000}
+    refresh-expiration: ${JWT_REFRESH_EXPIRATION:604800000}
 
 logging:
   level:

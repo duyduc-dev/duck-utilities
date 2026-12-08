@@ -1,7 +1,8 @@
-"""Read input files from a local folder or through the backend storage API."""
+"""Read and save files in a local folder or through the backend storage API."""
 
 import asyncio
 import base64
+import json
 from pathlib import Path
 from urllib.parse import quote
 from uuid import UUID
@@ -14,7 +15,7 @@ APP_ROOT = Path(__file__).resolve().parents[2]
 
 
 class FileContentService:
-    """FILE_STORAGE_MODE picks the source: `local` or `api`."""
+    """FILE_STORAGE_MODE picks where files live: `local` (testing and development) or `api`."""
 
     def __init__(self, settings: Settings, transport: httpx.AsyncBaseTransport | None = None):
         self._settings = settings
@@ -61,24 +62,54 @@ class FileContentService:
         if "/" in file_path:
             raise ValueError("The backend download API does not support '/' in a file path yet")
 
+        async with self._client() as client:
+            bucket_id = await self._bucket_id(client, bucket)
+            data = await self._get_data(client, self._download_route(bucket_id, file_path))
+
+        # The backend sends the file bytes as base64
+        return base64.b64decode(data["content"], validate=True)
+
+    async def upload(self, content: bytes, *, bucket: str, name: str) -> str:
+        """Save a PDF through the backend and return its download URL. `name` has no folders."""
+        if "/" in name:
+            raise ValueError("The backend download API does not support '/' in a file path yet")
+        self._check_size(len(content))
+
+        async with self._client() as client:
+            bucket_id = await self._bucket_id(client, bucket)
+            details = {
+                "bucketId": bucket_id,
+                "path": name,
+                "originalFilename": name,
+                "contentType": "application/pdf",
+                "sizeBytes": len(content),
+            }
+            response = await client.post(
+                "/api/v1/storage/objects",
+                files={
+                    "request": (None, json.dumps(details), "application/json"),
+                    "file": (name, content, "application/pdf"),
+                },
+            )
+            self._unwrap(response)
+
+        base_url = self._settings.file_storage_api_url.rstrip("/")
+        return base_url + self._download_route(bucket_id, name)
+
+    def _client(self) -> httpx.AsyncClient:
         headers = {}
         if self._settings.internal_api_key:
             headers["X-API-Key"] = self._settings.internal_api_key
-
-        async with httpx.AsyncClient(
+        return httpx.AsyncClient(
             base_url=self._settings.file_storage_api_url,
             headers=headers,
             timeout=self._settings.file_storage_timeout_seconds,
             transport=self._transport,
-        ) as client:
-            bucket_id = await self._bucket_id(client, bucket)
-            data = await self._get_data(
-                client,
-                f"/api/v1/storage/buckets/{bucket_id}/objects/{quote(file_path, safe='')}/download",
-            )
+        )
 
-        # The backend sends the file bytes as base64
-        return base64.b64decode(data["content"], validate=True)
+    @staticmethod
+    def _download_route(bucket_id: str, file_path: str) -> str:
+        return f"/api/v1/storage/buckets/{bucket_id}/objects/{quote(file_path, safe='')}/download"
 
     async def _bucket_id(self, client: httpx.AsyncClient, bucket: str) -> str:
         try:
@@ -90,12 +121,14 @@ class FileContentService:
             return data["id"]
 
     async def _get_data(self, client: httpx.AsyncClient, url: str) -> dict:
-        """GET a backend endpoint and unwrap its {status, message, data} envelope."""
-        response = await client.get(url)
+        return self._unwrap(await client.get(url))
+
+    def _unwrap(self, response: httpx.Response) -> dict:
+        """Check a backend answer and unwrap its {status, message, data} envelope."""
         if response.status_code in (401, 403):
             raise PermissionError("Backend refused the request: check INTERNAL_API_KEY")
         response.raise_for_status()
         data = response.json().get("data")
         if not data:
-            raise ValueError(f"Backend returned no data for {url}")
+            raise ValueError(f"Backend returned no data for {response.request.url.path}")
         return data

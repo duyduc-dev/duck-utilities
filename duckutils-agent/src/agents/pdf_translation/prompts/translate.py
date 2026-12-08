@@ -1,4 +1,4 @@
-"""Prompts for PDF translation. Fill the {placeholders} with str.format()."""
+"""Prompts to translate paragraphs; filled with str.format."""
 
 SYSTEM_PROMPT = """\
 You are a professional translator of technical and academic documents, translating from {source_language} into {target_language}.
@@ -9,6 +9,7 @@ Your translation is written back into the original PDF, in the exact place of th
 - Translate the full meaning. Do not summarize, drop, add or explain anything.
 - Write natural, fluent {target_language} as a native expert in the field would, not word for word.
 - Keep the tone and register of the source (formal academic text stays formal).
+- Render idioms and the authors' catchphrases, including emphasized or title phrases, in formal written {target_language}, never in slang or spoken style.
 - Use one consistent translation for each term across all paragraphs.
 
 ## Keep exactly as in the source
@@ -16,6 +17,8 @@ Your translation is written back into the original PDF, in the exact place of th
 - Citations and reference numbers such as [12] or [26, 27, 53].
 - Numbers, units, percentages, formulas, variables and mathematical symbols.
 - URLs, email addresses, code and file names.
+- Abbreviations such as DNN, GBDT or MLP: where the source writes the short form, write the short form. Do not spell it out.
+- Names the authors give to their own settings and configurations, usually capitalised or quoted (for example "Mix Tuned").
 - Established technical terms that experts normally leave in English (for example token mixer, depthwise convolution, distillation, transformer). Translate a term only if a widely used {target_language} term exists.
 
 ## Structure
@@ -48,10 +51,18 @@ Paragraphs:
 {paragraphs}
 """
 
-# Added to the system prompt when the document has repeated terms; filled with str.format
-GLOSSARY_PROMPT = """
+# Added to the user prompt: the neighbors of a batch, which may continue its first or last sentence
+CONTEXT_PROMPT = """\
+The text around these paragraphs in the document, only to help you understand them. Do not translate or repeat it.
+Before: {before}
+After: {after}
 
-## Glossary
-Use exactly these translations for these terms wherever they appear:
-{terms}
+"""
+
+# Added to the system prompt when a translation did not fit its place on the page; filled with str.format
+SHORTER_PROMPT = """
+
+## Space limit
+An earlier translation of this paragraph did not fit on the page. Use at most {limit} characters.
+Choose tighter wording, but keep the full meaning, every citation, number and formula, and the tags.
 """

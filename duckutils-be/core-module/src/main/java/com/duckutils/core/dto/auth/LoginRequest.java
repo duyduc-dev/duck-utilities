@@ -6,6 +6,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 
 @Data
 @Builder
@@ -16,6 +17,7 @@ public class LoginRequest {
     @Email
     private String email;
 
+    @ToString.Exclude
     @NotBlank
     private String password;
 }

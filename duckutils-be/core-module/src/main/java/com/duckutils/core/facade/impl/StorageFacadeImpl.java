@@ -5,8 +5,6 @@ import com.duckutils.storage.dto.BucketResponse;
 import com.duckutils.storage.dto.CreateBucketRequest;
 import com.duckutils.storage.dto.FileDownloadResponse;
 import com.duckutils.storage.dto.ObjectResponse;
-import com.duckutils.storage.dto.PresignedUrlRequest;
-import com.duckutils.storage.dto.PresignedUrlResponse;
 import com.duckutils.storage.dto.UploadObjectRequest;
 import com.duckutils.storage.services.StorageService;
 import lombok.RequiredArgsConstructor;
@@ -51,11 +49,6 @@ public class StorageFacadeImpl implements StorageFacade {
     }
 
     @Override
-    public ObjectResponse registerObject(UploadObjectRequest request) {
-        return storageService.registerObject(request);
-    }
-
-    @Override
     public ObjectResponse getObject(UUID bucketId, String path) {
         return storageService.getObject(bucketId, path);
     }
@@ -63,11 +56,6 @@ public class StorageFacadeImpl implements StorageFacade {
     @Override
     public List<ObjectResponse> listObjects(UUID bucketId, String prefix) {
         return storageService.listObjects(bucketId, prefix);
-    }
-
-    @Override
-    public PresignedUrlResponse generatePresignedUrl(PresignedUrlRequest request) {
-        return storageService.generatePresignedUrl(request);
     }
 
     @Override

@@ -33,8 +33,9 @@ dependencies = [
     # PDF Translation Agent
     "pypdfium2>=5,<6",
     "PyMuPDF>=1.23,<2",
-    "boto3>=1.35",
     "Pillow>=11,<14",
+    "onnxruntime>=1.17",  # layout detection model
+    "numpy>=1.26",
 ]
 
 [project.optional-dependencies]

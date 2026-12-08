@@ -15,11 +15,6 @@ import {
 import { RowsIcon, HouseIcon } from "@phosphor-icons/react";
 
 const data = {
-  user: {
-    name: "Duck User",
-    email: "duck@utils.dev",
-    avatar: "",
-  },
   teams: [
     {
       name: "DuckUtils",
@@ -47,7 +42,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         <NavMain items={data.navMain} />
       </SidebarContent>
       <SidebarFooter>
-        <NavUser user={data.user} />
+        <NavUser />
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>

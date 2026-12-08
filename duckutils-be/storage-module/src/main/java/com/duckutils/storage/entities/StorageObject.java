@@ -3,6 +3,8 @@ package com.duckutils.storage.entities;
 import com.duckutils.common.entities.BaseEntity;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 import java.time.Instant;
@@ -45,6 +47,7 @@ public class StorageObject extends BaseEntity {
     @Column(name = "storage_class", length = 50)
     private String storageClass;
 
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "metadata", columnDefinition = "jsonb")
     private String metadata;
 

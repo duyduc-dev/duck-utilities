@@ -16,13 +16,15 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 
 /**
- * Lets the agent service read storage with the shared X-API-Key header.
+ * Lets the agent service read storage and upload files with the shared X-API-Key header.
  * Not a bean on purpose: it is only added to the security filter chain.
  */
 public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
 
     private static final String HEADER = "X-API-Key";
     private static final String ALLOWED_PREFIX = "/api/v1/storage/";
+
+    private static final String UPLOAD_PATH = "/api/v1/storage/objects";
 
     private final String apiKey;
 
@@ -37,7 +39,7 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
             @NonNull FilterChain filterChain
     ) throws ServletException, IOException {
 
-        if (isAgentRead(request)) {
+        if (isAgentRequest(request)) {
             SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
                     "agent-service", null, AuthorityUtils.createAuthorityList("ROLE_SERVICE")));
         }
@@ -45,12 +47,14 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
-    private boolean isAgentRead(HttpServletRequest request) {
+    private boolean isAgentRequest(HttpServletRequest request) {
         String provided = request.getHeader(HEADER);
+        String path = request.getServletPath();
+        boolean read = "GET".equals(request.getMethod()) && path.startsWith(ALLOWED_PREFIX);
+        boolean upload = "POST".equals(request.getMethod()) && UPLOAD_PATH.equals(path);
         return StringUtils.hasText(apiKey)
                 && provided != null
-                && "GET".equals(request.getMethod())
-                && request.getServletPath().startsWith(ALLOWED_PREFIX)
+                && (read || upload)
                 && MessageDigest.isEqual(
                         provided.getBytes(StandardCharsets.UTF_8), apiKey.getBytes(StandardCharsets.UTF_8));
     }

@@ -1,34 +1,13 @@
 """PDF Translation Workflow - Translate PDF while preserving layout."""
-from typing import Any
-from dataclasses import dataclass
-
-from pydantic import BaseModel, ConfigDict, Field
 
 from src.agents.common.agent_node import agent_node
 from src.agents.common.deps import AppDeps
 from src.agents.common.graph import chain
 from src.agents.common.state import WorkflowState
 from src.agents.pdf_translation.agent import PDF_TRANSLATION_AGENT
+from src.agents.pdf_translation.models import PdfTranslationPayload
 from src.core.execution import ExecutionName
 from src.workflows.base import WorkflowSpec
-
-
-class PdfTranslationPayload(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    # Local mode: provide local_path directly
-    local_path: str | None = Field(default=None, description="Local file path (alternative to S3)")
-    # S3 mode: provide bucket + path
-    source_bucket: str | None = Field(default=None, description="Source S3 bucket name")
-    source_path: str | None = Field(default=None, description="Source PDF file path in bucket")
-    source_language: str = Field(default="auto", max_length=10, description="Source language code (e.g., 'en', 'vi', 'auto')")
-    target_language: str = Field(min_length=1, max_length=10, description="Target language code (e.g., 'vi', 'en', 'fr')")
-    target_bucket: str = Field(min_length=1, description="Target S3 bucket name")
-    target_path: str = Field(min_length=1, description="Target PDF file path in bucket")
-    retry_of: str | None = Field(
-        default=None, pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-        description="run_id of a failed or cancelled run: reuse the pages it already translated",
-    )
-    options: dict[str, Any] = Field(default_factory=dict, description="Additional options")
 
 
 def _pdf_translation_input(state: WorkflowState) -> dict:
@@ -74,7 +53,7 @@ def public_results(results: dict) -> dict:
 PDF_TRANSLATION_WORKFLOW = WorkflowSpec(
     name=ExecutionName.PDF_TRANSLATION,
     label="PDF Translation",
-    description="Translate a PDF document from one language to another while preserving layout using S3-compatible storage",
+    description="Translate a PDF document from one language to another while preserving layout",
     agents=(PDF_TRANSLATION_AGENT,),
     build_graph=build_graph,
     public_results=public_results,

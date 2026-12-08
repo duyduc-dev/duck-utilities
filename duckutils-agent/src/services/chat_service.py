@@ -117,10 +117,12 @@ class ChatService:
             events: asyncio.Queue = asyncio.Queue()
 
             def emit(type_: str, **fields) -> None:
-                logger.info(str(type_), thread_id=ctx.thread_id, run_id=ctx.run_id, **fields)
+                if type_ != "token":  # one per piece of the answer, and it is the user's text
+                    logger.info(str(type_), thread_id=ctx.thread_id, run_id=ctx.run_id, **fields)
                 events.put_nowait((str(type_), fields))
 
-            config = {"configurable": {"thread_id": ctx.thread_id, "emit": emit}}
+            config = {"configurable": {"thread_id": ctx.thread_id, "emit": emit,
+                                       "tool_timeout": self.settings.tool_timeout_seconds}}
 
             async def run_graph() -> dict:
                 try:
