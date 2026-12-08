@@ -32,3 +32,9 @@ class EventType(StrEnum):
     RUN_COMPLETED = "run_completed"  # workflow, outcome, results (compact)
     RUN_FAILED = "run_failed"  # error, error_type
     RUN_CANCELLED = "run_cancelled"  # the run was stopped by the user (or by shutdown)
+
+
+class WebhookEventType(StrEnum):
+    """Events sent to the backend webhook. The backend has the same names."""
+
+    TRANSLATION_PDF_CHANGE_STATUS = "TRANSLATION_PDF_CHANGE_STATUS"  # payload: the run record

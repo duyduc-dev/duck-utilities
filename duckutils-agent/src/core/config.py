@@ -122,6 +122,13 @@ class Settings(BaseSettings):
     # Shared with the backend and sent as X-API-Key in both directions
     internal_api_key: str = ""
 
+    # Webhook that tells the backend about runs; empty = send nothing, the backend asks instead
+    run_webhook_url: str = ""
+    run_webhook_heartbeat_seconds: float = Field(
+        default=10,
+        gt=0,
+    )
+
     # Files: a local folder (testing and development), or the backend storage API
     file_storage_mode: Literal["local", "api"] = "local"
     file_storage_root_path: str = "upload"

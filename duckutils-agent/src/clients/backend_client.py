@@ -1,0 +1,102 @@
+"""HTTP calls to the backend. Every request carries INTERNAL_API_KEY as X-API-Key."""
+
+import json
+from urllib.parse import quote
+from uuid import UUID
+
+import httpx
+
+from src.core.config import Settings
+from src.core.events import WebhookEventType
+
+_WEBHOOK_TIMEOUT_SECONDS = 10
+
+
+class BackendClient:
+    """Call from outside: download_file, upload_file, send_webhook."""
+
+    def __init__(self, settings: Settings, transport: httpx.AsyncBaseTransport | None = None):
+        self._settings = settings
+        self._transport = transport  # for tests
+
+    async def download_file(self, bucket: str, file_path: str) -> dict:
+        """The stored object; its `content` is base64. `bucket` is a name or an id."""
+        async with self._client(
+            base_url=self._settings.file_storage_api_url,
+            timeout=self._settings.file_storage_timeout_seconds,
+        ) as client:
+            bucket_id = await self._bucket_id(client, bucket)
+            response = await client.get(self._download_route(bucket_id, file_path))
+            return self._data(response)
+
+    async def upload_file(self, content: bytes, *, bucket: str, name: str) -> str:
+        """Save a PDF and return its download URL."""
+        async with self._client(
+            base_url=self._settings.file_storage_api_url,
+            timeout=self._settings.file_storage_timeout_seconds,
+        ) as client:
+            bucket_id = await self._bucket_id(client, bucket)
+            details = {
+                "bucketId": bucket_id,
+                "path": name,
+                "originalFilename": name,
+                "contentType": "application/pdf",
+                "sizeBytes": len(content),
+            }
+            response = await client.post(
+                "/api/v1/storage/objects",
+                files={
+                    "request": (None, json.dumps(details), "application/json"),
+                    "file": (name, content, "application/pdf"),
+                },
+            )
+            self._data(response)
+
+        base_url = self._settings.file_storage_api_url.rstrip("/")
+        return base_url + self._download_route(bucket_id, name)
+
+    async def send_webhook(self, event_type: WebhookEventType, payload: dict) -> None:
+        """Tell the backend that something changed. Raises when it was not accepted."""
+        event = {
+            "type": event_type,
+            "payload": payload,
+        }
+        async with self._client(timeout=_WEBHOOK_TIMEOUT_SECONDS) as client:
+            response = await client.post(self._settings.run_webhook_url, json=event)
+            self._check(response)
+
+    def _client(self, *, timeout: float, base_url: str = "") -> httpx.AsyncClient:
+        headers = {}
+        if self._settings.internal_api_key:
+            headers["X-API-Key"] = self._settings.internal_api_key
+        return httpx.AsyncClient(
+            base_url=base_url,
+            headers=headers,
+            timeout=timeout,
+            transport=self._transport,
+        )
+
+    @staticmethod
+    def _download_route(bucket_id: str, file_path: str) -> str:
+        return f"/api/v1/storage/buckets/{bucket_id}/objects/{quote(file_path, safe='')}/download"
+
+    async def _bucket_id(self, client: httpx.AsyncClient, bucket: str) -> str:
+        try:
+            return str(UUID(bucket))
+        except ValueError:
+            response = await client.get(f"/api/v1/storage/buckets/name/{quote(bucket, safe='')}")
+            return self._data(response)["id"]
+
+    @staticmethod
+    def _check(response: httpx.Response) -> None:
+        if response.status_code in (401, 403):
+            raise PermissionError("Backend refused the request: check INTERNAL_API_KEY")
+        response.raise_for_status()
+
+    def _data(self, response: httpx.Response) -> dict:
+        """Check a backend answer and unwrap its {status, message, data} envelope."""
+        self._check(response)
+        data = response.json().get("data")
+        if not data:
+            raise ValueError(f"Backend returned no data for {response.request.url.path}")
+        return data

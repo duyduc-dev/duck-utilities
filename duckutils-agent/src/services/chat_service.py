@@ -2,6 +2,8 @@
 
 A run is a background task of this process. The event stream only watches it: closing the
 stream does not stop the run, `cancel` does.
+
+With RUN_WEBHOOK_URL set, every change of a run is also reported to the backend.
 """
 
 import asyncio
@@ -9,6 +11,9 @@ import json
 import uuid
 from dataclasses import dataclass, field
 
+from src.clients.backend_client import BackendClient
+from src.core.events import WebhookEventType
+from src.core.execution import ExecutionName
 from src.core.logging import get_logger
 from src.models import JobStatus
 from src.orchestrator.registry import get_execution
@@ -17,6 +22,9 @@ from src.services.run_record_service import RunRecordService
 
 logger = get_logger(__name__)
 _CANCEL_WAIT_SECONDS = 10
+_WEBHOOK_GROUPING_SECONDS = 0.5  # changes this close together go in one report
+_WEBHOOK_LAST_ATTEMPTS = 3
+_WEBHOOK_RETRY_SECONDS = 1
 
 
 @dataclass
@@ -30,16 +38,25 @@ class RunContext:
     state: dict
     events: asyncio.Queue = field(default_factory=asyncio.Queue)  # (name, data), then None
     task: asyncio.Task | None = None
+    changed: asyncio.Event = field(default_factory=asyncio.Event)  # something new to report
 
 
 class ChatService:
     """Manages chat runs and SSE streaming."""
 
-    def __init__(self, graph, settings, records: RunRecordService | None = None):
+    def __init__(
+        self,
+        graph,
+        settings,
+        records: RunRecordService | None = None,
+        backend: BackendClient | None = None,
+    ):
         self.graph = graph
         self.settings = settings
         self.records = records or RunRecordService()
+        self.backend = backend or BackendClient(settings)
         self._runs: dict[str, RunContext] = {}  # thread_id -> run in progress
+        self._reports: set[asyncio.Task] = set()  # webhook senders still working
 
     async def start(self, user_id: str | None, req) -> RunContext:
         """Record a new run and set it going."""
@@ -94,6 +111,14 @@ class ChatService:
             workflow=workflow_name,
         )
         ctx.task = asyncio.create_task(self._execute(ctx, spec, recorder))
+
+        # the webhook only knows PDF translations
+        if self.settings.run_webhook_url and workflow_name == ExecutionName.PDF_TRANSLATION:
+            ctx.task.add_done_callback(lambda _: ctx.changed.set())
+            report = asyncio.create_task(self._report(ctx))
+            self._reports.add(report)
+            report.add_done_callback(self._reports.discard)
+
         return ctx
 
     async def sse(self, ctx: RunContext):
@@ -134,6 +159,12 @@ class ChatService:
         await asyncio.gather(*tasks, return_exceptions=True)
         self._runs.clear()
 
+        # let the backend hear how those runs ended
+        if self._reports:
+            _, unsent = await asyncio.wait(self._reports, timeout=_CANCEL_WAIT_SECONDS)
+            for report in unsent:
+                report.cancel()
+
     async def _execute(self, ctx: RunContext, spec, recorder: JobRecorder) -> None:
         ids = {
             "thread_id": ctx.thread_id,
@@ -143,6 +174,7 @@ class ChatService:
         def emit(type_: str, **fields) -> None:
             if type_ != "token":  # one per piece of the answer, and it is the user's text
                 logger.info(str(type_), **ids, **fields)
+                ctx.changed.set()
             ctx.events.put_nowait((str(type_), fields))
 
         config = {
@@ -194,3 +226,48 @@ class ChatService:
         finally:
             self._runs.pop(ctx.thread_id, None)
             ctx.events.put_nowait(None)
+
+    async def _report(self, ctx: RunContext) -> None:
+        """Send the record of a run to the backend: on each change, and as a heartbeat.
+
+        One sender per run, so reports arrive one at a time and in order. Nothing here can fail
+        the run: the backend can still ask with GET /runs/{thread_id}.
+        """
+        while True:
+            ctx.changed.clear()
+            is_last = ctx.task.done()  # asked before reading, so the last report has the end
+
+            # only the last report is retried: any other is replaced by the next one
+            attempts = _WEBHOOK_LAST_ATTEMPTS if is_last else 1
+            for attempt in range(1, attempts + 1):
+                try:
+                    record = await self.get_run(ctx.user_id, ctx.thread_id)
+                    if record is None or record["run_id"] != ctx.run_id:
+                        return  # a newer run of the thread reports itself
+
+                    await self.backend.send_webhook(
+                        WebhookEventType.TRANSLATION_PDF_CHANGE_STATUS, record
+                    )
+                    break
+                except Exception as exc:
+                    logger.warning(
+                        "run_webhook_failed",
+                        thread_id=ctx.thread_id,
+                        run_id=ctx.run_id,
+                        attempt=attempt,
+                        error=str(exc) or type(exc).__name__,
+                    )
+                    if attempt < attempts:
+                        await asyncio.sleep(_WEBHOOK_RETRY_SECONDS * attempt)
+
+            if is_last:
+                return
+
+            # wait for the next change; if none comes, the next report is the heartbeat
+            try:
+                await asyncio.wait_for(
+                    ctx.changed.wait(), self.settings.run_webhook_heartbeat_seconds
+                )
+                await asyncio.sleep(_WEBHOOK_GROUPING_SECONDS)
+            except TimeoutError:
+                pass

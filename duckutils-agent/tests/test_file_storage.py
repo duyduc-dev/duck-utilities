@@ -6,6 +6,7 @@ import json
 import httpx
 import pytest
 
+from src.clients.backend_client import BackendClient
 from src.core.config import Settings
 from src.services.file_content_service import FileContentService
 
@@ -20,7 +21,7 @@ def _service(handler, **settings) -> FileContentService:
         internal_api_key="secret",
         **settings,
     )
-    return FileContentService(config, transport=httpx.MockTransport(handler))
+    return FileContentService(config, BackendClient(config, httpx.MockTransport(handler)))
 
 
 def test_upload_sends_the_file_to_the_backend():
