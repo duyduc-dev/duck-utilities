@@ -56,6 +56,8 @@ public class SecurityConfig {
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         // Raw file access has no per-user ownership: not for end users
                         .requestMatchers("/api/v1/storage/**").hasAnyRole("SERVICE", "ADMIN")
+                        // Calls from the agent service
+                        .requestMatchers("/api/v1/internal/**").hasRole("SERVICE")
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(errors -> errors

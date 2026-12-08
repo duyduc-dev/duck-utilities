@@ -6,11 +6,13 @@ import com.fasterxml.jackson.databind.annotation.JsonNaming;
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /** What {@code GET /runs/{thread_id}} of the agent service returns. */
 @JsonIgnoreProperties(ignoreUnknown = true)
 @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
 public record AgentRunSnapshot(
+        UUID threadId,
         String status,
         Map<String, Object> result,
         String error,

@@ -24,13 +24,14 @@ public class UserDetailsServiceImpl implements UserDetailsService {
         User user = userRepository.findByEmailWithRoles(email)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found with email: " + email));
 
-        return org.springframework.security.core.userdetails.User.builder()
-                .username(user.getEmail())
-                .password(user.getPasswordHash())
-                .disabled(!Boolean.TRUE.equals(user.getIsActive()))
-                .authorities(user.getRoles().stream()
+        return new AuthenticatedUser(
+                user.getId(),
+                user.getEmail(),
+                user.getPasswordHash(),
+                Boolean.TRUE.equals(user.getIsActive()),
+                user.getRoles().stream()
                         .map(role -> new SimpleGrantedAuthority(role.getName()))
-                        .toList())
-                .build();
+                        .toList()
+        );
     }
 }

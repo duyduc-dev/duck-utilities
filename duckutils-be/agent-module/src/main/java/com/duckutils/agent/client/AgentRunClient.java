@@ -50,7 +50,10 @@ public class AgentRunClient {
                     })
                     .block(TIMEOUT);
         } catch (RuntimeException e) {
-            throw failure("start the run", e);
+            boolean rejected = e instanceof WebClientResponseException response
+                    && response.getStatusCode().is4xxClientError();
+            log.warn("Could not start the run on the agent service: {}", e.getMessage());
+            throw new AgentCallException("Could not start the run on the agent service", rejected, e);
         }
     }
 
@@ -65,7 +68,10 @@ public class AgentRunClient {
                     .onErrorResume(WebClientResponseException.NotFound.class, e -> Mono.empty())
                     .blockOptional(TIMEOUT);
         } catch (RuntimeException e) {
-            throw failure("read the run", e);
+            boolean rejected = e instanceof WebClientResponseException response
+                    && response.getStatusCode().is4xxClientError();
+            log.warn("Could not read the run on the agent service: {}", e.getMessage());
+            throw new AgentCallException("Could not read the run on the agent service", rejected, e);
         }
     }
 
@@ -79,14 +85,10 @@ public class AgentRunClient {
                     .onErrorResume(WebClientResponseException.NotFound.class, e -> Mono.empty())
                     .block(TIMEOUT);
         } catch (RuntimeException e) {
-            throw failure("cancel the run", e);
+            boolean rejected = e instanceof WebClientResponseException response
+                    && response.getStatusCode().is4xxClientError();
+            log.warn("Could not cancel the run on the agent service: {}", e.getMessage());
+            throw new AgentCallException("Could not cancel the run on the agent service", rejected, e);
         }
-    }
-
-    private AgentCallException failure(String action, RuntimeException e) {
-        boolean rejected = e instanceof WebClientResponseException response
-                && response.getStatusCode().is4xxClientError();
-        log.warn("Could not {} on the agent service: {}", action, e.getMessage());
-        return new AgentCallException("Could not " + action + " on the agent service", rejected, e);
     }
 }

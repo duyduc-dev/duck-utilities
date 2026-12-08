@@ -22,8 +22,11 @@ public interface PdfTranslationRepository extends JpaRepository<PdfTranslation, 
 
     Optional<PdfTranslation> findByIdAndUserId(UUID id, UUID userId);
 
-    @Query("SELECT t.id FROM PdfTranslation t WHERE t.status IN :statuses")
-    List<UUID> findIdsByStatus(@Param("statuses") Collection<PdfTranslationStatus> statuses);
+    @Query("SELECT t.id FROM PdfTranslation t WHERE t.status IN :statuses AND t.lastContactAt < :before")
+    List<UUID> findIdsNotHeardFrom(
+            @Param("statuses") Collection<PdfTranslationStatus> statuses,
+            @Param("before") Instant before
+    );
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT t FROM PdfTranslation t WHERE t.id = :id")
