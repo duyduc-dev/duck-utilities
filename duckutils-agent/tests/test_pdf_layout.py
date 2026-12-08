@@ -202,3 +202,20 @@ def test_reader_fills_every_field_of_the_paragraph_model():
     write(page, 50, 100, ("A short line of ordinary text", ROMAN))
     paragraph = PageReader.extract_page(page)["text_blocks"][0]
     assert set(paragraph) == Paragraph.__required_keys__
+
+
+def test_a_page_background_is_not_a_figure():
+    page = pymupdf.open().new_page()
+    page.draw_rect(page.rect, color=None, fill=(1, 1, 1))  # what Canva does
+    write(page, 50, 100, (SENTENCE, ROMAN))
+    assert texts(page) == [SENTENCE]
+
+
+def test_a_drawn_bullet_starts_its_own_paragraph():
+    page = pymupdf.open().new_page()
+    for y, line in ((100, "first item"), (112, "second item"), (124, "that goes on")):
+        write(page, 80, y, (line, ROMAN))
+    write(page, 60, 136, ("after the list", ROMAN))
+    for y in (97, 109):  # the dots of the two items
+        page.draw_circle((70, y), 2, color=None, fill=(0, 0, 0))
+    assert texts(page) == ["first item", "second item that goes on", "after the list"]

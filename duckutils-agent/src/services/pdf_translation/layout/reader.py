@@ -21,8 +21,18 @@ class PageReader:
             for b in page.get_text("dict", flags=pymupdf.TEXTFLAGS_TEXT)["blocks"]
             if b.get("lines")
         ]
+        # a box as large as the page is its background (Canva paints one), not a figure
+        foreground = [
+            d
+            for d in page.get_drawings()
+            if d["rect"].width < 0.95 * page.rect.width
+            or d["rect"].height < 0.95 * page.rect.height
+        ]
+
         # drawings, images and fraction bars
-        figures = [r for r in page.cluster_drawings() if r.height > 40 and r.width > 40]
+        figures = [
+            r for r in page.cluster_drawings(drawings=foreground) if r.height > 40 and r.width > 40
+        ]
         figures += [pymupdf.Rect(i["bbox"]) for i in page.get_image_info()]
         bars = [
             d["rect"]
@@ -70,6 +80,12 @@ class PageReader:
         ]
 
         small_caps = ParagraphBuilder.small_caps(page)
+        # list bullets that are drawn instead of typed: small shapes as wide as they are high
+        bullets = [
+            d["rect"]
+            for d in page.get_drawings()
+            if 2 < d["rect"].width < 8 and abs(d["rect"].width - d["rect"].height) < 1
+        ]
 
         paragraphs = []
         for block in blocks:
@@ -95,9 +111,29 @@ class PageReader:
             ):
                 continue
 
+            # each drawn bullet starts an item; a line further left than the item ends it
+            runs: list[list] = []
+            item_left = None
+            for line in block["lines"]:
+                x0, y0, _, y1 = line["bbox"]
+                has_bullet = any(
+                    0 <= x0 - bullet.x1 < 20 and y0 < (bullet.y0 + bullet.y1) / 2 < y1
+                    for bullet in bullets
+                )
+                item_ended = item_left is not None and x0 < item_left - 3
+                if has_bullet:
+                    item_left = x0
+                elif item_ended:
+                    item_left = None
+                if has_bullet or item_ended or not runs:
+                    runs.append([])
+                runs[-1].append(line)
+
             # A block with fractions stays whole, so its extra marks are removed exactly once
             groups = (
-                [block["lines"]] if block.get("bars") else ParagraphBuilder.split(block["lines"])
+                [block["lines"]]
+                if block.get("bars")
+                else [group for run in runs for group in ParagraphBuilder.split(run)]
             )
             for paragraph in filter(None, map(ParagraphBuilder.build, groups)):
                 paragraph["bars"] = [tuple(bar) for bar in block.get("bars", [])] + [
