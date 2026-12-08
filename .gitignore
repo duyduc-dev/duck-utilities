@@ -5,7 +5,7 @@
 
 # IDE
 .idea/
-.vscode/
+# .vscode/ # temp need
 *.swp
 *.swo
 
