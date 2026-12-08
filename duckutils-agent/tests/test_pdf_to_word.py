@@ -6,6 +6,7 @@ import shutil
 import docx
 import pymupdf
 import pytest
+from docx.oxml.ns import qn
 
 from src.agents.common.deps import AppDeps
 from src.core.config import Settings
@@ -32,14 +33,21 @@ def make_pdf(path, **save_options):
 def make_scan(path):
     original = pymupdf.open().new_page()
     write(original, 60, 100, (SENTENCE, ROMAN), size=18)
+    original.draw_rect((60, 300, 300, 400), fill=(0, 0.4, 0.8))  # a figure, besides the words
     scan = pymupdf.open()
     scan.new_page().insert_image(original.rect, pixmap=original.get_pixmap(dpi=200))
     scan.save(path)
     return str(path)
 
 
+def word_lines(path) -> list:
+    """The paragraphs inside the text boxes, one for each line of the PDF."""
+    body = docx.Document(path).element.body
+    return [p for box in body.iter(qn("w:txbxContent")) for p in box.iter(qn("w:p"))]
+
+
 def word_text(path) -> str:
-    return " ".join(paragraph.text for paragraph in docx.Document(path).paragraphs)
+    return "\n".join("".join(t.text or "" for t in line.iter(qn("w:t"))) for line in word_lines(path))
 
 
 def test_the_workflow_saves_a_word_file(tmp_path):
@@ -103,6 +111,8 @@ def test_a_scanned_page_is_typed_before_converting(tmp_path, monkeypatch):
         "scanned_pages": 1,
     }
     assert "quick brown fox" in word_text(tmp_path / "scan.docx")
+    # the scanned picture is kept behind the typed words
+    assert "<v:imagedata" in docx.Document(tmp_path / "scan.docx").element.body.xml
 
 
 @pytest.mark.skipif(not shutil.which("tesseract"), reason="Tesseract is not installed")
@@ -134,19 +144,45 @@ def test_the_run_record_counts_the_pages_of_a_conversion():
     ]
 
 
-def test_spaces_reported_on_their_own_and_split_words_are_kept(tmp_path):
+def test_each_page_keeps_its_size_and_text_its_place(tmp_path):
     document = pymupdf.open()
-    page = document.new_page()
-    write(page, 60, 100, ("a hypothesis about words that are cut at the end: hypo-", ROMAN))
-    write(page, 60, 112, ("thesis and a well-", ROMAN))
-    write(page, 60, 124, ("known one", ROMAN))
+    for width in (612, 842):
+        page = document.new_page(width=width, height=700)
+        write(page, 60, 100, ("first line of a paragraph", ROMAN))
+        write(page, 60, 112, ("second line of it", ROMAN))
+        page.draw_line((60, 200), (400, 200))
     document.save(tmp_path / "a.pdf")
 
     converter.convert(str(tmp_path / "a.pdf"), str(tmp_path / "a.docx"), "en")
 
-    # these short lines keep their line breaks, so they are taken out to compare words
-    text = word_text(tmp_path / "a.docx").replace("\n", "")
-    assert text.count("hypothesis") == 2
-    assert "well-known" in text
-    fonts = {run.font.name for p in docx.Document(tmp_path / "a.docx").paragraphs for run in p.runs}
-    assert fonts - {None} == {"Times New Roman"}
+    word = docx.Document(tmp_path / "a.docx")
+    assert [round(section.page_width.pt) for section in word.sections] == [612, 842]
+    xml = word.element.body.xml
+    assert xml.count("<v:imagedata") == 2  # the drawn line stays, as a picture behind the text
+    assert xml.count("<w:txbxContent") == 2  # the two lines of a paragraph share a box
+    assert xml.count("margin-left:60.00pt") == 2
+    assert word_text(tmp_path / "a.docx").splitlines()[:2] == [
+        "first line of a paragraph",
+        "second line of it",
+    ]
+    fonts = {
+        fonts.get(qn("w:ascii")) for fonts in word.element.body.iter(qn("w:rFonts"))
+    }
+    assert fonts == {"Times New Roman"}
+
+
+def test_running_text_becomes_one_paragraph(tmp_path):
+    text = "a hypothesis is tested again and again until the whole of it is a hypo-"
+    document = pymupdf.open()
+    page = document.new_page()
+    write(page, 60, 100, (text, ROMAN))
+    right = page.get_text("dict")["blocks"][0]["lines"][0]["bbox"][2]
+    page.insert_text((60, 112), "thesis that nobody doubts any more, or so", fontsize=10)
+    document.save(tmp_path / "a.pdf")
+    assert right > 300  # wide enough to count as running text
+
+    converter.convert(str(tmp_path / "a.pdf"), str(tmp_path / "a.docx"), "en")
+
+    lines = word_lines(tmp_path / "a.docx")
+    assert len(lines) == 1
+    assert "is a hypothesis that nobody doubts" in word_text(tmp_path / "a.docx")

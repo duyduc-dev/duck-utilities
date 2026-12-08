@@ -36,7 +36,7 @@ dependencies = [
     "Pillow>=11,<14",
     "onnxruntime>=1.17",  # layout detection model
     "numpy>=1.26",
-    "pdf2docx>=0.5.13,<0.6",
+    "python-docx>=1.1",
 ]
 
 [project.optional-dependencies]
