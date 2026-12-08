@@ -1,4 +1,5 @@
 """The fonts translations are written with."""
+
 from functools import lru_cache
 from pathlib import Path
 
@@ -10,16 +11,32 @@ logger = get_logger(__name__)
 # (folder, file names for regular, bold, italic, bold italic). First complete family wins.
 _FAMILIES = {
     "serif": [
-        ("/usr/share/fonts/truetype/liberation2", "LiberationSerif-{}.ttf", ("Regular", "Bold", "Italic", "BoldItalic")),
+        (
+            "/usr/share/fonts/truetype/liberation2",
+            "LiberationSerif-{}.ttf",
+            ("Regular", "Bold", "Italic", "BoldItalic"),
+        ),
         ("/mnt/c/Windows/Fonts", "{}.ttf", ("times", "timesbd", "timesi", "timesbi")),
         ("C:/Windows/Fonts", "{}.ttf", ("times", "timesbd", "timesi", "timesbi")),
-        ("/usr/share/fonts/truetype/dejavu", "DejaVuSerif{}.ttf", ("", "-Bold", "-Italic", "-BoldItalic")),
+        (
+            "/usr/share/fonts/truetype/dejavu",
+            "DejaVuSerif{}.ttf",
+            ("", "-Bold", "-Italic", "-BoldItalic"),
+        ),
     ],
     "sans": [
-        ("/usr/share/fonts/truetype/liberation2", "LiberationSans-{}.ttf", ("Regular", "Bold", "Italic", "BoldItalic")),
+        (
+            "/usr/share/fonts/truetype/liberation2",
+            "LiberationSans-{}.ttf",
+            ("Regular", "Bold", "Italic", "BoldItalic"),
+        ),
         ("/mnt/c/Windows/Fonts", "{}.ttf", ("arial", "arialbd", "ariali", "arialbi")),
         ("C:/Windows/Fonts", "{}.ttf", ("arial", "arialbd", "ariali", "arialbi")),
-        ("/usr/share/fonts/truetype/dejavu", "DejaVuSans{}.ttf", ("", "-Bold", "-Oblique", "-BoldOblique")),
+        (
+            "/usr/share/fonts/truetype/dejavu",
+            "DejaVuSans{}.ttf",
+            ("", "-Bold", "-Oblique", "-BoldOblique"),
+        ),
     ],
 }
 
@@ -39,8 +56,11 @@ class Fonts:
             css = "".join(
                 f"@font-face {{font-family: doc; src: url({file if file in present else files[0]});"
                 f" font-weight: {weight}; font-style: {style};}}"
-                for file, weight, style in zip(files, ("normal", "bold", "normal", "bold"),
-                                               ("normal", "normal", "italic", "italic"))
+                for file, weight, style in zip(
+                    files,
+                    ("normal", "bold", "normal", "bold"),
+                    ("normal", "normal", "italic", "italic"),
+                )
             )
             archive = pymupdf.Archive()
             for file in present:

@@ -1,4 +1,5 @@
 """Turns the lines of a block into paragraphs to translate."""
+
 import re
 from collections import Counter
 
@@ -47,11 +48,19 @@ class ParagraphBuilder:
         spans = [span for line in lines for span in line["spans"] if span["text"].strip()]
         text = SpanText.join(lines)  # without marks, to decide whether to translate it at all
         total = sum(len(span["text"]) for span in spans)
-        if not total or _REFERENCE.match(text) or _CITATION.match(text) or not _WORD.search(_EMAIL_OR_URL.sub("", text)):
+
+        # not translated: references, citation formats, bare addresses and formulas
+        if (
+            not total
+            or _REFERENCE.match(text)
+            or _CITATION.match(text)
+            or not _WORD.search(_EMAIL_OR_URL.sub("", text))
+        ):
             return None
         if sum(len(s["text"]) for s in spans if _MATH_FONT.search(s["font"])) > total / 3:
             return None
 
+        # style of the paragraph, and of the words that differ from it
         def mostly(test) -> bool:
             return sum(len(s["text"]) for s in spans if test(s)) > total / 2
 
@@ -66,24 +75,41 @@ class ParagraphBuilder:
 
         text = SpanText.join(lines, style)
 
+        # colors, size and line positions
         main_color = max(spans, key=lambda s: len(s["text"]))["color"]
-        citation_colors = [s["color"] for s in spans
-                           if s["color"] != main_color and s["text"].strip(" []()").replace(",", "").replace(" ", "").isdigit()]
+        citation_colors = [
+            s["color"]
+            for s in spans
+            if s["color"] != main_color
+            and s["text"].strip(" []()").replace(",", "").replace(" ", "").isdigit()
+        ]
+
         boxes = [tuple(line["bbox"]) for line in lines]
         size = max(spans, key=lambda s: len(s["text"]))["size"]
         tops = [box[1] for box in boxes]
-        first = max((s for s in lines[0]["spans"] if s.get("origin")), key=lambda s: (s["size"], len(s["text"])),
-                    default=None)
+        first = max(
+            (s for s in lines[0]["spans"] if s.get("origin")),
+            key=lambda s: (s["size"], len(s["text"])),
+            default=None,
+        )
         pitches = sorted(b - a for a, b in zip(tops, tops[1:]) if b - a > size * 0.5)
         return {
             "text": text,
             "lines": boxes,
-            "bbox": [min(b[0] for b in boxes), min(b[1] for b in boxes),
-                     max(b[2] for b in boxes), max(b[3] for b in boxes)],
+            "bbox": [
+                min(b[0] for b in boxes),
+                min(b[1] for b in boxes),
+                max(b[2] for b in boxes),
+                max(b[3] for b in boxes),
+            ],
             "size": size,
-            "line_height": min(max(pitches[len(pitches) // 2] / size, 1.0), 1.5) if pitches else 1.2,
+            "line_height": min(max(pitches[len(pitches) // 2] / size, 1.0), 1.5)
+            if pitches
+            else 1.2,
             "color": main_color,
-            "citation_color": max(set(citation_colors), key=citation_colors.count) if citation_colors else None,
+            "citation_color": max(set(citation_colors), key=citation_colors.count)
+            if citation_colors
+            else None,
             "bold": bold,
             "italic": italic,
             "baseline": first["origin"][1] if first else None,
@@ -103,12 +129,20 @@ class ParagraphBuilder:
         for span in trace:
             text = "".join(chr(char[0]) for char in span["chars"])
             for match in re.finditer(r"[A-Za-z][A-Za-z\-]+", text):
-                lower = [char for char in span["chars"][match.start():match.end()] if chr(char[0]).islower()]
+                lower = [
+                    char
+                    for char in span["chars"][match.start() : match.end()]
+                    if chr(char[0]).islower()
+                ]
                 if any(char[1] < 0 for char in lower):  # a ligature such as "ffi"
                     continue
                 changed = sum(char[1] != usual[(span["font"], char[0])] for char in lower)
-                if changed >= 2 and changed >= 0.8 * len(lower):  # small capitals change every letter
+                if changed >= 2 and changed >= 0.8 * len(
+                    lower
+                ):  # small capitals change every letter
                     words.add(match[0].strip("-"))
         # "Mix" cut off from "Hid-Mix" by a line break must not restyle the word "Mix" elsewhere
-        words = {w for w in words if not any(w != other and w in other.split("-") for other in words)}
+        words = {
+            w for w in words if not any(w != other and w in other.split("-") for other in words)
+        }
         return sorted(words, key=len, reverse=True)

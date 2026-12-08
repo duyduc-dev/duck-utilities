@@ -74,7 +74,11 @@ class LLMFactory:
             from .types import ModelConfig, ModelProvider
 
             # Convert provider string back to enum
-            provider_enum = ModelProvider(info.provider) if info.provider in ModelProvider._value2member_map_ else ModelProvider.OPENAI_COMPATIBLE
+            provider_enum = (
+                ModelProvider(info.provider)
+                if info.provider in ModelProvider._value2member_map_
+                else ModelProvider.OPENAI_COMPATIBLE
+            )
 
             config = ModelConfig(
                 provider=provider_enum,
@@ -91,14 +95,19 @@ class LLMFactory:
                 self._clients.clear()
 
             self._clients[info.id] = client
-            logger.info("LLM client ready: %s/%s (source=%s)", info.provider, info.name, info.source)
+            logger.info(
+                "LLM client ready: %s/%s (source=%s)",
+                info.provider,
+                info.name,
+                info.source,
+            )
 
         return client
 
     async def close_all(self) -> None:
         """Close all cached providers."""
         for client in self._clients.values():
-            if hasattr(client, 'close'):
+            if hasattr(client, "close"):
                 await client.close()
         self._clients.clear()
 

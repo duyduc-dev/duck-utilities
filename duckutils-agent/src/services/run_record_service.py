@@ -1,4 +1,5 @@
 """What a client polling a run is told: status, steps and pages."""
+
 from typing import Callable
 
 from src.agents.common.steps import Step
@@ -10,7 +11,11 @@ from src.repositories.run_repository import RunRepository, StoredRun
 _INTERRUPTED = "The agent stopped while this run was in progress"
 _RUN_STATUS = {JobStatus.PENDING: "queued"}
 # a cancelled step did not fail: it is simply not done
-_STEP_STATUS = {JobStatus.RUNNING: "running", JobStatus.COMPLETED: "completed", JobStatus.FAILED: "failed"}
+_STEP_STATUS = {
+    JobStatus.RUNNING: "running",
+    JobStatus.COMPLETED: "completed",
+    JobStatus.FAILED: "failed",
+}
 
 
 class RunRecordService:
@@ -54,17 +59,29 @@ class RunRecordService:
             state = _STEP_STATUS.get(row.status, "waiting") if row else "waiting"
             if interrupted and state == "running":
                 state = "failed"
-            steps.append({"id": step.id, "label": step.label, "status": state})
+            steps.append(
+                {
+                    "id": step.id,
+                    "label": step.label,
+                    "status": state,
+                }
+            )
 
         translation = run.translation
-        page_count = translation.total_pages if translation else (job.result or {}).get("pages_translated")
+        page_count = (
+            translation.total_pages if translation else (job.result or {}).get("pages_translated")
+        )
         progress = None
         if translation and Node.TRANSLATE_CONTENT.step.id in rows:
-            progress = {"total": translation.total_pages,
-                        "completed": run.pages.get("completed", 0),
-                        "failed": run.pages.get("failed", 0)}
+            progress = {
+                "total": translation.total_pages,
+                "completed": run.pages.get("completed", 0),
+                "failed": run.pages.get("failed", 0),
+            }
 
-        changed = [row.updated_at for row in [job, *run.steps] if row.updated_at]  # when a step last moved
+        changed = [
+            row.updated_at for row in [job, *run.steps] if row.updated_at
+        ]  # when a step last moved
         return {
             "thread_id": job.thread_id,
             "run_id": str(job.id),
@@ -80,5 +97,8 @@ class RunRecordService:
 
     @staticmethod
     def _leaves(steps: tuple[Step, ...]) -> list[Step]:
-        return [leaf for step in steps
-                for leaf in (RunRecordService._leaves(step.children) if step.children else [step])]
+        return [
+            leaf
+            for step in steps
+            for leaf in (RunRecordService._leaves(step.children) if step.children else [step])
+        ]

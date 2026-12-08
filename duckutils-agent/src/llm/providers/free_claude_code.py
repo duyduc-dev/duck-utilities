@@ -15,7 +15,6 @@ from ...core.config import get_settings
 from ..types import (
     ChatCompletionRequest,
     ChatCompletionResponse,
-    ChatMessage,
     ModelConfig,
     ModelProvider,
 )
@@ -28,7 +27,11 @@ logger = get_logger(__name__)
 RATE_LIMIT_WAITS = (15, 30, 60, 60, 120)
 
 # Words in a 400 error -> the request field to leave out
-_REFUSABLE = {"max_output_tokens": "max_tokens", "max_tokens": "max_tokens", "temperature": "temperature"}
+_REFUSABLE = {
+    "max_output_tokens": "max_tokens",
+    "max_tokens": "max_tokens",
+    "temperature": "temperature",
+}
 
 
 def _retry_after(response: httpx.Response) -> float | None:
@@ -44,8 +47,12 @@ class FreeClaudeCodeProvider(BaseLLMProvider):
     def __init__(self, config: ModelConfig):
         super().__init__(config)
         self.settings = get_settings()
-        self.base_url = config.base_url or self.settings.free_claude_code_base_url or "http://localhost:8082"
-        self.api_key = config.api_key or self.settings.free_claude_code_api_key or "free-claude-code"
+        self.base_url = (
+            config.base_url or self.settings.free_claude_code_base_url or "http://localhost:8082"
+        )
+        self.api_key = (
+            config.api_key or self.settings.free_claude_code_api_key or "free-claude-code"
+        )
         self.timeout = config.timeout_seconds or self.settings.free_claude_code_timeout_seconds
         self.max_retries = config.max_retries or self.settings.free_claude_code_max_retries
         self._client: Optional[httpx.AsyncClient] = None
@@ -69,17 +76,40 @@ class FreeClaudeCodeProvider(BaseLLMProvider):
             await self._client.aclose()
             self._client = None
 
-    def _messages_to_openai_format(self, messages: List[ChatMessage]) -> List[Dict[str, Any]]:
-        """Convert messages to OpenAI format"""
-        formatted = []
-        for msg in messages:
-            formatted.append({
-                "role": msg.role,
-                "content": msg.content,
-            })
-        return formatted
+    def _payload(
+        self, request: ChatCompletionRequest, *, stream: bool, separate_system: bool = False
+    ) -> Dict[str, Any]:
+        """The request body. `separate_system` is the /v1/messages way of sending system text."""
+        payload = {
+            "model": request.model,
+            "messages": [
+                {
+                    "role": msg.role,
+                    "content": msg.content,
+                }
+                for msg in request.messages
+            ],
+            "temperature": request.temperature,
+            "max_tokens": request.max_tokens,
+            "stream": stream,
+        }
 
-    async def _read_message(self, client: httpx.AsyncClient, payload: Dict[str, Any]) -> Dict[str, Any]:
+        if separate_system:
+            payload["system"] = "\n\n".join(
+                m.content for m in request.messages if m.role == "system"
+            )
+            payload["messages"] = [m for m in payload["messages"] if m["role"] != "system"]
+
+        if request.tools:
+            payload["tools"] = request.tools
+        if request.tool_choice:
+            payload["tool_choice"] = request.tool_choice
+        payload.update(request.extra_params)
+        return payload
+
+    async def _read_message(
+        self, client: httpx.AsyncClient, payload: Dict[str, Any]
+    ) -> Dict[str, Any]:
         """Call /v1/messages and collect the streamed text into a chat-style answer"""
         text: List[str] = []
         stop_reason = None
@@ -104,11 +134,16 @@ class FreeClaudeCodeProvider(BaseLLMProvider):
         if not finished:
             raise RuntimeError("LLM stream ended before the answer was complete")
         return {
-            "choices": [{
-                "index": 0,
-                "message": {"role": "assistant", "content": "".join(text)},
-                "finish_reason": "length" if stop_reason == "max_tokens" else "stop",
-            }],
+            "choices": [
+                {
+                    "index": 0,
+                    "message": {
+                        "role": "assistant",
+                        "content": "".join(text),
+                    },
+                    "finish_reason": "length" if stop_reason == "max_tokens" else "stop",
+                }
+            ],
         }
 
     async def chat_completion(
@@ -123,28 +158,10 @@ class FreeClaudeCodeProvider(BaseLLMProvider):
         # fails with some models. Requests with tools keep the chat format.
         use_messages = not request.tools
 
-        # Prepare request
-        payload = {
-            "model": request.model,
-            "messages": self._messages_to_openai_format(request.messages),
-            "temperature": request.temperature,
-            "max_tokens": request.max_tokens,
-            "stream": use_messages,
-        }
-        if use_messages:
-            payload["system"] = "\n\n".join(m.content for m in request.messages if m.role == "system")
-            payload["messages"] = [m for m in payload["messages"] if m["role"] != "system"]
-
-        if request.tools:
-            payload["tools"] = request.tools
-        if request.tool_choice:
-            payload["tool_choice"] = request.tool_choice
-
-        # Add extra params
-        payload.update(request.extra_params)
+        payload = self._payload(request, stream=use_messages, separate_system=use_messages)
 
         # Execute with retries
-        attempt = 0       # server and network errors
+        attempt = 0  # server and network errors
         rate_limited = 0  # 429 answers, counted apart: they need long waits
         while True:
             try:
@@ -155,19 +172,10 @@ class FreeClaudeCodeProvider(BaseLLMProvider):
                     response.raise_for_status()
                     data = response.json()
 
-                # Sanitize usage dict to only include integer values
+                # leave out nested details such as completion_tokens_details
                 usage = data.get("usage")
                 if usage:
-                    sanitized_usage = {}
-                    for k, v in usage.items():
-                        if isinstance(v, int):
-                            sanitized_usage[k] = v
-                        elif isinstance(v, dict):
-                            # Skip nested dicts like completion_tokens_details
-                            pass
-                        else:
-                            sanitized_usage[k] = v
-                    usage = sanitized_usage if sanitized_usage else None
+                    usage = {k: v for k, v in usage.items() if not isinstance(v, dict)} or None
 
                 return ChatCompletionResponse(
                     id=data.get("id", f"chatcmpl-{uuid.uuid4().hex[:8]}"),
@@ -179,6 +187,8 @@ class FreeClaudeCodeProvider(BaseLLMProvider):
 
             except httpx.HTTPStatusError as e:
                 status = e.response.status_code
+
+                # rate limited: wait, then ask again
                 if status == 429 and rate_limited < len(RATE_LIMIT_WAITS):
                     wait = _retry_after(e.response) or RATE_LIMIT_WAITS[rate_limited]
                     wait += random.uniform(0, 5)  # so parallel requests do not return together
@@ -186,18 +196,29 @@ class FreeClaudeCodeProvider(BaseLLMProvider):
                     logger.warning("llm_rate_limited", retry=rate_limited, wait_seconds=round(wait))
                     await asyncio.sleep(wait)
                     continue
+
                 detail = e.response.text[:500]
                 # Some models behind the proxy refuse a setting: drop it and ask again
-                refused = next((field for hint, field in _REFUSABLE.items()
-                                if status == 400 and hint in detail and field in payload), None)
+                refused = next(
+                    (
+                        field
+                        for hint, field in _REFUSABLE.items()
+                        if status == 400 and hint in detail and field in payload
+                    ),
+                    None,
+                )
                 if refused:
                     del payload[refused]
                     logger.warning("llm_setting_dropped", setting=refused, model=request.model)
                     continue
+
+                # nothing left to try
                 if status < 500 or attempt >= self.max_retries:
                     # Keep the proxy's own message: the default one does not say why
                     raise httpx.HTTPStatusError(
-                        f"LLM request failed with {status}: {detail}", request=e.request, response=e.response
+                        f"LLM request failed with {status}: {detail}",
+                        request=e.request,
+                        response=e.response,
                     ) from e
                 last_error = e
             except Exception as e:
@@ -205,7 +226,7 @@ class FreeClaudeCodeProvider(BaseLLMProvider):
                     raise
                 last_error = e
 
-            await asyncio.sleep(2 ** attempt)  # Exponential backoff
+            await asyncio.sleep(2**attempt)  # Exponential backoff
             attempt += 1
             logger.warning("llm_retry", retry=attempt, error=type(last_error).__name__)
 
@@ -217,20 +238,7 @@ class FreeClaudeCodeProvider(BaseLLMProvider):
 
         client = await self._get_client()
 
-        payload = {
-            "model": request.model,
-            "messages": self._messages_to_openai_format(request.messages),
-            "temperature": request.temperature,
-            "max_tokens": request.max_tokens,
-            "stream": True,
-        }
-
-        if request.tools:
-            payload["tools"] = request.tools
-        if request.tool_choice:
-            payload["tool_choice"] = request.tool_choice
-
-        payload.update(request.extra_params)
+        payload = self._payload(request, stream=True)
 
         async with client.stream("POST", "/v1/chat/completions", json=payload) as response:
             response.raise_for_status()
@@ -259,7 +267,9 @@ class FreeClaudeCodeProvider(BaseLLMProvider):
         return data.get("data", [])
 
 
-def create_free_claude_code_provider(config: Optional[ModelConfig] = None) -> FreeClaudeCodeProvider:
+def create_free_claude_code_provider(
+    config: Optional[ModelConfig] = None,
+) -> FreeClaudeCodeProvider:
     """Factory function to create FreeClaudeCodeProvider"""
     if config is None:
         settings = get_settings()

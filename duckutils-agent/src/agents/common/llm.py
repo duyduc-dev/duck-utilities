@@ -1,4 +1,5 @@
 """The chat model for agents that let the model call tools."""
+
 from langchain_anthropic import ChatAnthropic
 from langchain_core.language_models.chat_models import BaseChatModel
 

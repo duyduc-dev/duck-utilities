@@ -36,7 +36,8 @@ def setup_logging(log_level: str | None = None) -> None:
     def formatter(colors: bool) -> logging.Formatter:
         # Pretty text for development, JSON for production; no color codes in files
         renderers: list[Processor] = (
-            [structlog.dev.ConsoleRenderer(colors=colors)] if pretty
+            [structlog.dev.ConsoleRenderer(colors=colors)]
+            if pretty
             else [structlog.processors.dict_tracebacks, structlog.processors.JSONRenderer()]
         )
         return structlog.stdlib.ProcessorFormatter(
@@ -58,7 +59,12 @@ def setup_logging(log_level: str | None = None) -> None:
     if settings.log_dir:
         log_dir = AGENT_ROOT / settings.log_dir  # an absolute log_dir replaces AGENT_ROOT
         log_dir.mkdir(parents=True, exist_ok=True)
-        file = RotatingFileHandler(log_dir / "agent.log", maxBytes=10_000_000, backupCount=5, encoding="utf-8")
+        file = RotatingFileHandler(
+            log_dir / "agent.log",
+            maxBytes=10_000_000,
+            backupCount=5,
+            encoding="utf-8",
+        )
         file.setFormatter(formatter(colors=False))
         handlers.append(file)
         # uvicorn does not pass its records to the root logger

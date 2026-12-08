@@ -1,4 +1,5 @@
 """Tools a model can call, looked up by name."""
+
 from typing import Iterable
 
 from langchain_core.tools import BaseTool
@@ -20,6 +21,8 @@ def get_tools(names: Iterable[str]) -> list[BaseTool]:
     tools = []
     for name in names:
         if name not in _REGISTRY:
-            raise ToolNotFoundError(f"Tool '{name}' is not registered. Available: {sorted(_REGISTRY)}")
+            raise ToolNotFoundError(
+                f"Tool '{name}' is not registered. Available: {sorted(_REGISTRY)}"
+            )
         tools.append(_REGISTRY[name])
     return tools

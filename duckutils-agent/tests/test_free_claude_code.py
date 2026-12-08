@@ -3,7 +3,10 @@
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from src.llm.providers.free_claude_code import FreeClaudeCodeProvider, create_free_claude_code_provider
+from src.llm.providers.free_claude_code import (
+    FreeClaudeCodeProvider,
+    create_free_claude_code_provider,
+)
 from src.llm.types import ChatCompletionRequest, ChatMessage, ModelConfig, ModelProvider
 
 
@@ -34,11 +37,18 @@ class TestFreeClaudeCodeProvider:
             "choices": [
                 {
                     "index": 0,
-                    "message": {"role": "assistant", "content": "Hello! How can I help you?"},
+                    "message": {
+                        "role": "assistant",
+                        "content": "Hello! How can I help you?",
+                    },
                     "finish_reason": "stop",
                 }
             ],
-            "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
+            "usage": {
+                "prompt_tokens": 10,
+                "completion_tokens": 5,
+                "total_tokens": 15,
+            },
             "created": 1234567890,
         }
 
@@ -51,9 +61,21 @@ class TestFreeClaudeCodeProvider:
 
             request = ChatCompletionRequest(
                 model="claude-3-5-sonnet-20241022",
-                messages=[ChatMessage(role="user", content="Hello")],
+                messages=[
+                    ChatMessage(
+                        role="user",
+                        content="Hello",
+                    )
+                ],
                 temperature=0.7,
                 max_tokens=100,
+                # with tools the provider uses the mocked `post`, not the stream
+                tools=[
+                    {
+                        "type": "function",
+                        "function": {"name": "noop"},
+                    }
+                ],
             )
 
             response = await provider.chat_completion(request)
@@ -72,11 +94,18 @@ class TestFreeClaudeCodeProvider:
             "choices": [
                 {
                     "index": 0,
-                    "message": {"role": "assistant", "content": "Hello!"},
+                    "message": {
+                        "role": "assistant",
+                        "content": "Hello!",
+                    },
                     "finish_reason": "stop",
                 }
             ],
-            "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
+            "usage": {
+                "prompt_tokens": 10,
+                "completion_tokens": 5,
+                "total_tokens": 15,
+            },
             "created": 1234567890,
         }
 
@@ -97,9 +126,21 @@ class TestFreeClaudeCodeProvider:
 
             request = ChatCompletionRequest(
                 model="claude-3-5-sonnet-20241022",
-                messages=[ChatMessage(role="user", content="Hello")],
+                messages=[
+                    ChatMessage(
+                        role="user",
+                        content="Hello",
+                    )
+                ],
                 temperature=0.7,
                 max_tokens=100,
+                # with tools the provider uses the mocked `post`, not the stream
+                tools=[
+                    {
+                        "type": "function",
+                        "function": {"name": "noop"},
+                    }
+                ],
             )
 
             response = await provider.chat_completion(request)
@@ -112,8 +153,16 @@ class TestFreeClaudeCodeProvider:
         """Test listing models"""
         mock_response = {
             "data": [
-                {"id": "claude-3-5-sonnet-20241022", "object": "model", "owned_by": "anthropic"},
-                {"id": "gpt-4o", "object": "model", "owned_by": "openai"},
+                {
+                    "id": "claude-3-5-sonnet-20241022",
+                    "object": "model",
+                    "owned_by": "anthropic",
+                },
+                {
+                    "id": "gpt-4o",
+                    "object": "model",
+                    "owned_by": "openai",
+                },
             ]
         }
 

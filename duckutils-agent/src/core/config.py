@@ -92,8 +92,14 @@ class Settings(BaseSettings):
     requirement_visual_max_attempts: int = 2
 
     # PDF translation: pages sent to the LLM at the same time
-    pdf_translation_batch_chars: int = Field(default=3000, ge=1)  # source text per LLM request
-    pdf_translation_concurrency: int = Field(default=4, ge=1)
+    pdf_translation_batch_chars: int = Field(
+        default=3000,
+        ge=1,
+    )  # source text per LLM request
+    pdf_translation_concurrency: int = Field(
+        default=4,
+        ge=1,
+    )
     # Layout detection model; empty, or no file there: only the reading rules
     pdf_translation_layout_model_path: str = "ml-models/pp-doclayout-plus-l/inference.onnx"
     pdf_translation_ocr: bool = True  # read scanned pages with Tesseract

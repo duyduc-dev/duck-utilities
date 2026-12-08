@@ -19,7 +19,11 @@ class Step:
         return self.id.rsplit(".", 1)[0] if "." in self.id else None
 
     def to_dict(self) -> dict:
-        return {"id": self.id, "label": self.label, "children": [c.to_dict() for c in self.children]}
+        return {
+            "id": self.id,
+            "label": self.label,
+            "children": [c.to_dict() for c in self.children],
+        }
 
 
 def steps_to_dicts(steps) -> list[dict]:

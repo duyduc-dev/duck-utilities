@@ -1,4 +1,5 @@
 """Main entry point for DuckUtils Agent"""
+
 import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -71,7 +72,11 @@ def create_app() -> FastAPI:
     async def app_error_handler(_: Request, exc: AppError):
         return JSONResponse(
             status_code=exc.status_code,
-            content={"error": exc.code, "detail": exc.message, "details": exc.details},
+            content={
+                "error": exc.code,
+                "detail": exc.message,
+                "details": exc.details,
+            },
         )
 
     # Include routers
@@ -79,6 +84,7 @@ def create_app() -> FastAPI:
 
     # Manual test page; not served in production
     if settings.app_env != "prod":
+
         @app.get("/demo", include_in_schema=False)
         async def demo():
             return FileResponse(Path(__file__).parent / "static" / "demo.html")
@@ -91,6 +97,7 @@ app = create_app()
 
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run(
         "src.main:app",
         host=settings.host,

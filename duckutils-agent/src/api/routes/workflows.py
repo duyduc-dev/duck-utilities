@@ -1,4 +1,5 @@
 """Workflows endpoint."""
+
 from fastapi import APIRouter
 
 from src.orchestrator.registry import EXECUTIONS

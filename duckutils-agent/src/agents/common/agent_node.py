@@ -22,7 +22,14 @@ def agent_node(spec: AgentSpec, build_input: Callable[[dict], dict[str, Any]], d
         selection = configurable.get("run_models")
         if spec.requires_llm and selection is not None:
             info = selection.select(spec.name)
-            config = {**config, "configurable": {**configurable, "model_info": info, "model_id": info.id}}
+            config = {
+                **config,
+                "configurable": {
+                    **configurable,
+                    "model_info": info,
+                    "model_id": info.id,
+                },
+            }
         result = await graph.ainvoke(build_input(state), config)
         return {
             "results": {spec.name: {k: result.get(k) for k in spec.output_keys}},

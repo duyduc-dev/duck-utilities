@@ -4,6 +4,7 @@ A new source of paragraphs, such as a layout model or OCR, must fill every requi
 Plain dictionaries at run time, so the pages can be passed between the steps as they are.
 Boxes are (left, top, right, bottom) in PDF points.
 """
+
 from typing import NotRequired, TypedDict
 
 Box = tuple[float, float, float, float] | list[float]

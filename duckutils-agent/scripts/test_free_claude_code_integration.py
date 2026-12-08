@@ -8,7 +8,10 @@ import sys
 # Add src to path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from src.llm.providers.free_claude_code import FreeClaudeCodeProvider, create_free_claude_code_provider
+from src.llm.providers.free_claude_code import (
+    FreeClaudeCodeProvider,
+    create_free_claude_code_provider,
+)
 from src.llm.types import ChatCompletionRequest, ChatMessage, ModelConfig, ModelProvider
 from src.core.config import get_settings
 
@@ -43,8 +46,14 @@ async def test_provider():
         request = ChatCompletionRequest(
             model=settings.free_claude_code_model,
             messages=[
-                ChatMessage(role="system", content="You are a helpful assistant."),
-                ChatMessage(role="user", content="Say hello in one sentence."),
+                ChatMessage(
+                    role="system",
+                    content="You are a helpful assistant.",
+                ),
+                ChatMessage(
+                    role="user",
+                    content="Say hello in one sentence.",
+                ),
             ],
             temperature=0.7,
             max_tokens=100,
@@ -63,7 +72,10 @@ async def test_provider():
         stream_request = ChatCompletionRequest(
             model=settings.free_claude_code_model,
             messages=[
-                ChatMessage(role="user", content="Count from 1 to 5"),
+                ChatMessage(
+                    role="user",
+                    content="Count from 1 to 5",
+                ),
             ],
             temperature=0.7,
             max_tokens=50,
@@ -85,6 +97,7 @@ async def test_provider():
     except Exception as e:
         print(f"✗ Test failed: {e}")
         import traceback
+
         traceback.print_exc()
         return False
     finally:

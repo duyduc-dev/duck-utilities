@@ -1,4 +1,5 @@
 """The tool registry and the loop that runs what the model asks for, with a fake model."""
+
 import asyncio
 
 import pytest
@@ -30,14 +31,30 @@ class Model:
 
 
 def call(name, **args):
-    return AIMessageChunk(content="", tool_calls=[{"name": name, "args": args, "id": "1"}])
+    return AIMessageChunk(
+        content="",
+        tool_calls=[
+            {
+                "name": name,
+                "args": args,
+                "id": "1",
+            }
+        ],
+    )
 
 
 def run(model):
     events = []
     config = {"configurable": {"emit": lambda type_, **fields: events.append((str(type_), fields))}}
-    answer = asyncio.run(run_tool_loop(
-        model, [HumanMessage("2 + 3?")], get_tools(["add_numbers"]), config=config, step_id="s"))
+    answer = asyncio.run(
+        run_tool_loop(
+            model,
+            [HumanMessage("2 + 3?")],
+            get_tools(["add_numbers"]),
+            config=config,
+            step_id="s",
+        )
+    )
     return answer, events
 
 
@@ -75,5 +92,13 @@ def test_a_slow_tool_may_set_its_own_timeout():
 
     model = Model(call("slow"), AIMessageChunk(content="ok"))
     config = {"configurable": {"tool_timeout": 0.01}}
-    asyncio.run(run_tool_loop(model, [HumanMessage("go")], [Slow()], config=config, step_id="s"))
+    asyncio.run(
+        run_tool_loop(
+            model,
+            [HumanMessage("go")],
+            [Slow()],
+            config=config,
+            step_id="s",
+        )
+    )
     assert model.seen[-1].content == "done"

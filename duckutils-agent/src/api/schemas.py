@@ -1,4 +1,5 @@
 """Request/Response schemas for the API."""
+
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -8,23 +9,30 @@ from src.core.execution import ExecutionName
 
 class ChatRequest(BaseModel):
     """Request to start a chat/agent run."""
-    message: str = Field(default="", max_length=50_000,
-                         description="Required for chat/automatic routing; optional for an explicit file workflow")
+
+    message: str = Field(
+        default="",
+        max_length=50_000,
+        description="Required for chat/automatic routing; optional for an explicit file workflow",
+    )
     thread_id: str | None = Field(
-        default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$",
-        description="Leave empty to start a new thread"
+        default=None,
+        pattern=r"^[A-Za-z0-9_-]{1,64}$",
+        description="Leave empty to start a new thread",
     )
     workflow: ExecutionName | None = Field(
-        default=None, description="Runnable agent or workflow name. If given, skip the intent router"
+        default=None,
+        description="Runnable agent or workflow name. If given, skip the intent router",
     )
     model_id: str | None = Field(
-        default=None, max_length=64,
-        description="Optional default for unassigned agents (catalog UUID or env). Agent assignments take precedence."
+        default=None,
+        max_length=64,
+        description="Optional default for unassigned agents (catalog UUID or env). Agent assignments take precedence.",
     )
     payload: dict[str, Any] = Field(
         default_factory=dict,
         description="Agent/workflow input. Its shape is defined by the selected input_model "
-                    "(see GET /workflows) and validated by the core, never by the controller.",
+        "(see GET /workflows) and validated by the core, never by the controller.",
     )
 
 
@@ -36,6 +44,7 @@ class RunStep(BaseModel):
 
 class PageProgress(BaseModel):
     """Pages of the translate step."""
+
     total: int
     completed: int
     failed: int
@@ -43,6 +52,7 @@ class PageProgress(BaseModel):
 
 class RunRecord(BaseModel):
     """Record of a run."""
+
     thread_id: str
     run_id: str
     status: Literal["queued", "running", "completed", "failed", "cancelled"]

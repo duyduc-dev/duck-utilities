@@ -1,4 +1,5 @@
 """Public entry points: register an AgentSpec directly, or a WorkflowSpec for composition."""
+
 from src.agents.common.spec import AgentSpec
 from src.core.exceptions import UnknownWorkflowError
 from src.core.execution import ExecutionName
@@ -6,11 +7,11 @@ from src.workflows.base import WorkflowSpec
 from src.workflows.pdf_translation.graph import PDF_TRANSLATION_WORKFLOW
 
 ExecutionSpec = AgentSpec | WorkflowSpec
-EXECUTIONS: dict[str, ExecutionSpec] = {
-    spec.name: spec for spec in (PDF_TRANSLATION_WORKFLOW,)
-}
+EXECUTIONS: dict[str, ExecutionSpec] = {spec.name: spec for spec in (PDF_TRANSLATION_WORKFLOW,)}
 if set(EXECUTIONS) != set(ExecutionName):
-    raise RuntimeError("ExecutionName and the execution registry must contain the same public names")
+    raise RuntimeError(
+        "ExecutionName and the execution registry must contain the same public names"
+    )
 
 
 def get_execution(name: str) -> ExecutionSpec:

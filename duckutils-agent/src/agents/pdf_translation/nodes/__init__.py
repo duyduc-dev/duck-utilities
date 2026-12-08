@@ -1,4 +1,5 @@
 """One module per node of the graph."""
+
 from src.agents.pdf_translation.nodes.download_pdf import download_pdf
 from src.agents.pdf_translation.nodes.extract_content import extract_content
 from src.agents.pdf_translation.nodes.rebuild_pdf import rebuild_pdf

@@ -1,4 +1,5 @@
 """Chat/Stream endpoint for starting agent runs."""
+
 from fastapi import APIRouter, Depends, Header, HTTPException
 from fastapi.responses import JSONResponse, StreamingResponse
 
@@ -24,15 +25,31 @@ async def chat_stream(
     try:
         ctx = await service.start(user_id, req)
     except ValueError as exc:
-        raise HTTPException(status_code=409 if str(exc) == "Run in progress" else 400, detail=str(exc))
-    headers = {"X-Thread-Id": ctx.thread_id, "X-Run-Id": ctx.run_id, "X-Run-Status": "running"}
+        raise HTTPException(
+            status_code=409 if str(exc) == "Run in progress" else 400,
+            detail=str(exc),
+        )
+    headers = {
+        "X-Thread-Id": ctx.thread_id,
+        "X-Run-Id": ctx.run_id,
+        "X-Run-Status": "running",
+    }
     if "application/json" in accept and "text/event-stream" not in accept:
         return JSONResponse(
-            {"thread_id": ctx.thread_id, "run_id": ctx.run_id, "status": "running"},
-            status_code=202, headers=headers,
+            {
+                "thread_id": ctx.thread_id,
+                "run_id": ctx.run_id,
+                "status": "running",
+            },
+            status_code=202,
+            headers=headers,
         )
     return StreamingResponse(
         service.sse(ctx),
         media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", **headers},
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+            **headers,
+        },
     )

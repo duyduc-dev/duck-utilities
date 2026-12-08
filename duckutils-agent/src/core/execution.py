@@ -1,4 +1,5 @@
 """Public names accepted by the chat API and intent router."""
+
 from enum import StrEnum
 
 

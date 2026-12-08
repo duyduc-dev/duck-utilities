@@ -14,7 +14,9 @@ from .mixins import TimestampMixin
 class PDFTranslationPage(TimestampMixin, Base):
     __tablename__ = "pdf_translation_pages"
     __table_args__ = (
-        UniqueConstraint("translation_id", "page_number", name="uq_pdf_translation_pages_translation_page"),
+        UniqueConstraint(
+            "translation_id", "page_number", name="uq_pdf_translation_pages_translation_page"
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)

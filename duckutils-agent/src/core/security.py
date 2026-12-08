@@ -12,7 +12,9 @@ def _fernet() -> Fernet:
     """Get cached Fernet instance using the encryption key from settings."""
     key = get_settings().encryption_key
     if not key:
-        raise ValueError("ENCRYPTION_KEY is not set. Generate one with: python -c \"from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())\"")
+        raise ValueError(
+            'ENCRYPTION_KEY is not set. Generate one with: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"'
+        )
     return Fernet(key.encode())
 
 

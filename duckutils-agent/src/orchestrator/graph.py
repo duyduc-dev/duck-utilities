@@ -8,8 +8,12 @@ from src.orchestrator.registry import EXECUTIONS
 
 def direct_agent_input(state: WorkflowState) -> dict:
     # Caller payload must never override host-provided identity or run metadata.
-    return {**state.get("payload", {}), "message": state["message"],
-            "user_id": state["user_id"], "run_id": state["run_id"]}
+    return {
+        **state.get("payload", {}),
+        "message": state["message"],
+        "user_id": state["user_id"],
+        "run_id": state["run_id"],
+    }
 
 
 def build_orchestrator(checkpointer=None, store=None, deps=None):
@@ -19,8 +23,11 @@ def build_orchestrator(checkpointer=None, store=None, deps=None):
 
     g.add_node("intent_router", intent_router_node)
     for name, spec in EXECUTIONS.items():
-        node = (agent_node(spec, direct_agent_input, deps)
-                if isinstance(spec, AgentSpec) else spec.build_graph(deps))
+        node = (
+            agent_node(spec, direct_agent_input, deps)
+            if isinstance(spec, AgentSpec)
+            else spec.build_graph(deps)
+        )
         g.add_node(name, node)
 
     g.add_conditional_edges(START, entry_route, [*names, "intent_router"])

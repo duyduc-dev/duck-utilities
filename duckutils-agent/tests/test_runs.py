@@ -1,4 +1,5 @@
 """Runs go on without a listener, and their record tells steps and pages."""
+
 import asyncio
 import uuid
 from datetime import datetime, timezone
@@ -14,7 +15,12 @@ from src.services import chat_service
 from src.services.run_record_service import RunRecordService
 
 NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
-PAYLOAD = {"local_path": "a.pdf", "target_language": "vi", "target_bucket": "o", "target_path": "a.pdf"}
+PAYLOAD = {
+    "local_path": "a.pdf",
+    "target_language": "vi",
+    "target_bucket": "o",
+    "target_path": "a.pdf",
+}
 
 
 class Recorder:
@@ -49,7 +55,11 @@ def run_service(monkeypatch, scenario, fail=False):
     async def main():
         graph = Graph(fail)
         service = chat_service.ChatService(graph, SimpleNamespace(tool_timeout_seconds=1))
-        request = ChatRequest(thread_id="t1", workflow="pdf_translation", payload=PAYLOAD)
+        request = ChatRequest(
+            thread_id="t1",
+            workflow="pdf_translation",
+            payload=PAYLOAD,
+        )
         ctx = await service.start("alice", request)
         await scenario(service, graph, ctx)
 
@@ -83,29 +93,59 @@ def test_a_failure_is_recorded_without_a_listener(monkeypatch):
         graph.release.set()
         await ctx.task
 
-    assert run_service(monkeypatch, scenario, fail=True).finished == [(JobStatus.FAILED, "model is down")]
+    assert run_service(monkeypatch, scenario, fail=True).finished == [
+        (JobStatus.FAILED, "model is down")
+    ]
 
 
 def stored(status, steps, pages=None):
     def row(**fields):
-        return SimpleNamespace(updated_at=NOW, **fields)
+        return SimpleNamespace(
+            updated_at=NOW,
+            **fields,
+        )
 
-    job = row(id=uuid.uuid4(), thread_id="t1", job_type="pdf_translation", status=status,
-              error=None, result=None, created_at=NOW)
+    job = row(
+        id=uuid.uuid4(),
+        thread_id="t1",
+        job_type="pdf_translation",
+        status=status,
+        error=None,
+        result=None,
+        created_at=NOW,
+    )
     rows = [row(job_type=f"pdf_translation.{name}", status=state) for name, state in steps]
     translation = SimpleNamespace(total_pages=18) if pages is not None else None
     return StoredRun(job, rows, translation, pages or {})
 
 
 def test_record_while_translating():
-    run = stored(JobStatus.RUNNING, [("download_pdf", JobStatus.COMPLETED),
-                                     ("extract_pdf_content", JobStatus.COMPLETED),
-                                     ("translate_content", JobStatus.RUNNING)],
-                 pages={"completed": 6, "pending": 12})
+    run = stored(
+        JobStatus.RUNNING,
+        [
+            ("download_pdf", JobStatus.COMPLETED),
+            ("extract_pdf_content", JobStatus.COMPLETED),
+            ("translate_content", JobStatus.RUNNING),
+        ],
+        pages={
+            "completed": 6,
+            "pending": 12,
+        },
+    )
     record = RunRecord(**RunRecordService._record(run))
     assert record.status == "running" and record.page_count == 18
-    assert record.progress.model_dump() == {"total": 18, "completed": 6, "failed": 0}
-    assert [s.status for s in record.steps] == ["completed", "completed", "running", "waiting", "waiting"]
+    assert record.progress.model_dump() == {
+        "total": 18,
+        "completed": 6,
+        "failed": 0,
+    }
+    assert [s.status for s in record.steps] == [
+        "completed",
+        "completed",
+        "running",
+        "waiting",
+        "waiting",
+    ]
 
 
 def test_run_left_running_by_a_dead_process_is_reported_failed():
@@ -117,7 +157,13 @@ def test_run_left_running_by_a_dead_process_is_reported_failed():
 
 @pytest.mark.parametrize("retry_of", ["a1b2c3d4", "0b0f6f0e-1c0f-4a8e-9a55-2f6f3a1d9c11"])
 def test_retry_of_takes_a_thread_id(retry_of):
-    assert PdfTranslationPayload(**PAYLOAD, retry_of=retry_of).retry_of == retry_of
+    assert (
+        PdfTranslationPayload(
+            **PAYLOAD,
+            retry_of=retry_of,
+        ).retry_of
+        == retry_of
+    )
 
 
 class Database:
@@ -134,7 +180,9 @@ class Database:
 
 
 def service_with(database):
-    return chat_service.ChatService(Graph(), SimpleNamespace(tool_timeout_seconds=1), RunRecordService(database))
+    return chat_service.ChatService(
+        Graph(), SimpleNamespace(tool_timeout_seconds=1), RunRecordService(database)
+    )
 
 
 def test_a_run_that_starts_during_a_read_is_not_reported_as_stopped():

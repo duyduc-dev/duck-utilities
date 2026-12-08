@@ -7,6 +7,7 @@
 
 `step_id` is always an `id` from the step tree sent in `run_started`.
 """
+
 import functools
 from contextlib import asynccontextmanager
 from typing import Callable
@@ -19,12 +20,11 @@ from src.core.logging import log_context
 from src.models import JobStatus
 
 
-def _noop_emit(type_: str, **fields) -> None:  # when running without the service (tests, scripts)
-    return None
-
-
 def get_emit(config: RunnableConfig) -> Callable[..., None]:
-    return (config.get("configurable") or {}).get("emit") or _noop_emit
+    emit = (config.get("configurable") or {}).get("emit")
+
+    # without the service (tests, scripts) events go nowhere
+    return emit or (lambda type_, **fields: None)
 
 
 def tracked_node(step: Step):
@@ -54,7 +54,12 @@ def tracked_node(step: Step):
                     await recorder.step_finished(step.id, JobStatus.FAILED, str(exc))
                 # An error may carry a list of problems (exc.issues): let the UI show them all.
                 extra = {"issues": exc.to_dict()} if getattr(exc, "issues", None) else {}
-                emit(EventType.STEP_FAILED, step_id=step.id, error=str(exc), **extra)
+                emit(
+                    EventType.STEP_FAILED,
+                    step_id=step.id,
+                    error=str(exc),
+                    **extra,
+                )
                 raise
             out = dict(out or {})
             outcome = out.pop("step_outcome", "completed")
@@ -82,7 +87,7 @@ class ItemProgress:
         self._config = config
         self._step = step
         self._total = total
-        self._done: dict[str, bool] = {}   # item id -> succeeded
+        self._done: dict[str, bool] = {}  # item id -> succeeded
 
     @property
     def failed(self) -> int:
@@ -95,8 +100,12 @@ class ItemProgress:
     def snapshot(self) -> dict:
         completed = sum(1 for ok in self._done.values() if ok)
         failed = len(self._done) - completed
-        return {"total": self._total, "completed": completed, "failed": failed,
-                "pending": self._total - completed - failed}
+        return {
+            "total": self._total,
+            "completed": completed,
+            "failed": failed,
+            "pending": self._total - completed - failed,
+        }
 
     def set_total(self, total: int) -> None:
         if isinstance(total, bool) or not isinstance(total, int) or total < len(self._done):
@@ -112,7 +121,9 @@ class ItemProgress:
             self.emit()
 
     def emit(self) -> None:
-        get_emit(self._config)(EventType.STEP_PROGRESS, step_id=self._step.id, progress=self.snapshot())
+        get_emit(self._config)(
+            EventType.STEP_PROGRESS, step_id=self._step.id, progress=self.snapshot()
+        )
 
     def finalize(self) -> None:
         """Whatever never finished is a failure: a finished step has no pending items."""
@@ -141,31 +152,34 @@ async def step_scope(config: RunnableConfig, step: Step, total: int | None = Non
     0/total) and `handle.progress.done(item_id, ok)` moves the counts.
     """
     with log_context(step_id=step.id):
-        async with _step_scope(config, step, total) as handle:
+        emit = get_emit(config)
+        emit(EventType.STEP_STARTED, step_id=step.id, label=step.label)
+
+        handle = StepHandle(ItemProgress(config, step, total) if total is not None else None)
+        if handle.progress:
+            handle.progress.emit()
+
+        try:
             yield handle
+        except Exception as exc:
+            if handle.progress:
+                handle.progress.finalize()
+            emit(EventType.STEP_FAILED, step_id=step.id, error=str(exc))
+            raise
 
-
-@asynccontextmanager
-async def _step_scope(config: RunnableConfig, step: Step, total: int | None):
-    emit = get_emit(config)
-    emit(EventType.STEP_STARTED, step_id=step.id, label=step.label)
-    handle = StepHandle(ItemProgress(config, step, total) if total is not None else None)
-    if handle.progress:
-        handle.progress.emit()
-    try:
-        yield handle
-    except Exception as exc:
         if handle.progress:
             handle.progress.finalize()
-        emit(EventType.STEP_FAILED, step_id=step.id, error=str(exc))
-        raise
-    if handle.progress:
-        handle.progress.finalize()
-        # Some failed items still leave a completed step; only when nothing at all succeeded
-        # did the step fail to do its job.
-        if handle.progress.all_failed:
-            handle.outcome = "failed"
-        if handle.progress.failed and not handle.message:
-            handle.message = f"{handle.progress.failed} of {handle.progress.snapshot()['total']} items failed"
-    extra = {"message": handle.message} if handle.message else {}
-    emit(EventType.STEP_COMPLETED, step_id=step.id, outcome=handle.outcome, **extra)
+            # Some failed items still leave a completed step; only when nothing at all succeeded
+            # did the step fail to do its job.
+            if handle.progress.all_failed:
+                handle.outcome = "failed"
+            if handle.progress.failed and not handle.message:
+                handle.message = f"{handle.progress.failed} of {handle.progress.snapshot()['total']} items failed"
+
+        extra = {"message": handle.message} if handle.message else {}
+        emit(
+            EventType.STEP_COMPLETED,
+            step_id=step.id,
+            outcome=handle.outcome,
+            **extra,
+        )

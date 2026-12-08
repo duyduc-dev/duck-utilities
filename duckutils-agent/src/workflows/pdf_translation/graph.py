@@ -29,9 +29,14 @@ def _pdf_translation_input(state: WorkflowState) -> dict:
 
 
 def build_graph(deps: AppDeps):
-    return chain(WorkflowState, {
-        PDF_TRANSLATION_AGENT.name: agent_node(PDF_TRANSLATION_AGENT, _pdf_translation_input, deps),
-    }).compile()
+    return chain(
+        WorkflowState,
+        {
+            PDF_TRANSLATION_AGENT.name: agent_node(
+                PDF_TRANSLATION_AGENT, _pdf_translation_input, deps
+            ),
+        },
+    ).compile()
 
 
 def public_results(results: dict) -> dict:

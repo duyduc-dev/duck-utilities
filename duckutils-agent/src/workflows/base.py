@@ -1,4 +1,5 @@
 """Base workflow specification."""
+
 from dataclasses import dataclass
 from typing import Any, Callable, ClassVar, Literal
 
@@ -18,11 +19,13 @@ class WorkflowSpec:
 
     name: str
     label: str
-    description: str                       # the intent router reads this description to choose a workflow
+    description: str  # the intent router reads this description to choose a workflow
     agents: tuple[AgentSpec, ...]
-    build_graph: Callable[[Any], Any]      # (deps: AppDeps) -> compiled graph (shares WorkflowState)
-    input_model: type[BaseModel] | None = None   # shape of the request `payload`; None = no payload
-    public_results: Callable[[dict], dict] | None = None  # results -> what `run_completed` sends; None = everything
+    build_graph: Callable[[Any], Any]  # (deps: AppDeps) -> compiled graph (shares WorkflowState)
+    input_model: type[BaseModel] | None = None  # shape of the request `payload`; None = no payload
+    public_results: Callable[[dict], dict] | None = (
+        None  # results -> what `run_completed` sends; None = everything
+    )
     requires_llm: bool = True
     input_mode: Literal["chat", "file"] = "chat"
     kind: ClassVar[str] = "workflow"

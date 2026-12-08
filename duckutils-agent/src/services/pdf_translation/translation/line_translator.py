@@ -1,8 +1,13 @@
 """One request to the model: some paragraphs in, their translations out."""
+
 import re
 
 from src.agents.pdf_translation.prompts import (
-    CONTEXT_PROMPT, GLOSSARY_PROMPT, SUMMARY_CONTEXT_PROMPT, SYSTEM_PROMPT, USER_PROMPT,
+    CONTEXT_PROMPT,
+    GLOSSARY_PROMPT,
+    SUMMARY_CONTEXT_PROMPT,
+    SYSTEM_PROMPT,
+    USER_PROMPT,
 )
 from src.core.logging import get_logger
 from src.llm.types import ChatCompletionRequest, ChatMessage
@@ -18,7 +23,13 @@ class LineTranslator:
     Call from outside: translate, ask.
     """
 
-    def __init__(self, provider, model: str, source_language: str, target_language: str):
+    def __init__(
+        self,
+        provider,
+        model: str,
+        source_language: str,
+        target_language: str,
+    ):
         self.provider = provider
         self.model = model
         self.source_language = source_language
@@ -41,21 +52,30 @@ class LineTranslator:
         if self.summary:
             system += SUMMARY_CONTEXT_PROMPT.format(summary=self.summary)
         if self.glossary:
-            system += GLOSSARY_PROMPT.format(terms="\n".join(f"- {a} => {b}" for a, b in self.glossary.items()))
+            system += GLOSSARY_PROMPT.format(
+                terms="\n".join(f"- {a} => {b}" for a, b in self.glossary.items())
+            )
         system += note
         before, after = (TextRules.strip_styles(text) for text in context)
         surroundings = ""
         if before or after:
-            surroundings = CONTEXT_PROMPT.format(before=before[-_CONTEXT_CHARS:], after=after[:_CONTEXT_CHARS])
+            surroundings = CONTEXT_PROMPT.format(
+                before=before[-_CONTEXT_CHARS:], after=after[:_CONTEXT_CHARS]
+            )
 
         translated: dict[int, str] = {}
         pending = list(range(len(texts)))
         for _ in range(2):  # the second round repeats only the paragraphs that came back wrong
             numbered = "\n".join(f"[[{n + 1}]] {texts[i]}" for n, i in enumerate(pending))
-            reply = await self.ask(system, surroundings + USER_PROMPT.format(paragraphs=numbered, **self.languages))
+            reply = await self.ask(
+                system, surroundings + USER_PROMPT.format(paragraphs=numbered, **self.languages)
+            )
             pieces = re.split(r"\[\[(\d+)\]\]", reply)
             # Matched by number, so a missing paragraph never moves the others
-            found = {int(number): " ".join(text.split()) for number, text in zip(pieces[1::2], pieces[2::2])}
+            found = {
+                int(number): " ".join(text.split())
+                for number, text in zip(pieces[1::2], pieces[2::2])
+            }
 
             wrong = []
             for n, i in enumerate(pending):
@@ -75,10 +95,21 @@ class LineTranslator:
         return [translated.get(i, "") for i in range(len(texts))]
 
     async def ask(self, system: str, user: str) -> str:
-        response = await self.provider.chat_completion(ChatCompletionRequest(
-            model=self.model,
-            messages=[ChatMessage(role="system", content=system), ChatMessage(role="user", content=user)],
-            temperature=0.3,
-            max_tokens=8000,
-        ))
+        response = await self.provider.chat_completion(
+            ChatCompletionRequest(
+                model=self.model,
+                messages=[
+                    ChatMessage(
+                        role="system",
+                        content=system,
+                    ),
+                    ChatMessage(
+                        role="user",
+                        content=user,
+                    ),
+                ],
+                temperature=0.3,
+                max_tokens=8000,
+            )
+        )
         return (response.choices[0]["message"]["content"] if response.choices else "") or ""

@@ -26,25 +26,26 @@ ENV_MODEL_ID = "env"  # ID of the fallback model
 class ModelInfo:
     """A usable model configuration. `api_key` is masked in repr/logs."""
 
-    id: str                      # Unique identifier for this model config
-    name: str                    # Exact model string sent to provider API
-    provider: str                # Key of PROVIDER_BUILDERS (e.g., "openai", "free_claude_code")
+    id: str  # Unique identifier for this model config
+    name: str  # Exact model string sent to provider API
+    provider: str  # Key of PROVIDER_BUILDERS (e.g., "openai", "free_claude_code")
     api_key: SecretStr = field(repr=False)
     base_url: Optional[str] = None
-    source: str = "config"       # "config" | "env" | "db"
+    source: str = "config"  # "config" | "env" | "db"
     display_name: Optional[str] = None
     context_window: Optional[int] = None
     max_input_tokens: Optional[int] = None
     max_output_tokens: Optional[int] = None
     supports_tools: bool = False
     supports_streaming: bool = True
-    rpm: Optional[int] = None    # Rate limits of the active key; None = unknown
+    rpm: Optional[int] = None  # Rate limits of the active key; None = unknown
     tpm: Optional[int] = None
 
 
 @dataclass(frozen=True)
 class RunModels:
     """Resolved models for a run."""
+
     models: Dict[str, ModelInfo]
     default_id: Optional[str] = None
 
@@ -91,12 +92,50 @@ class ModelCatalog:
     def from_settings(cls) -> "ModelCatalog":
         """Create catalog from application settings."""
         settings = get_settings()
-        fallback = _fallback_from_settings(settings)
 
-        # Add free-claude-code as default model if no fallback
+        provider = settings.llm_fallback_provider.strip() if settings.llm_fallback_provider else ""
+        name = settings.llm_fallback_model.strip() if settings.llm_fallback_model else ""
+        key = (
+            settings.llm_fallback_api_key.get_secret_value().strip()
+            if settings.llm_fallback_api_key
+            else ""
+        )
+
+        # the fallback from the environment, only when all three are set
+        fallback = None
+        if provider and name and key:
+            provider = provider.lower()
+            base_url = (
+                settings.llm_fallback_base_url.strip() if settings.llm_fallback_base_url else None
+            )
+            if provider in {"azure_openai", "eaf_gateway"} and not base_url:
+                raise ValueError(f"LLM_FALLBACK_BASE_URL is required for provider '{provider}'")
+
+            fallback = ModelInfo(
+                id=ENV_MODEL_ID,
+                name=name,
+                provider=provider,
+                api_key=SecretStr(key),
+                base_url=base_url,
+                source="env",
+                display_name=f"{name} (env fallback)",
+            )
+
+        # free-claude-code is the default model when there is no fallback
         additional = []
         if fallback is None:
-            additional.append(_free_claude_code_default(settings))
+            default = ModelInfo(
+                id="free-claude-code-default",
+                name=settings.free_claude_code_model,
+                provider="free_claude_code",
+                api_key=SecretStr(settings.free_claude_code_api_key),
+                base_url=settings.free_claude_code_base_url,
+                source="config",
+                display_name=f"{settings.free_claude_code_model} (free-claude-code)",
+                supports_streaming=True,
+                supports_tools=True,
+            )
+            additional.append(default)
 
         return cls(
             ttl_seconds=settings.llm_cache_ttl_seconds,
@@ -138,9 +177,7 @@ class ModelCatalog:
             for m in models:
                 if m.id == str(model_id):
                     return m
-            raise ValueError(
-                f"Model '{model_id}' does not exist or is unavailable"
-            )
+            raise ValueError(f"Model '{model_id}' does not exist or is unavailable")
 
         if preferred_model:
             for m in models:
@@ -148,9 +185,7 @@ class ModelCatalog:
                     return m
 
         if not models:
-            raise ValueError(
-                "No usable model: no configured models and no fallback"
-            )
+            raise ValueError("No usable model: no configured models and no fallback")
 
         return models[0]
 
@@ -163,26 +198,16 @@ class ModelCatalog:
             if not force and self._fresh():
                 return self._cache[1]  # type: ignore[index]
 
-            models = await self._load()
+            # the fallback first, then the others
+            models = [self._fallback] if self._fallback else []
+            models.extend(self._additional_models)
+            logger.debug("Loaded %d models", len(models))
+
             self._cache = (time.monotonic(), models)
             return models
 
     def _fresh(self) -> bool:
         return self._cache is not None and (time.monotonic() - self._cache[0]) < self._ttl
-
-    async def _load(self) -> List[ModelInfo]:
-        """Load all models from fallback and additional configs."""
-        models = []
-
-        # Add fallback first (if available)
-        if self._fallback:
-            models.append(self._fallback)
-
-        # Add additional models
-        models.extend(self._additional_models)
-
-        logger.debug("Loaded %d models", len(models))
-        return models
 
     async def for_run(
         self,
@@ -196,45 +221,3 @@ class ModelCatalog:
             raise ValueError(f"Requested model '{model_id}' is not available")
 
         return RunModels(models_dict, model_id)
-
-
-def _fallback_from_settings(settings) -> Optional[ModelInfo]:
-    """Create fallback ModelInfo from settings."""
-    provider = settings.llm_fallback_provider.strip() if settings.llm_fallback_provider else ""
-    name = settings.llm_fallback_model.strip() if settings.llm_fallback_model else ""
-    key = settings.llm_fallback_api_key.get_secret_value().strip() if settings.llm_fallback_api_key else ""
-
-    # Only create fallback if all three are properly set
-    if not (provider and name and key):
-        return None  # fallback not configured or incomplete
-
-    provider = provider.lower()
-    base_url = settings.llm_fallback_base_url.strip() if settings.llm_fallback_base_url else None
-
-    if provider in {"azure_openai", "eaf_gateway"} and not base_url:
-        raise ValueError(f"LLM_FALLBACK_BASE_URL is required for provider '{provider}'")
-
-    return ModelInfo(
-        id=ENV_MODEL_ID,
-        name=name,
-        provider=provider,
-        api_key=SecretStr(key),
-        base_url=base_url,
-        source="env",
-        display_name=f"{name} (env fallback)",
-    )
-
-
-def _free_claude_code_default(settings) -> ModelInfo:
-    """Create default free-claude-code model from settings."""
-    return ModelInfo(
-        id="free-claude-code-default",
-        name=settings.free_claude_code_model,
-        provider="free_claude_code",
-        api_key=SecretStr(settings.free_claude_code_api_key),
-        base_url=settings.free_claude_code_base_url,
-        source="config",
-        display_name=f"{settings.free_claude_code_model} (free-claude-code)",
-        supports_streaming=True,
-        supports_tools=True,
-    )

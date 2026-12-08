@@ -1,4 +1,5 @@
 """Helper to build a linear graph without writing edges."""
+
 from typing import Any, Callable, Mapping
 
 from langgraph.graph import START, StateGraph

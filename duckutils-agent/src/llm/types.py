@@ -7,12 +7,14 @@ from pydantic import BaseModel, Field
 
 class ModelProvider(str, Enum):
     """Supported LLM providers"""
+
     FREE_CLAUDE_CODE = "free_claude_code"
     OPENAI_COMPATIBLE = "openai_compatible"
 
 
 class ModelType(str, Enum):
     """Model types"""
+
     CHAT = "chat"
     EMBEDDING = "embedding"
     VISION = "vision"
@@ -20,6 +22,7 @@ class ModelType(str, Enum):
 
 class ModelConfig(BaseModel):
     """Configuration for a single model"""
+
     provider: ModelProvider
     model: str
     base_url: Optional[str] = None
@@ -33,6 +36,7 @@ class ModelConfig(BaseModel):
 
 class ChatMessage(BaseModel):
     """Chat message"""
+
     role: str  # system, user, assistant, tool
     content: str
     name: Optional[str] = None
@@ -42,6 +46,7 @@ class ChatMessage(BaseModel):
 
 class ChatCompletionRequest(BaseModel):
     """Chat completion request"""
+
     model: str
     messages: List[ChatMessage]
     temperature: float = 0.0
@@ -54,6 +59,7 @@ class ChatCompletionRequest(BaseModel):
 
 class ChatCompletionResponse(BaseModel):
     """Chat completion response"""
+
     id: str
     model: str
     choices: List[Dict[str, Any]]
@@ -64,6 +70,7 @@ class ChatCompletionResponse(BaseModel):
 
 class EmbeddingRequest(BaseModel):
     """Embedding request"""
+
     model: str
     input: List[str]
     encoding_format: str = "float"
@@ -72,6 +79,7 @@ class EmbeddingRequest(BaseModel):
 
 class EmbeddingResponse(BaseModel):
     """Embedding response"""
+
     object: str = "list"
     data: List[Dict[str, Any]]
     model: str

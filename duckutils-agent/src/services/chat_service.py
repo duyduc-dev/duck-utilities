@@ -3,6 +3,7 @@
 A run is a background task of this process. The event stream only watches it: closing the
 stream does not stop the run, `cancel` does.
 """
+
 import asyncio
 import json
 import uuid
@@ -21,6 +22,7 @@ _CANCEL_WAIT_SECONDS = 10
 @dataclass
 class RunContext:
     """Context for a running agent workflow."""
+
     thread_id: str
     run_id: str
     workflow: str
@@ -64,15 +66,33 @@ class ChatService:
         ctx = RunContext(thread_id, run_id, workflow_name, user_id, state)
         self._runs[thread_id] = ctx  # before awaiting, so the thread cannot be started twice
         try:
-            recorder = await JobRecorder.start(uuid.UUID(run_id), workflow_name, thread_id, user_id, payload)
+            recorder = await JobRecorder.start(
+                uuid.UUID(run_id),
+                workflow_name,
+                thread_id,
+                user_id,
+                payload,
+            )
         except BaseException:
             del self._runs[thread_id]
             raise
-        ctx.events.put_nowait(("run_started", {
-            "thread_id": thread_id, "run_id": run_id, "workflow": workflow_name,
-            "steps": [s.to_dict() for s in spec.steps],
-        }))
-        logger.info("run_started", thread_id=thread_id, run_id=run_id, workflow=workflow_name)
+        ctx.events.put_nowait(
+            (
+                "run_started",
+                {
+                    "thread_id": thread_id,
+                    "run_id": run_id,
+                    "workflow": workflow_name,
+                    "steps": [s.to_dict() for s in spec.steps],
+                },
+            )
+        )
+        logger.info(
+            "run_started",
+            thread_id=thread_id,
+            run_id=run_id,
+            workflow=workflow_name,
+        )
         ctx.task = asyncio.create_task(self._execute(ctx, spec, recorder))
         return ctx
 
@@ -90,6 +110,7 @@ class ChatService:
 
     async def get_run(self, user_id: str | None, thread_id: str) -> dict | None:
         """The newest run of the thread, while it runs and after it ended."""
+
         def active_run_id() -> str | None:
             ctx = self._runs.get(thread_id)
             return ctx.run_id if ctx else None
@@ -114,15 +135,24 @@ class ChatService:
         self._runs.clear()
 
     async def _execute(self, ctx: RunContext, spec, recorder: JobRecorder) -> None:
-        ids = {"thread_id": ctx.thread_id, "run_id": ctx.run_id}
+        ids = {
+            "thread_id": ctx.thread_id,
+            "run_id": ctx.run_id,
+        }
 
         def emit(type_: str, **fields) -> None:
             if type_ != "token":  # one per piece of the answer, and it is the user's text
                 logger.info(str(type_), **ids, **fields)
             ctx.events.put_nowait((str(type_), fields))
 
-        config = {"configurable": {"thread_id": ctx.thread_id, "emit": emit, "recorder": recorder,
-                                   "tool_timeout": self.settings.tool_timeout_seconds}}
+        config = {
+            "configurable": {
+                "thread_id": ctx.thread_id,
+                "emit": emit,
+                "recorder": recorder,
+                "tool_timeout": self.settings.tool_timeout_seconds,
+            }
+        }
         try:
             await self.graph.ainvoke(ctx.state, config=config)
             results = (await self.graph.aget_state(config)).values.get("results", {})
@@ -130,9 +160,17 @@ class ChatService:
                 results = spec.public_results(results)
             await recorder.finish(JobStatus.COMPLETED, result=results)
             logger.info("run_completed", **ids)
-            ctx.events.put_nowait(("run_completed", {
-                **ids, "workflow": ctx.workflow, "outcome": "completed", "results": results,
-            }))
+            ctx.events.put_nowait(
+                (
+                    "run_completed",
+                    {
+                        **ids,
+                        "workflow": ctx.workflow,
+                        "outcome": "completed",
+                        "results": results,
+                    },
+                )
+            )
         except asyncio.CancelledError:
             logger.warning("run_cancelled", **ids)
             await recorder.finish(JobStatus.CANCELLED)
@@ -142,9 +180,17 @@ class ChatService:
             logger.exception("run_failed", **ids)
             error = str(exc) or type(exc).__name__
             await recorder.finish(JobStatus.FAILED, error=error)
-            ctx.events.put_nowait(("run_failed", {
-                **ids, "workflow": ctx.workflow, "error": error, "error_type": type(exc).__name__,
-            }))
+            ctx.events.put_nowait(
+                (
+                    "run_failed",
+                    {
+                        **ids,
+                        "workflow": ctx.workflow,
+                        "error": error,
+                        "error_type": type(exc).__name__,
+                    },
+                )
+            )
         finally:
             self._runs.pop(ctx.thread_id, None)
             ctx.events.put_nowait(None)

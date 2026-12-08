@@ -11,11 +11,14 @@ def upload_pdf(files: PdfFileService, repository: PdfTranslationRepository):
     @tracked_node(Node.UPLOAD_PDF.step)
     async def node(state: PdfTranslationState, config: RunnableConfig) -> dict:
         result = await files.upload(
-            state["output_pdf_path"], state["target_bucket"], state["target_path"], state["run_id"]
+            state["output_pdf_path"],
+            state["target_bucket"],
+            state["target_path"],
+            state["run_id"],
         )
         if state.get("translation_id"):
             await repository.set_output(
-                state["translation_id"], f'{state["target_bucket"]}/{result["target_path"]}'
+                state["translation_id"], f"{state['target_bucket']}/{result['target_path']}"
             )
         return {
             "status": "completed",

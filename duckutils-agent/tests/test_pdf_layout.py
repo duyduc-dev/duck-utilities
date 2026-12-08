@@ -1,4 +1,5 @@
 """Layout rules of the PDF translation, each one from a bug seen in a real paper."""
+
 import pymupdf
 
 from src.services.pdf_translation.layout import PageReader, PageWriter, Paragraph
@@ -11,7 +12,12 @@ def write(page, x, y, *pieces, size=10):
     """Pieces are (text, font) or (text, font, size, raise)."""
     for text, font, *rest in pieces:
         piece_size, rise = rest if rest else (size, 0)
-        page.insert_text((x, y - rise), text, fontname=font, fontsize=piece_size)
+        page.insert_text(
+            (x, y - rise),
+            text,
+            fontname=font,
+            fontsize=piece_size,
+        )
         x += pymupdf.get_text_length(text, fontname=font, fontsize=piece_size)
 
 
@@ -20,20 +26,39 @@ def texts(page) -> list[str]:
 
 
 def paragraph(text, size=10.0, bold=False, top=0.0) -> dict:
-    return {"text": text, "size": size, "bold": bold, "bbox": [0, top, 100, top + size]}
+    return {
+        "text": text,
+        "size": size,
+        "bold": bold,
+        "bbox": [0, top, 100, top + size],
+    }
 
 
 def test_superscript_is_not_flattened():
     page = pymupdf.open().new_page()
-    write(page, 50, 100, ("in the code we use the value 10", ROMAN), ("5", ROMAN, 7, 4),
-          (" for every mask", ROMAN))
+    write(
+        page,
+        50,
+        100,
+        ("in the code we use the value 10", ROMAN),
+        ("5", ROMAN, 7, 4),
+        (" for every mask", ROMAN),
+    )
     assert "10^{5}" in texts(page)[0]
 
 
 def test_inline_italic_and_bold_are_marked():
     page = pymupdf.open().new_page()
-    write(page, 50, 100, ("we propose a ", ROMAN), ("semi-permeable", ITALIC),
-          (" module to solve ", ROMAN), ("(P1)", BOLD), (" in this work", ROMAN))
+    write(
+        page,
+        50,
+        100,
+        ("we propose a ", ROMAN),
+        ("semi-permeable", ITALIC),
+        (" module to solve ", ROMAN),
+        ("(P1)", BOLD),
+        (" in this work", ROMAN),
+    )
     assert "<i>semi-permeable</i>" in texts(page)[0]
     assert "<b>(P1)</b>" in texts(page)[0]
 
@@ -54,17 +79,35 @@ def test_table_is_left_alone():
 
 
 def test_reference_list_ends_at_next_heading_even_without_the_word_appendix():
-    pages = [{"text_blocks": [paragraph("REFERENCES", 11, True), paragraph("Koyama. 2019. Optuna.", 7)]},
-             {"text_blocks": [paragraph("Shoaran. 2023. XTab.", 7), paragraph("WHY IS IT BETTER?", 11, True),
-                              paragraph("The main difference is this.")]}]
+    pages = [
+        {"text_blocks": [paragraph("REFERENCES", 11, True), paragraph("Koyama. 2019. Optuna.", 7)]},
+        {
+            "text_blocks": [
+                paragraph("Shoaran. 2023. XTab.", 7),
+                paragraph("WHY IS IT BETTER?", 11, True),
+                paragraph("The main difference is this."),
+            ]
+        },
+    ]
     PageReader.drop_references(pages)
     assert [b["text"] for page in pages for b in page["text_blocks"]] == [
-        "REFERENCES", "WHY IS IT BETTER?", "The main difference is this."]
+        "REFERENCES",
+        "WHY IS IT BETTER?",
+        "The main difference is this.",
+    ]
 
 
 def test_author_block_is_kept():
-    pages = [{"text_blocks": [paragraph("A Title", 17, True, 20), paragraph("someone, a university", top=60),
-                              paragraph("ABSTRACT", 11, True, 120), paragraph("We study this.", top=140)]}]
+    pages = [
+        {
+            "text_blocks": [
+                paragraph("A Title", 17, True, 20),
+                paragraph("someone, a university", top=60),
+                paragraph("ABSTRACT", 11, True, 120),
+                paragraph("We study this.", top=140),
+            ]
+        }
+    ]
     PageReader.keep_authors(pages)
     assert [b["text"] for b in pages[0]["text_blocks"]] == ["A Title", "ABSTRACT", "We study this."]
 
@@ -119,7 +162,12 @@ def test_name_split_over_two_lines_gets_no_space():
 def test_citation_block_is_left_as_it_is():
     page = pymupdf.open().new_page()
     write(page, 50, 100, ("ACM Reference Format:", BOLD))
-    write(page, 50, 112, ("Someone. 2024. A study of the things we measure.", ROMAN))
+    write(
+        page,
+        50,
+        112,
+        ("Someone. 2024. A study of the things we measure.", ROMAN),
+    )
     assert texts(page) == []
 
 
@@ -140,7 +188,12 @@ def test_long_title_wraps_upwards_instead_of_shrinking():
     blocks = PageReader.extract_page(page)["text_blocks"][:1]
     blocks[0]["translated_text"] = title + " and then quite a few more words"
     PageWriter.write_page(page, blocks)
-    spans = [s for b in page.get_text("dict")["blocks"] for line in b.get("lines", []) for s in line["spans"]]
+    spans = [
+        s
+        for b in page.get_text("dict")["blocks"]
+        for line in b.get("lines", [])
+        for s in line["spans"]
+    ]
     assert max(s["size"] for s in spans) >= 0.9 * 17
 
 

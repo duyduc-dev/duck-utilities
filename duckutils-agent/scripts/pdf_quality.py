@@ -8,6 +8,7 @@ The text of the PDFs is sent to the model. From duckutils-agent:
 
 Each run is saved in quality/<label>/: report.json and the translated PDFs.
 """
+
 import argparse
 import asyncio
 import json
@@ -27,7 +28,13 @@ from src.services.pdf_translation.translation_service import PdfTranslationServi
 RESULTS = ROOT / "quality"
 
 
-async def measure(path: Path, folder: Path, service: PdfTranslationService, source: str, target: str) -> dict:
+async def measure(
+    path: Path,
+    folder: Path,
+    service: PdfTranslationService,
+    source: str,
+    target: str,
+) -> dict:
     documents = PdfDocumentService(service.settings)
     content = await documents.extract(str(path), source)
     provider = service.create_provider()
@@ -49,29 +56,44 @@ async def measure(path: Path, folder: Path, service: PdfTranslationService, sour
     seconds = round(time.monotonic() - started)
     built = await documents.rebuild(str(path), {"pages": pages})
     shutil.copyfile(built["output_path"], folder / path.name)
-    return {**TextRules.quality(pages, translator.lines.glossary),
-            "smaller_font": built["shrunk"], "requests": requests, "seconds": seconds}
+    return {
+        **TextRules.quality(pages, translator.lines.glossary),
+        "smaller_font": built["shrunk"],
+        "requests": requests,
+        "seconds": seconds,
+    }
 
 
 async def run(args) -> None:
-    settings = get_settings().model_copy(update={
-        "pdf_translation_name_record": args.names,
-        "pdf_translation_memory": args.memory,
-        "pdf_translation_relations": args.relations,
-        "pdf_translation_ocr": args.ocr,
-        "pdf_translation_layout_model_path": args.layout_model,
-    })
+    settings = get_settings().model_copy(
+        update={
+            "pdf_translation_name_record": args.names,
+            "pdf_translation_memory": args.memory,
+            "pdf_translation_relations": args.relations,
+            "pdf_translation_ocr": args.ocr,
+            "pdf_translation_layout_model_path": args.layout_model,
+        }
+    )
     folder = RESULTS / args.label
     folder.mkdir(parents=True, exist_ok=True)
     report = {}
     for path in map(Path, args.pdfs):
-        report[path.name] = await measure(path, folder, PdfTranslationService(settings), args.source, args.target)
+        report[path.name] = await measure(
+            path,
+            folder,
+            PdfTranslationService(settings),
+            args.source,
+            args.target,
+        )
         print(path.name, report[path.name])
         (folder / "report.json").write_text(json.dumps(report, indent=2))
 
 
 def compare(args) -> None:
-    first, second = (json.loads((RESULTS / label / "report.json").read_text()) for label in (args.first, args.second))
+    first, second = (
+        json.loads((RESULTS / label / "report.json").read_text())
+        for label in (args.first, args.second)
+    )
     for name in sorted(first.keys() & second.keys()):
         print(f"\n{name}\n{'':20}{args.first:>12}{args.second:>12}")
         for key, value in first[name].items():
@@ -79,7 +101,9 @@ def compare(args) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     commands = parser.add_subparsers(required=True)
     running = commands.add_parser("run", help="translate and measure")
     running.add_argument("label")
@@ -88,7 +112,9 @@ def main() -> None:
     running.add_argument("--target", default="vi")
     running.add_argument("--names", action="store_true", help="proper noun record")
     running.add_argument("--memory", action="store_true", help="translation memory, in order")
-    running.add_argument("--relations", action="store_true", help="headings and referenced captions")
+    running.add_argument(
+        "--relations", action="store_true", help="headings and referenced captions"
+    )
     running.add_argument("--ocr", action="store_true", help="read scanned pages")
     running.add_argument("--layout-model", default="", help="path of the layout detection model")
     running.set_defaults(action=lambda args: asyncio.run(run(args)))

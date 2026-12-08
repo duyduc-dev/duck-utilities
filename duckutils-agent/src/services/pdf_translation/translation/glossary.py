@@ -1,4 +1,5 @@
 """Settles, once per document, how its recurring terms are worded."""
+
 import re
 
 from src.agents.pdf_translation.prompts import TERMS_PROMPT
@@ -19,22 +20,27 @@ class GlossaryBuilder:
 
     async def build(self, pages: list[Page]) -> None:
         """Fill the glossary of the line translator."""
-        self.lines.glossary.update(await self._emphasized_terms(pages))
+        # terms the author emphasized, so every batch words them the same way
+        terms = self._repeated_terms(pages)
+        if terms:
+            try:
+                translations = await self.lines.translate(terms)
+                self.lines.glossary.update(
+                    {
+                        term: TextRules.strip_styles(text)
+                        for term, text in zip(terms, translations)
+                        if text
+                    }
+                )
+            except (
+                Exception
+            ) as exc:  # the glossary only improves wording: never fail the run for it
+                logger.warning("glossary_failed", error=type(exc).__name__)
+
+        # terms that come back through a long document
         known = {term.lower() for term in self.lines.glossary}
         common = await self._common_terms(pages)
         self.lines.glossary.update({a: b for a, b in common.items() if a.lower() not in known})
-
-    async def _emphasized_terms(self, pages: list[Page]) -> dict[str, str]:
-        """Translate the terms the author emphasized, so every batch words them the same way."""
-        terms = self._repeated_terms(pages)
-        if not terms:
-            return {}
-        try:
-            translations = await self.lines.translate(terms)
-        except Exception as exc:  # the glossary only improves wording: never fail the run for it
-            logger.warning("glossary_failed", error=type(exc).__name__)
-            return {}
-        return {term: TextRules.strip_styles(text) for term, text in zip(terms, translations) if text}
 
     async def _common_terms(self, pages: list[Page]) -> dict[str, str]:
         """Ask the model which terms come back through a long document, and how to word them."""
@@ -44,7 +50,10 @@ class GlossaryBuilder:
             return {}
         share = _TERMS_SAMPLE_CHARS // len(texts)  # the start of every page
         try:
-            reply = await self.lines.ask(TERMS_PROMPT.format(**self.lines.languages), "\n".join(text[:share] for text in texts))
+            reply = await self.lines.ask(
+                TERMS_PROMPT.format(**self.lines.languages),
+                "\n".join(text[:share] for text in texts),
+            )
         except Exception as exc:  # the glossary only improves wording: never fail the run for it
             logger.warning("terms_failed", error=type(exc).__name__)
             return {}
@@ -53,7 +62,13 @@ class GlossaryBuilder:
             term, found, translation = line.partition("=>")
             term, translation = term.strip(" -*•\t"), translation.strip()
             # only short terms that really are in the document
-            if found and translation and 2 < len(term) <= 60 and len(translation) <= 80 and term.lower() in document:
+            if (
+                found
+                and translation
+                and 2 < len(term) <= 60
+                and len(translation) <= 80
+                and term.lower() in document
+            ):
                 terms[term] = translation
         return dict(list(terms.items())[:30])
 

@@ -1,4 +1,5 @@
 """Saving files through the backend storage API, with a fake backend."""
+
 import asyncio
 import json
 
@@ -46,7 +47,9 @@ def test_upload_sends_the_file_to_the_backend():
         "sizeBytes": 8,
     }
     assert b"%PDF-1.7" in body
-    assert url == f"http://backend/api/v1/storage/buckets/{BUCKET_ID}/objects/run_a%20b.pdf/download"
+    assert (
+        url == f"http://backend/api/v1/storage/buckets/{BUCKET_ID}/objects/run_a%20b.pdf/download"
+    )
 
 
 def test_upload_reports_a_refused_key():

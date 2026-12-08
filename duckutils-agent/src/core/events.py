@@ -2,24 +2,33 @@ from enum import StrEnum
 
 # How a step or run ended. A parent step takes the worst outcome of its children.
 # `failed` = the step could not do its job; failed ITEMS are reported in step_progress, not here.
-OUTCOME_RANK = {"completed": 0, "skipped": 0, "needs_review": 1, "failed": 2}
+OUTCOME_RANK = {
+    "completed": 0,
+    "skipped": 0,
+    "needs_review": 1,
+    "failed": 2,
+}
 
 
 class EventType(StrEnum):
     """Events sent to the FE over SSE. Every event has: type, thread_id, run_id, seq, ts."""
 
-    RUN_QUEUED = "run_queued"              # workflow, steps, position (1 = next); re-sent when the position changes
-    RUN_STARTED = "run_started"            # workflow, steps: step tree of the run (step ids are used by every step_* event)
-    WORKFLOW_SELECTED = "workflow_selected"  # intent router picked a workflow; steps: step tree of the workflow
-    STEP_STARTED = "step_started"          # step_id, label
-    STEP_COMPLETED = "step_completed"      # step_id, outcome: completed | needs_review | failed | skipped, optional message
-    STEP_FAILED = "step_failed"            # step_id, error
-    STEP_PROGRESS = "step_progress"        # step_id, progress: {total, completed, failed, pending}; only steps with items
-    STEP_USAGE = "step_usage"              # step_id, provider-confirmed input/output/total tokens per call
-    RUN_USAGE = "run_usage"                # aggregated usage per step
-    TOKEN = "token"                        # step_id, text
-    TOOL_CALL = "tool_call"                # step_id, tool, args
-    TOOL_RESULT = "tool_result"            # step_id, tool, result (truncated), ok
-    RUN_COMPLETED = "run_completed"        # workflow, outcome, results (compact)
-    RUN_FAILED = "run_failed"              # error, error_type
-    RUN_CANCELLED = "run_cancelled"        # the run was stopped by the user (or by shutdown)
+    RUN_QUEUED = (
+        "run_queued"  # workflow, steps, position (1 = next); re-sent when the position changes
+    )
+    RUN_STARTED = "run_started"  # workflow, steps: step tree of the run (step ids are used by every step_* event)
+    WORKFLOW_SELECTED = (
+        "workflow_selected"  # intent router picked a workflow; steps: step tree of the workflow
+    )
+    STEP_STARTED = "step_started"  # step_id, label
+    STEP_COMPLETED = "step_completed"  # step_id, outcome: completed | needs_review | failed | skipped, optional message
+    STEP_FAILED = "step_failed"  # step_id, error
+    STEP_PROGRESS = "step_progress"  # step_id, progress: {total, completed, failed, pending}; only steps with items
+    STEP_USAGE = "step_usage"  # step_id, provider-confirmed input/output/total tokens per call
+    RUN_USAGE = "run_usage"  # aggregated usage per step
+    TOKEN = "token"  # step_id, text
+    TOOL_CALL = "tool_call"  # step_id, tool, args
+    TOOL_RESULT = "tool_result"  # step_id, tool, result (truncated), ok
+    RUN_COMPLETED = "run_completed"  # workflow, outcome, results (compact)
+    RUN_FAILED = "run_failed"  # error, error_type
+    RUN_CANCELLED = "run_cancelled"  # the run was stopped by the user (or by shutdown)

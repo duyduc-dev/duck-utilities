@@ -1,4 +1,5 @@
 """Parts of the document a paragraph depends on, however far away they are."""
+
 import re
 
 from src.agents.pdf_translation.prompts import RELATED_PROMPT

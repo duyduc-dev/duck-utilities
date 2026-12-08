@@ -1,4 +1,5 @@
 """Scanned pages and areas protected by the layout model."""
+
 import asyncio
 import shutil
 
@@ -25,13 +26,25 @@ def test_missing_layout_model_falls_back_to_the_rules():
 @pytest.mark.skipif(not shutil.which("tesseract"), reason="Tesseract is not installed")
 def test_scanned_page_is_read_and_painted_over(tmp_path):
     original = pymupdf.open().new_page()
-    write(original, 60, 100, ("The quick brown fox jumps over the lazy dog", ROMAN), size=18)
+    write(
+        original,
+        60,
+        100,
+        ("The quick brown fox jumps over the lazy dog", ROMAN),
+        size=18,
+    )
     scan = pymupdf.open()
     scan.new_page().insert_image(original.rect, pixmap=original.get_pixmap(dpi=200))
     path = tmp_path / "scan.pdf"
     scan.save(path)
-    service = PdfDocumentService(get_settings().model_copy(update={
-        "pdf_translation_ocr": True, "pdf_translation_layout_model_path": ""}))
+    service = PdfDocumentService(
+        get_settings().model_copy(
+            update={
+                "pdf_translation_ocr": True,
+                "pdf_translation_layout_model_path": "",
+            }
+        )
+    )
 
     content = asyncio.run(service.extract(str(path), "en"))
     paragraph = content["pages"][0]["text_blocks"][0]

@@ -1,9 +1,14 @@
 """PDF translation agent: download, extract, translate, rebuild, upload."""
+
 from src.agents.common.deps import AppDeps
 from src.agents.common.graph import chain
 from src.agents.common.spec import AgentSpec
 from src.agents.pdf_translation.nodes import (
-    download_pdf, extract_content, rebuild_pdf, translate_content, upload_pdf,
+    download_pdf,
+    extract_content,
+    rebuild_pdf,
+    translate_content,
+    upload_pdf,
 )
 from src.agents.pdf_translation.state import PdfTranslationState
 from src.agents.pdf_translation.steps import Node
@@ -19,13 +24,16 @@ def build_graph(deps: AppDeps):
     documents = PdfDocumentService()
     translations = PdfTranslationService(deps.settings)
     repository = PdfTranslationRepository()
-    return chain(PdfTranslationState, {
-        Node.DOWNLOAD_PDF: download_pdf(files),
-        Node.EXTRACT_CONTENT: extract_content(documents, repository),
-        Node.TRANSLATE_CONTENT: translate_content(translations, repository),
-        Node.REBUILD_PDF: rebuild_pdf(documents),
-        Node.UPLOAD_PDF: upload_pdf(files, repository),
-    }).compile()
+    return chain(
+        PdfTranslationState,
+        {
+            Node.DOWNLOAD_PDF: download_pdf(files),
+            Node.EXTRACT_CONTENT: extract_content(documents, repository),
+            Node.TRANSLATE_CONTENT: translate_content(translations, repository),
+            Node.REBUILD_PDF: rebuild_pdf(documents),
+            Node.UPLOAD_PDF: upload_pdf(files, repository),
+        },
+    ).compile()
 
 
 PDF_TRANSLATION_AGENT = AgentSpec(
@@ -35,8 +43,16 @@ PDF_TRANSLATION_AGENT = AgentSpec(
     build_graph=build_graph,
     sub_steps=tuple(node.step for node in Node),
     output_keys=(
-        "status", "source_bucket", "source_path", "target_bucket", "target_path",
-        "source_language", "target_language", "pages_translated", "download_url", "error",
+        "status",
+        "source_bucket",
+        "source_path",
+        "target_bucket",
+        "target_path",
+        "source_language",
+        "target_language",
+        "pages_translated",
+        "download_url",
+        "error",
     ),
     input_mode="file",
     requires_llm=True,

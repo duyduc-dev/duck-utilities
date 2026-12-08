@@ -1,4 +1,5 @@
 """The text of lines and spans, with their bold, italic and script marks."""
+
 import re
 
 _BOLD, _ITALIC, _SERIF = 16, 2, 4
@@ -58,7 +59,12 @@ class SpanText:
         parts: list[list] = []  # [style, script, text], equal neighbors are joined
         for span in line["spans"]:
             script = ""
-            if baseline is not None and span.get("origin") and span["size"] <= 0.85 * size and span["text"].strip():
+            if (
+                baseline is not None
+                and span.get("origin")
+                and span["size"] <= 0.85 * size
+                and span["text"].strip()
+            ):
                 shift = span["origin"][1] - baseline
                 script = "^" if shift < -0.15 * size else "_" if shift > 0.08 * size else ""
             key = style(span) if span["text"].strip() else (parts[-1][0] if parts else "")
@@ -79,7 +85,9 @@ class SpanText:
         result = ""
         for key, text in runs:
             word = text.strip()
-            if key and len(re.findall(r"\w", word)) >= 2 and re.search(r"[^\W\d_]", word):  # "(P1)" too
+            if (
+                key and len(re.findall(r"\w", word)) >= 2 and re.search(r"[^\W\d_]", word)
+            ):  # "(P1)" too
                 text = text.replace(word, f"<{key}>{word}</{key}>", 1)
             result += text
         return result

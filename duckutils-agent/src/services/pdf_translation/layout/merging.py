@@ -1,4 +1,5 @@
 """Puts back together, or apart, the blocks the PDF cut in the wrong places."""
+
 import re
 
 import pymupdf
@@ -23,7 +24,13 @@ class BlockMerger:
         for bar in bars:
             near = pymupdf.Rect(bar.x0, bar.y0 - 7, bar.x1, bar.y1 + 7)
             touching = [b for b in blocks if pymupdf.Rect(b["bbox"]).intersects(near)]
-            spans = [s for b in touching for line in b["lines"] for s in line["spans"] if s["text"].strip()]
+            spans = [
+                s
+                for b in touching
+                for line in b["lines"]
+                for s in line["spans"]
+                if s["text"].strip()
+            ]
             middle = (bar.y0 + bar.y1) / 2
 
             def part(above: bool) -> list:
@@ -41,7 +48,9 @@ class BlockMerger:
             size = top[0]["size"]
             fraction = {
                 **top[0],
-                "text": "".join(s["text"].strip() for s in top) + "/" + "".join(s["text"].strip() for s in bottom),
+                "text": "".join(s["text"].strip() for s in top)
+                + "/"
+                + "".join(s["text"].strip() for s in bottom),
                 "bbox": (bar.x0, middle - size / 2, bar.x1, middle + size / 2),
                 "origin": None,
             }
@@ -49,7 +58,8 @@ class BlockMerger:
             merged = {
                 "lines": BlockShape.rows(spans),
                 "bars": [bar] + [x for b in touching for x in b.get("bars", [])],
-                "erase": [s["bbox"] for s in top + bottom] + [x for b in touching for x in b.get("erase", [])],
+                "erase": [s["bbox"] for s in top + bottom]
+                + [x for b in touching for x in b.get("erase", [])],
             }
             merged["bbox"] = BlockShape.union([line["bbox"] for line in merged["lines"]])
             position = blocks.index(touching[0])
@@ -65,12 +75,28 @@ class BlockMerger:
         for block in blocks:
             lines = block["lines"]
             # a venue or date has numbers in it; a title is several plain words
-            titles = [len(SpanText.text(line).split()) >= 6 and not re.search(r"\d", SpanText.text(line)) for line in lines]
-            if (block["bbox"][3] < 0.1 * page_height and len(lines) > 1 and any(titles)
-                    and all(BlockShape.share_a_row(a["bbox"], b["bbox"]) for a, b in zip(lines, lines[1:]))):
-                result += [{"lines": [line], "bbox": tuple(line["bbox"]), "keep": not title, "heading": title,
-                            "header": title}
-                           for line, title in zip(lines, titles)]
+            titles = [
+                len(SpanText.text(line).split()) >= 6 and not re.search(r"\d", SpanText.text(line))
+                for line in lines
+            ]
+            if (
+                block["bbox"][3] < 0.1 * page_height
+                and len(lines) > 1
+                and any(titles)
+                and all(
+                    BlockShape.share_a_row(a["bbox"], b["bbox"]) for a, b in zip(lines, lines[1:])
+                )
+            ):
+                result += [
+                    {
+                        "lines": [line],
+                        "bbox": tuple(line["bbox"]),
+                        "keep": not title,
+                        "heading": title,
+                        "header": title,
+                    }
+                    for line, title in zip(lines, titles)
+                ]
             else:
                 result.append(block)
         return result
@@ -82,9 +108,12 @@ class BlockMerger:
         for block in blocks:
             lines = block["lines"]
             numbers = [
-                i for i, (line, title) in enumerate(zip(lines, lines[1:]))
-                if _SECTION_NUMBER.match(SpanText.text(line).strip()) and SpanText.is_bold(line["spans"][0])
-                and SpanText.is_bold(title["spans"][0]) and BlockShape.share_a_row(line["bbox"], title["bbox"])
+                i
+                for i, (line, title) in enumerate(zip(lines, lines[1:]))
+                if _SECTION_NUMBER.match(SpanText.text(line).strip())
+                and SpanText.is_bold(line["spans"][0])
+                and SpanText.is_bold(title["spans"][0])
+                and BlockShape.share_a_row(line["bbox"], title["bbox"])
             ]
             if not numbers:
                 result.append(block)
@@ -94,13 +123,26 @@ class BlockMerger:
             for i, line in enumerate(lines + [None]):
                 if line is None or i in numbers:
                     if group:
-                        result.append({**block, "lines": group, "bbox": BlockShape.union([x["bbox"] for x in group]),
-                                       "heading": titled})
+                        result.append(
+                            {
+                                **block,
+                                "lines": group,
+                                "bbox": BlockShape.union([x["bbox"] for x in group]),
+                                "heading": titled,
+                            }
+                        )
                     group, titled = [], True
                 else:
                     group.append(line)
             # kept as blocks of their own so that new text does not grow over them
-            result += [{"lines": [lines[i]], "bbox": tuple(lines[i]["bbox"]), "keep": True} for i in numbers]
+            result += [
+                {
+                    "lines": [lines[i]],
+                    "bbox": tuple(lines[i]["bbox"]),
+                    "keep": True,
+                }
+                for i in numbers
+            ]
         return result
 
     @staticmethod
@@ -110,9 +152,13 @@ class BlockMerger:
         for block in blocks:
             if result and not block.get("keep") and not result[-1].get("keep"):
                 last, following = result[-1]["lines"][-1], block["lines"][0]
-                if (-12 < following["bbox"][0] - last["bbox"][2] < 6
-                        and min(last["bbox"][3], following["bbox"][3]) - max(last["bbox"][1], following["bbox"][1]) > 2
-                        and BlockShape.is_prose(result[-1]["lines"] + block["lines"])):
+                if (
+                    -12 < following["bbox"][0] - last["bbox"][2] < 6
+                    and min(last["bbox"][3], following["bbox"][3])
+                    - max(last["bbox"][1], following["bbox"][1])
+                    > 2
+                    and BlockShape.is_prose(result[-1]["lines"] + block["lines"])
+                ):
                     previous = result.pop()
                     block = {
                         "lines": previous["lines"] + block["lines"],

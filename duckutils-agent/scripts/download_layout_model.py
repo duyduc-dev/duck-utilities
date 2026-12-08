@@ -7,14 +7,17 @@ From duckutils-agent:
 PP-DocLayout_plus-L by PaddlePaddle, Apache-2.0:
 https://huggingface.co/PaddlePaddle/PP-DocLayout_plus-L_onnx
 """
+
 import hashlib
 import sys
 import urllib.request
 from pathlib import Path
 
 # A fixed version of the repository, so the file and its checksum do not change
-URL = ("https://huggingface.co/PaddlePaddle/PP-DocLayout_plus-L_onnx/resolve/"
-       "feb74619326f634e0e883218598096a3733ad9f7/inference.onnx")
+URL = (
+    "https://huggingface.co/PaddlePaddle/PP-DocLayout_plus-L_onnx/resolve/"
+    "feb74619326f634e0e883218598096a3733ad9f7/inference.onnx"
+)
 SHA256 = "77afb2caa74dd13240d087d2eced91d7fcd2caebd16006a0a66162fc8707ff0e"
 # The default of PDF_TRANSLATION_LAYOUT_MODEL_PATH
 TARGET = Path(__file__).resolve().parent.parent / "ml-models/pp-doclayout-plus-l/inference.onnx"

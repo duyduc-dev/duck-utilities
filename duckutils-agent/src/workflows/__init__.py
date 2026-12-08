@@ -1,4 +1,5 @@
 """Workflows package."""
+
 from src.workflows.base import WorkflowSpec
 from src.workflows.pdf_translation import PDF_TRANSLATION_WORKFLOW
 

@@ -17,17 +17,25 @@ def extract_content(documents: PdfDocumentService, repository: PdfTranslationRep
         recorder = config.get("configurable", {}).get("recorder")  # absent in scripts and tests
         if recorder:
             source_key = state.get("local_path") or state.get("source_path")
-            translation_id = str(await repository.create_translation(
-                [(p["page_num"], "\n".join(b["text"] for b in p["text_blocks"])) for p in result["pages"]],
-                job_id=recorder.job_id,
-                user_id=recorder.owner_id,
-                source_language=state["source_language"],
-                target_language=state["target_language"],
-                original_filename=Path(source_key).name,
-                file_size_bytes=Path(state["local_pdf_path"]).stat().st_size,
-                storage_bucket=state.get("source_bucket") or "local",
-                storage_key=source_key,
-            ))
-        return {"translation_id": translation_id, "extracted_content": result}
+            translation_id = str(
+                await repository.create_translation(
+                    [
+                        (p["page_num"], "\n".join(b["text"] for b in p["text_blocks"]))
+                        for p in result["pages"]
+                    ],
+                    job_id=recorder.job_id,
+                    user_id=recorder.owner_id,
+                    source_language=state["source_language"],
+                    target_language=state["target_language"],
+                    original_filename=Path(source_key).name,
+                    file_size_bytes=Path(state["local_pdf_path"]).stat().st_size,
+                    storage_bucket=state.get("source_bucket") or "local",
+                    storage_key=source_key,
+                )
+            )
+        return {
+            "translation_id": translation_id,
+            "extracted_content": result,
+        }
 
     return node

@@ -21,15 +21,21 @@ class PageWriter:
             return {}
         limits = {}
         with pymupdf.open() as trial:
-            scratch = trial.new_page(width=max(b["room"][2] for b in copies.values()),
-                                     height=max(b["room"][3] for b in copies.values()))
-            TextFitter.wrap_upwards(scratch, list(copies.values()))  # the same room as write_page gives
+            scratch = trial.new_page(
+                width=max(b["room"][2] for b in copies.values()),
+                height=max(b["room"][3] for b in copies.values()),
+            )
+            TextFitter.wrap_upwards(
+                scratch, list(copies.values())
+            )  # the same room as write_page gives
             TextFitter.share_room(scratch, list(copies.values()))
             for i, block in copies.items():
                 scale = TextFitter.fit(scratch, block)[0] / block["size"]
                 if scale < min_scale - 0.001:
                     # the area text needs grows with the square of its size
-                    limits[i] = int(len(SpanText.plain(block["translated_text"])) * (scale / min_scale) ** 2)
+                    limits[i] = int(
+                        len(SpanText.plain(block["translated_text"])) * (scale / min_scale) ** 2
+                    )
         return limits
 
     @staticmethod
@@ -40,19 +46,36 @@ class PageWriter:
             return 0
         for block in blocks:
             if block.get("scanned"):
-                PageWriter._paint_over(page, block)
+                # text that is part of a picture is hidden with the color around it
+                for line in block["lines"]:
+                    box = pymupdf.Rect(line) + (-1, -1, 1, 1)
+                    pixmap = page.get_pixmap(clip=box, colorspace=pymupdf.csRGB, alpha=False)
+                    color = pixmap.color_topusage()[1]
+                    page.draw_rect(box, color=None, fill=[value / 255 for value in color])
                 continue
             for x0, y0, x1, y1 in block["lines"] + block.get("erase", []):
                 inset = (y1 - y0) * 0.15  # do not catch characters of the neighboring lines
-                page.add_redact_annot(pymupdf.Rect(x0, y0 + inset, x1, y1 - inset), fill=False)
+                page.add_redact_annot(
+                    pymupdf.Rect(
+                        x0,
+                        y0 + inset,
+                        x1,
+                        y1 - inset,
+                    ),
+                    fill=False,
+                )
         # Remove the old text only: images and line art stay exactly as they are
-        page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_NONE)
+        page.apply_redactions(
+            images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_NONE
+        )
 
         # The one exception: fraction bars and underlines that belonged to the replaced text
         bars = [bar for block in blocks for bar in block.get("bars", [])]
         if bars:
             for x0, y0, x1, y1 in bars:
-                page.add_redact_annot(pymupdf.Rect(x0 - 0.8, y0 - 0.8, x1 + 0.8, y1 + 0.8), fill=False)
+                page.add_redact_annot(
+                    pymupdf.Rect(x0 - 0.8, y0 - 0.8, x1 + 0.8, y1 + 0.8), fill=False
+                )
             page.apply_redactions(
                 images=pymupdf.PDF_REDACT_IMAGE_NONE,
                 graphics=pymupdf.PDF_REDACT_LINE_ART_REMOVE_IF_COVERED,
@@ -66,17 +89,14 @@ class PageWriter:
             TextFitter.share_room(scratch, blocks)
             for block in blocks:
                 size, spacing = TextFitter.fit(scratch, block)
-                aligned = TextFitter.align_baseline(block, size, spacing, page.rect)
+                aligned = TextFitter.align_baseline(
+                    block,
+                    size,
+                    spacing,
+                    page.rect,
+                )
                 if aligned is not block:
                     size, spacing = TextFitter.fit(scratch, aligned)
                 shrunk += size < block["size"]
                 TextFitter.insert(page, aligned, size, spacing, scale_low=0)
         return shrunk
-
-    @staticmethod
-    def _paint_over(page: pymupdf.Page, block: Paragraph) -> None:
-        """Hide text that is part of a picture, with the color around it."""
-        for line in block["lines"]:
-            box = pymupdf.Rect(line) + (-1, -1, 1, 1)
-            color = page.get_pixmap(clip=box, colorspace=pymupdf.csRGB, alpha=False).color_topusage()[1]
-            page.draw_rect(box, color=None, fill=[value / 255 for value in color])

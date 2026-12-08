@@ -1,4 +1,5 @@
 """API Router for PDF Translation Agent."""
+
 from fastapi import APIRouter, Depends
 
 from src.api.deps import require_api_key

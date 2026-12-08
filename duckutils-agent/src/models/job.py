@@ -33,7 +33,9 @@ class Job(UserOwnedMixin, TimestampMixin, Base):
 
     __tablename__ = "jobs"
     __table_args__ = (
-        CheckConstraint("source <> 'USER' OR user_id IS NOT NULL", name="ck_jobs_user_source_has_user"),
+        CheckConstraint(
+            "source <> 'USER' OR user_id IS NOT NULL", name="ck_jobs_user_source_has_user"
+        ),
         Index("ix_jobs_user_id_created_at", "user_id", "created_at"),
         Index("ix_jobs_job_type_status", "job_type", "status"),
         Index("ix_jobs_thread_id", "thread_id"),
@@ -49,9 +51,20 @@ class Job(UserOwnedMixin, TimestampMixin, Base):
     job_type: Mapped[str] = mapped_column(String(50))
     # LangGraph thread, to find this job's checkpoints
     thread_id: Mapped[str | None] = mapped_column(String(64))
-    source: Mapped[JobSource] = mapped_column(Enum(JobSource, name="job_source", create_type=False))
+    source: Mapped[JobSource] = mapped_column(
+        Enum(
+            JobSource,
+            name="job_source",
+            create_type=False,
+        )
+    )
     status: Mapped[JobStatus] = mapped_column(
-        Enum(JobStatus, name="job_status", create_type=False), default=JobStatus.PENDING
+        Enum(
+            JobStatus,
+            name="job_status",
+            create_type=False,
+        ),
+        default=JobStatus.PENDING,
     )
     payload: Mapped[dict] = mapped_column(JSONB, default=dict)
     result: Mapped[dict | None] = mapped_column(JSONB)
@@ -60,5 +73,8 @@ class Job(UserOwnedMixin, TimestampMixin, Base):
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     steps: Mapped[list["Job"]] = relationship(
-        "Job", order_by="Job.step_order", cascade="all, delete-orphan", passive_deletes=True
+        "Job",
+        order_by="Job.step_order",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
     )
