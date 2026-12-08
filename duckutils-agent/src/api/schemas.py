@@ -1,5 +1,5 @@
 """Request/Response schemas for the API."""
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -28,11 +28,27 @@ class ChatRequest(BaseModel):
     )
 
 
+class RunStep(BaseModel):
+    id: str
+    label: str
+    status: Literal["waiting", "running", "completed", "failed"]
+
+
+class PageProgress(BaseModel):
+    """Pages of the translate step."""
+    total: int
+    completed: int
+    failed: int
+
+
 class RunRecord(BaseModel):
     """Record of a run."""
     thread_id: str
     run_id: str
-    status: str
+    status: Literal["queued", "running", "completed", "failed", "cancelled"]
+    steps: list[RunStep]
+    progress: PageProgress | None = None
+    page_count: int | None = None
     result: dict[str, Any] | None = None
     error: str | None = None
     created_at: float

@@ -7,6 +7,8 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -62,6 +64,19 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ResponseDto<?>> handleMissingParameter(MissingServletRequestParameterException ex) {
         ResponseDto<?> response = new ResponseDto<>(ResponseStatus.BAD_REQUEST,
                 "Missing required parameter '" + ex.getParameterName() + "'");
+        return new ResponseEntity<>(response, ResponseStatus.BAD_REQUEST.getHttpStatus());
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ResponseDto<?>> handleUploadTooLarge(MaxUploadSizeExceededException ex) {
+        ResponseDto<?> response = new ResponseDto<>(ResponseStatus.BAD_REQUEST, "The file is larger than 50 MB");
+        return new ResponseEntity<>(response, ResponseStatus.BAD_REQUEST.getHttpStatus());
+    }
+
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ResponseEntity<ResponseDto<?>> handleMissingPart(MissingServletRequestPartException ex) {
+        ResponseDto<?> response = new ResponseDto<>(ResponseStatus.BAD_REQUEST,
+                "Missing required part '" + ex.getRequestPartName() + "'");
         return new ResponseEntity<>(response, ResponseStatus.BAD_REQUEST.getHttpStatus());
     }
 

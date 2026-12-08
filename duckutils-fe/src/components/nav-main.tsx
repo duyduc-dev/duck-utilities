@@ -24,6 +24,7 @@ export function NavMain({
     url: string
     icon?: React.ReactNode
     isActive?: boolean
+    activePrefix?: string
     items?: {
       title: string
       url: string
@@ -41,7 +42,10 @@ export function NavMain({
               <SidebarMenuButton
                 tooltip={item.title}
                 render={<Link to={item.url} />}
-                isActive={item.url === "/" ? pathname === "/" : pathname.startsWith(item.url)}
+                isActive={
+                  (item.url === "/" ? pathname === "/" : pathname.startsWith(item.url)) ||
+                  (!!item.activePrefix && pathname.startsWith(item.activePrefix))
+                }
               >
                 {item.icon}
                 <span>{item.title}</span>

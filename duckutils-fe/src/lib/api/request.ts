@@ -1,11 +1,5 @@
+import axios, { type AxiosError, type AxiosRequestConfig } from 'axios'
 import { ApiError } from './api-error'
-
-const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8080/api'
-
-export interface RequestOptions {
-  method?: 'GET' | 'POST'
-  body?: unknown
-}
 
 interface Envelope<T> {
   status: string
@@ -13,34 +7,29 @@ interface Envelope<T> {
   data?: T
 }
 
-/** One HTTP call that unwraps the envelope. Knows nothing about sessions. */
-export async function request<T>(
-  path: string,
-  { method = 'GET', body }: RequestOptions = {},
-  accessToken?: string,
-): Promise<T> {
-  const headers = new Headers()
-  if (body !== undefined) headers.set('Content-Type', 'application/json')
-  if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
+export const createHttp = () =>
+  axios.create({ baseURL: import.meta.env.VITE_API_URL ?? 'http://localhost:8080/api' })
 
-  let response: Response
-  try {
-    response = await fetch(`${BASE_URL}${path}`, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-    })
-  } catch {
-    throw new ApiError(0, '', 'Cannot reach the server. Try again.')
-  }
-
-  const envelope = (await response.json().catch(() => null)) as Envelope<T> | null
-  if (!response.ok) {
-    throw new ApiError(
-      response.status,
-      envelope?.status ?? '',
-      envelope?.message ?? 'Something went wrong. Try again.',
-    )
-  }
-  return envelope?.data as T
+export async function toApiError({ response }: AxiosError): Promise<ApiError> {
+  if (!response) return new ApiError(0, '', 'Cannot reach the server. Try again.')
+  let body = response.data
+  // A failed file download still carries the JSON envelope, wrapped in a Blob.
+  if (body instanceof Blob) body = await body.text().then(JSON.parse).catch(() => null)
+  const envelope = body as Partial<Envelope<never>> | null | undefined
+  return new ApiError(
+    response.status,
+    envelope?.status ?? '',
+    envelope?.message ?? 'Something went wrong. Try again.',
+  )
 }
+
+export const unwrap = <T>(body: unknown) => (body as Envelope<T> | null | undefined)?.data as T
+
+const http = createHttp()
+http.interceptors.response.use(undefined, async (failure: AxiosError) => {
+  throw await toApiError(failure)
+})
+
+/** A call without a session (login, register, refresh, logout) that unwraps the envelope. */
+export const request = async <T>(url: string, config?: AxiosRequestConfig): Promise<T> =>
+  unwrap<T>((await http.request({ ...config, url })).data)

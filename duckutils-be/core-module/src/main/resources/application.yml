@@ -1,5 +1,8 @@
 server:
   port: ${SERVER_PORT:8080}
+  tomcat:
+    # Read past an oversized upload so the client gets the error response, not a reset
+    max-swallow-size: 100MB
 
 spring:
   application:
@@ -47,6 +50,10 @@ agent:
 
 app:
   internal-api-key: ${INTERNAL_API_KEY:}
+  pdf-translation:
+    sync-interval-ms: ${PDF_TRANSLATION_SYNC_INTERVAL_MS:2000}
+    # An unfinished translation fails when the agent has not answered for this long
+    agent-timeout: ${PDF_TRANSLATION_AGENT_TIMEOUT:60s}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}
   jwt:

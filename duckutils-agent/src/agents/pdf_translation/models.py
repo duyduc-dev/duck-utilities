@@ -16,7 +16,7 @@ class PdfTranslationPayload(BaseModel):
     target_bucket: str = Field(min_length=1, description="Target bucket name or id")
     target_path: str = Field(min_length=1, description="Target PDF file path in bucket")
     retry_of: str | None = Field(
-        default=None, pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-        description="run_id of a failed or cancelled run: reuse the pages it already translated",
+        default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$",
+        description="thread_id of a failed or cancelled run: reuse the pages it already translated",
     )
     options: dict[str, Any] = Field(default_factory=dict, description="Additional options")
