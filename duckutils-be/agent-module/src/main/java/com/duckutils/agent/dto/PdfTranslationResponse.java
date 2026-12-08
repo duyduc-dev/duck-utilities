@@ -1,7 +1,8 @@
 package com.duckutils.agent.dto;
 
+import com.duckutils.agent.entities.AgentTask;
+import com.duckutils.agent.entities.AgentTaskStatus;
 import com.duckutils.agent.entities.PdfTranslation;
-import com.duckutils.agent.entities.PdfTranslationStatus;
 
 import java.time.Instant;
 import java.util.List;
@@ -12,8 +13,8 @@ public record PdfTranslationResponse(
         String fileName,
         String sourceLanguage,
         String targetLanguage,
-        PdfTranslationStatus status,
-        List<PdfTranslation.Step> steps,
+        AgentTaskStatus status,
+        List<AgentTask.Step> steps,
         Progress progress,
         Integer pageCount,
         String error,

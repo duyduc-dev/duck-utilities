@@ -5,10 +5,11 @@ agent:
     api-key: ${INTERNAL_API_KEY:}
 
 app:
-  pdf-translation:
-    sync-interval-ms: ${PDF_TRANSLATION_SYNC_INTERVAL_MS:2000}
-    # The agent is asked about a translation only after this long without a webhook from it.
+  # How the backend follows runs of the agent: PDF translations and PDF to Word conversions
+  agent-run:
+    sync-interval-ms: ${AGENT_RUN_SYNC_INTERVAL_MS:2000}
+    # The agent is asked about a run only after this long without a webhook from it.
     # 0s = ask every interval. Raise it (e.g. 30s) once the agent sends webhooks.
-    webhook-quiet-period: ${PDF_TRANSLATION_WEBHOOK_QUIET_PERIOD:0s}
-    # An unfinished translation fails when the agent has not answered for this long
-    agent-timeout: ${PDF_TRANSLATION_AGENT_TIMEOUT:60s}
+    webhook-quiet-period: ${AGENT_RUN_WEBHOOK_QUIET_PERIOD:0s}
+    # An unfinished run fails when the agent has not answered for this long
+    agent-timeout: ${AGENT_RUN_AGENT_TIMEOUT:60s}

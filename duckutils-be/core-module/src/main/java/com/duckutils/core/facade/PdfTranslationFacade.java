@@ -2,6 +2,7 @@ package com.duckutils.core.facade;
 
 import com.duckutils.agent.dto.AgentRunSnapshot;
 import com.duckutils.agent.dto.PdfTranslationResponse;
+import com.duckutils.core.dto.FileDownload;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -9,9 +10,6 @@ import java.util.List;
 import java.util.UUID;
 
 public interface PdfTranslationFacade {
-
-    record Download(String fileName, byte[] content) {
-    }
 
     PdfTranslationResponse createTranslation(
             UUID userId,
@@ -28,7 +26,7 @@ public interface PdfTranslationFacade {
 
     PdfTranslationResponse retryTranslation(UUID userId, UUID id);
 
-    Download downloadTranslatedPdf(UUID userId, UUID id) throws IOException;
+    FileDownload downloadTranslatedPdf(UUID userId, UUID id) throws IOException;
 
     void updateTranslationStatus(UUID id, AgentRunSnapshot run);
 }
