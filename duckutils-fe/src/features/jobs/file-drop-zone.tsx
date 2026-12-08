@@ -4,10 +4,12 @@ import { cn } from '@/lib/utils'
 
 interface FileDropZoneProps {
   fileName: string | undefined
+  /** Shown once a file is chosen. */
+  readyHint: string
   onPick: (file: File) => void
 }
 
-export function FileDropZone({ fileName, onPick }: FileDropZoneProps) {
+export function FileDropZone({ fileName, readyHint, onPick }: FileDropZoneProps) {
   const [dragging, setDragging] = useState(false)
 
   const handleDragOver = (event: DragEvent) => {
@@ -44,7 +46,7 @@ export function FileDropZone({ fileName, onPick }: FileDropZoneProps) {
         {fileName ?? 'Drop a PDF here, or choose a file'}
       </span>
       <span className="text-muted-foreground">
-        {fileName ? 'Ready to translate. Choose again to replace it.' : 'PDF only, up to 50 MB'}
+        {fileName ? readyHint : 'PDF only, up to 50 MB'}
       </span>
       <input type="file" accept="application/pdf" onChange={handleChange} className="sr-only" />
     </label>

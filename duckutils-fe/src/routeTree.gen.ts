@@ -14,6 +14,7 @@ import { Route as MainRouteImport } from './routes/_main'
 import { Route as AuthLoginRouteImport } from './routes/_auth/login'
 import { Route as AuthRegisterRouteImport } from './routes/_auth/register'
 import { Route as MainIndexRouteImport } from './routes/_main/index'
+import { Route as MainToolsPdfToWordRouteImport } from './routes/_main/tools/pdf-to-word'
 import { Route as MainToolsTranslatePdfRouteImport } from './routes/_main/tools/translate-pdf'
 
 const AuthRoute = AuthRouteImport.update({
@@ -39,6 +40,11 @@ const MainIndexRoute = MainIndexRouteImport.update({
   path: '/',
   getParentRoute: () => MainRoute,
 } as any)
+const MainToolsPdfToWordRoute = MainToolsPdfToWordRouteImport.update({
+  id: '/tools/pdf-to-word',
+  path: '/tools/pdf-to-word',
+  getParentRoute: () => MainRoute,
+} as any)
 const MainToolsTranslatePdfRoute = MainToolsTranslatePdfRouteImport.update({
   id: '/tools/translate-pdf',
   path: '/tools/translate-pdf',
@@ -49,12 +55,14 @@ export interface FileRoutesByFullPath {
   '/': typeof MainIndexRoute
   '/login': typeof AuthLoginRoute
   '/register': typeof AuthRegisterRoute
+  '/tools/pdf-to-word': typeof MainToolsPdfToWordRoute
   '/tools/translate-pdf': typeof MainToolsTranslatePdfRoute
 }
 export interface FileRoutesByTo {
   '/': typeof MainIndexRoute
   '/login': typeof AuthLoginRoute
   '/register': typeof AuthRegisterRoute
+  '/tools/pdf-to-word': typeof MainToolsPdfToWordRoute
   '/tools/translate-pdf': typeof MainToolsTranslatePdfRoute
 }
 export interface FileRoutesById {
@@ -64,13 +72,16 @@ export interface FileRoutesById {
   '/_auth/login': typeof AuthLoginRoute
   '/_auth/register': typeof AuthRegisterRoute
   '/_main/': typeof MainIndexRoute
+  '/_main/tools/pdf-to-word': typeof MainToolsPdfToWordRoute
   '/_main/tools/translate-pdf': typeof MainToolsTranslatePdfRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/login' | '/register' | '/tools/translate-pdf'
+  fullPaths:
+    '/' | '/login' | '/register' | '/tools/pdf-to-word' | '/tools/translate-pdf'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/login' | '/register' | '/tools/translate-pdf'
+  to:
+    '/' | '/login' | '/register' | '/tools/pdf-to-word' | '/tools/translate-pdf'
   id:
     | '__root__'
     | '/_auth'
@@ -78,6 +89,7 @@ export interface FileRouteTypes {
     | '/_auth/login'
     | '/_auth/register'
     | '/_main/'
+    | '/_main/tools/pdf-to-word'
     | '/_main/tools/translate-pdf'
   fileRoutesById: FileRoutesById
 }
@@ -123,6 +135,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MainIndexRouteImport
       parentRoute: typeof MainRoute
     }
+    '/_main/tools/pdf-to-word': {
+      id: '/_main/tools/pdf-to-word'
+      path: '/tools/pdf-to-word'
+      fullPath: '/tools/pdf-to-word'
+      preLoaderRoute: typeof MainToolsPdfToWordRouteImport
+      parentRoute: typeof MainRoute
+    }
     '/_main/tools/translate-pdf': {
       id: '/_main/tools/translate-pdf'
       path: '/tools/translate-pdf'
@@ -147,11 +166,13 @@ const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
 
 interface MainRouteChildren {
   MainIndexRoute: typeof MainIndexRoute
+  MainToolsPdfToWordRoute: typeof MainToolsPdfToWordRoute
   MainToolsTranslatePdfRoute: typeof MainToolsTranslatePdfRoute
 }
 
 const MainRouteChildren: MainRouteChildren = {
   MainIndexRoute: MainIndexRoute,
+  MainToolsPdfToWordRoute: MainToolsPdfToWordRoute,
   MainToolsTranslatePdfRoute: MainToolsTranslatePdfRoute,
 }
 

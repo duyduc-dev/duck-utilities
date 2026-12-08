@@ -1,12 +1,4 @@
-export type TranslationStatus = 'queued' | 'running' | 'completed' | 'failed' | 'cancelled'
-
-export type StepStatus = 'waiting' | 'running' | 'completed' | 'failed'
-
-export interface TranslationStep {
-  id: string
-  label: string
-  status: StepStatus
-}
+import type { Job } from '@/features/jobs/models'
 
 /** Pages of the translate step. */
 export interface TranslationProgress {
@@ -15,23 +7,7 @@ export interface TranslationProgress {
   failed: number
 }
 
-export interface Translation {
-  id: string
-  fileName: string
-  sourceLanguage: string
+export interface Translation extends Job {
   targetLanguage: string
-  status: TranslationStatus
-  steps: TranslationStep[]
   progress: TranslationProgress | null
-  pageCount: number | null
-  error: string | null
-  retryOf: string | null
-  createdAt: string
-  updatedAt: string
-}
-
-export interface NewTranslation {
-  file: File
-  sourceLanguage: string
-  targetLanguage: string
 }

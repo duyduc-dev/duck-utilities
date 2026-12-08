@@ -1,12 +1,14 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { HistoryPanel } from '@/features/translations/history-panel'
+import { HistoryPanel } from '@/features/jobs/history-panel'
+import { validateJobSearch } from '@/features/jobs/service'
+import { ToolPage } from '@/features/jobs/tool-page'
+import { translationApi } from '@/features/translations/api'
+import { describeInHistory } from '@/features/translations/service'
 import { TranslationView } from '@/features/translations/translation-view'
 import { UploadForm } from '@/features/translations/upload-form'
 
 export const Route = createFileRoute('/_main/tools/translate-pdf')({
-  // The router reads a numeric id from the URL as a number.
-  validateSearch: ({ id }: Record<string, unknown>): { id?: string } =>
-    typeof id === 'string' || typeof id === 'number' ? { id: String(id) } : {},
+  validateSearch: validateJobSearch,
   component: TranslatePdfPage,
 })
 
@@ -17,19 +19,26 @@ function TranslatePdfPage() {
   const handleOpen = (next: string) => void navigate({ search: { id: next } })
 
   return (
-    <div className="flex flex-1 flex-col lg:flex-row">
-      <HistoryPanel selectedId={id} onNew={handleNew} onOpen={handleOpen} />
-      <div className="flex min-w-0 flex-1 flex-col gap-6 p-4 lg:p-6">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Translate PDF</h1>
-          <p className="text-muted-foreground">Keeps the layout, figures, tables and references</p>
-        </div>
-        {id ? (
-          <TranslationView key={id} id={id} onNew={handleNew} onOpen={handleOpen} />
-        ) : (
-          <UploadForm onCreated={handleOpen} />
-        )}
-      </div>
-    </div>
+    <ToolPage
+      title="Translate PDF"
+      description="Keeps the layout, figures, tables and references"
+      history={
+        <HistoryPanel
+          api={translationApi}
+          label="Translation history"
+          emptyText="Your translations will appear here."
+          describe={describeInHistory}
+          selectedId={id}
+          onNew={handleNew}
+          onOpen={handleOpen}
+        />
+      }
+    >
+      {id ? (
+        <TranslationView key={id} id={id} onNew={handleNew} onOpen={handleOpen} />
+      ) : (
+        <UploadForm onCreated={handleOpen} />
+      )}
+    </ToolPage>
   )
 }

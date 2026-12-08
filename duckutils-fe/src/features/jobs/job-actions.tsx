@@ -1,11 +1,26 @@
 import { DownloadSimpleIcon } from '@phosphor-icons/react'
 import { Button } from '@/components/ui/button'
-import type { Translation } from './models'
-import { useCancelTranslation, useDownloadTranslation, useRetryTranslation } from './queries'
-import { formatPages, pageCountOf } from './service'
+import type { JobApi } from './api'
+import type { Job } from './models'
+import { useCancelJob, useDownloadJob, useRetryJob } from './queries'
 
-interface ActionsProps {
-  translation: Translation
+/** The wording that differs between tools. */
+export interface ActionTexts {
+  runningNote: string
+  completedSummary: string
+  anotherLabel: string
+  downloadLabel: string
+  failedTitle: string
+  cancelledTitle: string
+  /** Added under the title of a failed or cancelled job. */
+  keptNote: string
+  retryLabel: string
+}
+
+interface ActionsProps<T extends Job> {
+  api: JobApi<T>
+  job: T
+  texts: ActionTexts
   onNew: () => void
   onOpen: (id: string) => void
 }
@@ -19,21 +34,19 @@ function ActionError({ error }: { error: Error | null }) {
   )
 }
 
-function RunningActions({ translation }: { translation: Translation }) {
-  const cancel = useCancelTranslation()
+function RunningActions<T extends Job>({ api, job, texts }: ActionsProps<T>) {
+  const cancel = useCancelJob(api)
 
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="text-muted-foreground">
-          You can leave this page; the translation keeps going.
-        </span>
+        <span className="min-w-0 flex-1 basis-60 text-muted-foreground">{texts.runningNote}</span>
         <Button
           variant="outline"
           size="lg"
           className="px-4"
           disabled={cancel.isPending}
-          onClick={() => cancel.mutate(translation.id)}
+          onClick={() => cancel.mutate(job.id)}
         >
           Cancel
         </Button>
@@ -43,31 +56,25 @@ function RunningActions({ translation }: { translation: Translation }) {
   )
 }
 
-function CompletedActions({ translation, onNew }: Omit<ActionsProps, 'onOpen'>) {
-  const download = useDownloadTranslation()
-  const pages = pageCountOf(translation)
-  const failedPages = translation.progress?.failed ?? 0
+function CompletedActions<T extends Job>({ api, job, texts, onNew }: ActionsProps<T>) {
+  const download = useDownloadJob(api)
 
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <span>
-          {pages === null ? 'Translation finished.' : `${formatPages(pages - failedPages)} translated.`}{' '}
-          {failedPages ? `${formatPages(failedPages)} could not be translated. ` : ''}
-          Check names, numbers and terms before you share it.
-        </span>
+        <span>{texts.completedSummary}</span>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="lg" className="px-4" onClick={onNew}>
-            Translate another
+            {texts.anotherLabel}
           </Button>
           <Button
             size="lg"
             className="px-4"
             disabled={download.isPending}
-            onClick={() => download.mutate(translation)}
+            onClick={() => download.mutate(job)}
           >
             <DownloadSimpleIcon aria-hidden />
-            Download PDF
+            {texts.downloadLabel}
           </Button>
         </div>
       </div>
@@ -76,14 +83,13 @@ function CompletedActions({ translation, onNew }: Omit<ActionsProps, 'onOpen'>) 
   )
 }
 
-/** For failed and cancelled translations, the two that can be retried. */
-function StoppedActions({ translation, onNew, onOpen }: ActionsProps) {
-  const retry = useRetryTranslation()
-  const failed = translation.status === 'failed'
-  const keptPages = (translation.progress?.completed ?? 0) > 0
+/** For failed and cancelled jobs, the two that can be retried. */
+function StoppedActions<T extends Job>({ api, job, texts, onNew, onOpen }: ActionsProps<T>) {
+  const retry = useRetryJob(api)
+  const failed = job.status === 'failed'
 
   const handleRetry = () =>
-    retry.mutate(translation.id, { onSuccess: (next) => onOpen(String(next.id)) })
+    retry.mutate(job.id, { onSuccess: (next) => onOpen(String(next.id)) })
 
   return (
     <>
@@ -92,12 +98,10 @@ function StoppedActions({ translation, onNew, onOpen }: ActionsProps) {
         className={`flex flex-wrap items-center justify-between gap-3 border p-3 ${failed ? 'border-destructive' : ''}`}
       >
         <div className="min-w-0">
-          <div className="font-semibold">
-            {failed ? 'Translation failed' : 'Translation cancelled'}
-          </div>
+          <div className="font-semibold">{failed ? texts.failedTitle : texts.cancelledTitle}</div>
           <div className="break-words text-muted-foreground">
-            {failed ? `${translation.error ?? 'Something went wrong.'} ` : ''}
-            {keptPages ? 'Pages already translated are kept.' : ''}
+            {failed ? `${job.error ?? 'Something went wrong.'} ` : ''}
+            {texts.keptNote}
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -105,7 +109,7 @@ function StoppedActions({ translation, onNew, onOpen }: ActionsProps) {
             Start over
           </Button>
           <Button size="lg" className="px-4" disabled={retry.isPending} onClick={handleRetry}>
-            {keptPages ? 'Retry remaining pages' : 'Retry'}
+            {texts.retryLabel}
           </Button>
         </div>
       </div>
@@ -114,8 +118,8 @@ function StoppedActions({ translation, onNew, onOpen }: ActionsProps) {
   )
 }
 
-export function TranslationActions(props: ActionsProps) {
-  const { status } = props.translation
+export function JobActions<T extends Job>(props: ActionsProps<T>) {
+  const { status } = props.job
   if (status === 'queued' || status === 'running') return <RunningActions {...props} />
   if (status === 'completed') return <CompletedActions {...props} />
   return <StoppedActions {...props} />

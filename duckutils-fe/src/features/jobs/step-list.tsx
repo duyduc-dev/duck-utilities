@@ -1,19 +1,25 @@
 import { cn } from '@/lib/utils'
-import type { Translation, TranslationStep } from './models'
-import { isActive, isTranslateStep, stepsOf } from './service'
+import type { Job, JobStep } from './models'
+import { isActive } from './service'
 
-interface StepRowProps {
-  step: TranslationStep
-  number: number
-  translation: Translation
-  showsPages: boolean
+/** Page progress of one step, for the tools that report it. */
+export interface StepPages {
+  stepIndex: number
+  completed: number
+  total: number
 }
 
-function StepRow({ step, number, translation, showsPages }: StepRowProps) {
-  const { progress } = translation
-  // A step left "running" on a finished translation was interrupted, not still working.
-  const interrupted = step.status === 'running' && !isActive(translation)
-  const failed = step.status === 'failed' || (interrupted && translation.status === 'failed')
+interface StepRowProps {
+  step: JobStep
+  number: number
+  job: Job
+  pages: StepPages | undefined
+}
+
+function StepRow({ step, number, job, pages }: StepRowProps) {
+  // A step left "running" on a finished job was interrupted, not still working.
+  const interrupted = step.status === 'running' && !isActive(job)
+  const failed = step.status === 'failed' || (interrupted && job.status === 'failed')
   const running = step.status === 'running' && !interrupted
   const done = step.status === 'completed'
 
@@ -22,7 +28,7 @@ function StepRow({ step, number, translation, showsPages }: StepRowProps) {
   else if (failed) note = 'Failed'
   else if (interrupted) note = 'Stopped'
   else if (running) note = 'In progress'
-  if (running && showsPages && progress) note = `${progress.completed} of ${progress.total} pages`
+  if (running && pages) note = `${pages.completed} of ${pages.total} pages`
 
   return (
     <li className="flex flex-col gap-2 border-b py-3">
@@ -38,18 +44,18 @@ function StepRow({ step, number, translation, showsPages }: StepRowProps) {
         <span className={cn('flex-1', (running || failed) && 'font-semibold')}>{step.label}</span>
         <span>{note}</span>
       </div>
-      {running && showsPages && progress && progress.total > 0 ? (
+      {running && pages && pages.total > 0 ? (
         <div
           role="progressbar"
           aria-label="Pages translated"
           aria-valuemin={0}
-          aria-valuemax={progress.total}
-          aria-valuenow={progress.completed}
+          aria-valuemax={pages.total}
+          aria-valuenow={pages.completed}
           className="ml-7.5 h-1.5 bg-muted"
         >
           <div
             className="h-full bg-primary transition-[width]"
-            style={{ width: `${Math.min(100, (progress.completed / progress.total) * 100)}%` }}
+            style={{ width: `${Math.min(100, (pages.completed / pages.total) * 100)}%` }}
           />
         </div>
       ) : null}
@@ -57,9 +63,13 @@ function StepRow({ step, number, translation, showsPages }: StepRowProps) {
   )
 }
 
-export function StepList({ translation }: { translation: Translation }) {
-  const steps = stepsOf(translation)
+interface StepListProps {
+  job: Job
+  steps: JobStep[]
+  pages?: StepPages
+}
 
+export function StepList({ job, steps, pages }: StepListProps) {
   return (
     <ol className="flex flex-col border-t">
       {steps.map((step, index) => (
@@ -67,8 +77,8 @@ export function StepList({ translation }: { translation: Translation }) {
           key={step.id}
           step={step}
           number={index + 1}
-          translation={translation}
-          showsPages={isTranslateStep(steps, index)}
+          job={job}
+          pages={pages?.stepIndex === index ? pages : undefined}
         />
       ))}
     </ol>
