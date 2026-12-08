@@ -1,0 +1,4 @@
+# File storage settings, activated by the "storage" profile
+storage:
+  # Folder that holds the uploaded files
+  root-path: ${STORAGE_ROOT_PATH:tmp/storage-data}

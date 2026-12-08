@@ -35,7 +35,7 @@ Modules:
 - `db-module` - Database configuration
 - `user-management-module` - User auth/management
 - `storage-module` - File storage on local disk (no S3 or MinIO, by the user's choice)
-- `agent-gateway-module` - Bridge to Python agent (PDF translation, chat)
+- `agent-module` - Bridge to Python agent (PDF translation, chat)
 - `core-module` - Main Spring Boot app with controllers (Auth, Agent, Storage)
 - **Security**: JWT authentication, Spring Security
 - **Database**: PostgreSQL with Flyway migrations

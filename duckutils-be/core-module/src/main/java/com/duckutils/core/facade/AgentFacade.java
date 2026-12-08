@@ -1,10 +1,10 @@
 package com.duckutils.core.facade;
 
-import com.duckutils.agentgateway.dto.AgentChatRequest;
-import com.duckutils.agentgateway.dto.AgentChatResponse;
-import com.duckutils.agentgateway.dto.AgentRunStatus;
-import com.duckutils.agentgateway.dto.AgentWorkflow;
-import com.duckutils.agentgateway.dto.PdfTranslationRequest;
+import com.duckutils.agent.dto.AgentChatRequest;
+import com.duckutils.agent.dto.AgentChatResponse;
+import com.duckutils.agent.dto.AgentRunStatus;
+import com.duckutils.agent.dto.AgentWorkflow;
+import com.duckutils.agent.dto.PdfTranslationRequest;
 
 import java.util.List;
 import java.util.Map;

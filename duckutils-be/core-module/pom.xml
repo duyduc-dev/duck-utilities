@@ -37,10 +37,10 @@
             <version>0.0.1-SNAPSHOT</version>
         </dependency>
 
-        <!-- Agent Gateway Module -->
+        <!-- Agent Module -->
         <dependency>
             <groupId>com.duckutils</groupId>
-            <artifactId>agent-gateway-module</artifactId>
+            <artifactId>agent-module</artifactId>
             <version>0.0.1-SNAPSHOT</version>
         </dependency>
 

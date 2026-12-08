@@ -33,7 +33,7 @@ Thumbs.db
 logs/
 
 # Uploaded files
-storage-data/
+tmp/
 
 # Environment
 .env

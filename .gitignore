@@ -84,3 +84,6 @@ coverage/
 
 # Netlify
 .netlify/
+
+# Local development data
+tmp/

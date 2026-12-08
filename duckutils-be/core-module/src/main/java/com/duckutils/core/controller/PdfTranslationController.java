@@ -1,8 +1,8 @@
 package com.duckutils.core.controller;
 
 import com.duckutils.common.dto.response.ResponseDto;
-import com.duckutils.core.dto.pdftranslation.PdfTranslationResponse;
-import com.duckutils.core.facade.PdfTranslationFacade;
+import com.duckutils.agent.dto.pdftranslation.PdfTranslationResponse;
+import com.duckutils.agent.facade.PdfTranslationFacade;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ContentDisposition;

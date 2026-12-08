@@ -1,0 +1,11 @@
+# Agent service settings, activated by the "agent" profile
+agent:
+  client:
+    base-url: ${AGENT_URL:http://localhost:8002/api/v1}
+    api-key: ${INTERNAL_API_KEY:}
+
+app:
+  pdf-translation:
+    sync-interval-ms: ${PDF_TRANSLATION_SYNC_INTERVAL_MS:2000}
+    # An unfinished translation fails when the agent has not answered for this long
+    agent-timeout: ${PDF_TRANSLATION_AGENT_TIMEOUT:60s}
