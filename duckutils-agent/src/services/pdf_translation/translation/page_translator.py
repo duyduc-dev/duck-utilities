@@ -44,7 +44,7 @@ class PdfTranslator:
             target_language,
         )
         self.names = NameRecord(self.lines) if name_record else None
-        self.memory = TranslationMemory() if memory else None  # makes translation go in order
+        self.memory = TranslationMemory() if memory else None
         self.use_relations = relations
         self.relations: Relations | None = None
         self.batch_chars = batch_chars
@@ -92,15 +92,12 @@ class PdfTranslator:
                 done_pages.get(page["page_num"]),
             )
 
-        if self.memory:  # each page needs the translations before it
-            translated = [await translate(page) for page in pages]
-        else:
-            tasks = [asyncio.create_task(translate(page)) for page in pages]
-            try:
-                # gather returns results in page order, whichever finishes first
-                translated = await asyncio.gather(*tasks)
-            finally:
-                await PdfTranslator._stop(tasks)  # if one page failed, the others stop too
+        tasks = [asyncio.create_task(translate(page)) for page in pages]
+        try:
+            # gather returns results in page order, whichever finishes first
+            translated = await asyncio.gather(*tasks)
+        finally:
+            await PdfTranslator._stop(tasks)  # if one page failed, the others stop too
         logger.info("translation_quality", **TextRules.quality(translated, self.lines.glossary))
         return translated
 
@@ -152,11 +149,12 @@ class PdfTranslator:
                 if started is None:  # the first batch of this page
                     started = time.monotonic()
                     await report("running")
-                result = await self.lines.translate(batch, context=context, note=self._note(batch))
+                note = self._note(batch, before=start)
+                result = await self.lines.translate(batch, context=context, note=note)
                 if self.names:
                     await self.names.learn(batch, result)
                 if self.memory:
-                    self.memory.add(batch, result)
+                    self.memory.add(start, batch, result)
                 return result
 
         # group the texts of the page into requests of limited size
@@ -169,17 +167,14 @@ class PdfTranslator:
             size += len(text)
 
         planned = []  # (batch, where it starts in the document)
+        page_start = offset
         for batch in grouped:
             planned.append((batch, offset))
             offset += len(batch)
 
-        batches = []
+        batches = [asyncio.create_task(translate_batch(*one)) for one in planned]
         try:
-            if self.memory:
-                results = [await translate_batch(*one) for one in planned]
-            else:
-                batches = [asyncio.create_task(translate_batch(*one)) for one in planned]
-                results = await asyncio.gather(*batches)
+            results = await asyncio.gather(*batches)
         except Exception as exc:
             await report("failed", error=str(exc) or type(exc).__name__)
             raise
@@ -212,6 +207,7 @@ class PdfTranslator:
             await self._shorten(translated["text_blocks"])
         elif self.memory:  # a page kept from an earlier run is remembered too
             self.memory.add(
+                page_start,
                 [b["text"] for b in translated["text_blocks"]],
                 [b["translated_text"] for b in translated["text_blocks"]],
             )
@@ -219,10 +215,13 @@ class PdfTranslator:
         await report("completed", page=translated, elapsed_ms=elapsed_ms)
         return translated
 
-    def _note(self, texts: list[str], recall: bool = True) -> str:
+    def _note(self, texts: list[str], before: int | None = None) -> str:
         """What the optional records add to the system prompt of one request."""
-        parts = [self.names, self.relations, self.memory if recall else None]
-        return "".join(part.note(texts) for part in parts if part is not None)
+        parts = [self.names, self.relations]
+        note = "".join(part.note(texts) for part in parts if part is not None)
+        if self.memory and before is not None:  # earlier translations, for the paragraphs there
+            note += self.memory.note(texts, before)
+        return note
 
     async def _shorten(self, blocks: list[Paragraph]) -> None:
         """Translate again, with a character limit, what would be written in a much smaller font."""
@@ -233,7 +232,7 @@ class PdfTranslator:
                     text = (
                         await self.lines.translate(
                             [block["text"]],
-                            note=self._note([block["text"]], recall=False)
+                            note=self._note([block["text"]])
                             + SHORTER_PROMPT.format(limit=characters),
                         )
                     )[0]

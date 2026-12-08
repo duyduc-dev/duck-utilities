@@ -4,6 +4,7 @@ import asyncio
 import re
 
 from src.services.pdf_translation.translation.line_translator import LineTranslator
+from src.services.pdf_translation.translation.memory import TranslationMemory
 from src.services.pdf_translation.translation.name_record import NameRecord
 from src.services.pdf_translation.translation.page_translator import PdfTranslator
 from src.services.pdf_translation.translation.relations import Relations
@@ -56,13 +57,13 @@ def pages(*texts):
     ]
 
 
-def translate(provider, document, **options):
+def translate(provider, document, concurrency=4, **options):
     translator = PdfTranslator(
         provider,
         "model",
         "en",
         "vi",
-        concurrency=4,
+        concurrency=concurrency,
         **options,
     )
     return asyncio.run(translator.translate_pages(document))
@@ -78,9 +79,45 @@ def test_optional_records_are_off_by_default():
 
 def test_memory_sends_earlier_pairs_in_page_order():
     provider = EchoProvider()
-    translate(provider, pages("first page text", "second page text"), memory=True)
+    translate(
+        provider,
+        pages("first page text", "second page text"),
+        concurrency=1,
+        memory=True,
+    )
     assert "## Earlier" not in provider.systems[0]
     assert "Source: first page text\nTranslation: vi first page text" in provider.systems[1]
+
+
+def test_memory_does_not_stop_pages_running_together():
+    class Slow(EchoProvider):
+        running = most = 0
+
+        async def chat_completion(self, request):
+            self.running += 1
+            self.most = max(self.most, self.running)
+            await asyncio.sleep(0.01)
+            self.running -= 1
+            return await super().chat_completion(request)
+
+    provider = Slow()
+    translate(
+        provider,
+        pages("page one", "page two", "page three", "page four"),
+        concurrency=2,
+        memory=True,
+    )
+    assert provider.most == 2
+    assert "Translation: vi page one" in provider.systems[2]  # finished before page three began
+    assert "page three" not in provider.systems[1]
+
+
+def test_memory_recalls_only_what_comes_before():
+    memory = TranslationMemory()
+    memory.add(5, ["a later paragraph"], ["later"])
+    memory.add(1, ["an earlier paragraph"], ["earlier"])
+    note = memory.note(["a paragraph"], before=3)
+    assert "Translation: earlier" in note and "Translation: later" not in note
 
 
 def test_name_is_sent_only_where_it_appears():
@@ -88,6 +125,7 @@ def test_name_is_sent_only_where_it_appears():
     translate(
         provider,
         pages("Alice met them", "nothing here", "then Alice left"),
+        concurrency=1,
         memory=True,
         name_record=True,
     )

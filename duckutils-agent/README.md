@@ -150,4 +150,3 @@ An empty `PDF_TRANSLATION_LAYOUT_MODEL_PATH` turns it off
 than English). `PDF_TRANSLATION_OCR=false` turns it off.
 
 **Context options:** `PDF_TRANSLATION_NAME_RECORD`, `PDF_TRANSLATION_MEMORY`, `PDF_TRANSLATION_RELATIONS`.
-Compare them with `scripts/pdf_quality.py`.

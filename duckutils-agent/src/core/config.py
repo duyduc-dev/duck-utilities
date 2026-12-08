@@ -105,10 +105,10 @@ class Settings(BaseSettings):
     pdf_translation_ocr: bool = True  # read scanned pages with Tesseract
     # Ideas from the DelTA paper
     pdf_translation_name_record: bool = True  # one more request per batch
-    pdf_translation_memory: bool = True  # translates in order, so much slower
+    pdf_translation_memory: bool = True  # earlier translations that fit are sent along
     pdf_translation_relations: bool = True  # sends the section heading and referenced captions
 
-    # PDF to Word: slow on pages with many drawings, about 20s a page on a research paper
+    # PDF to Word: longest a conversion may take
     pdf_to_word_timeout_seconds: int = Field(
         default=1800,
         ge=1,
