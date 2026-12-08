@@ -48,8 +48,9 @@ class PdfFileService:
         target_bucket: str,
         target_path: str,
         run_id: str,
+        content_type: str = "application/pdf",
     ) -> dict[str, str]:
-        """Save the translated PDF: to the storage folder in local mode, else through the backend.
+        """Save a result file: to the storage folder in local mode, else through the backend.
 
         Returns where it was saved: the backend takes no folders, so there it gets another name.
         """
@@ -64,7 +65,10 @@ class PdfFileService:
 
         name = f"{run_id}_{Path(target_path).name}"  # unique, so runs do not collide
         url = await self.files.upload(
-            Path(local_pdf_path).read_bytes(), bucket=target_bucket, name=name
+            Path(local_pdf_path).read_bytes(),
+            bucket=target_bucket,
+            name=name,
+            content_type=content_type,
         )
         return {
             "target_path": name,

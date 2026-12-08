@@ -16,6 +16,7 @@ src/services/pdf_translation/
   translation_service.py   translate
   translation/             pages, single requests, glossary, text checks
   layout/                  read and write PDF pages (use PageReader and PageWriter)
+src/services/pdf_to_word/  convert a PDF to Word, in its own process (see pdf-to-word.md)
 src/clients/               HTTP calls to other systems, one client per system
 src/repositories/          database queries
 src/tools/                 tools a model can call (see tools.md)

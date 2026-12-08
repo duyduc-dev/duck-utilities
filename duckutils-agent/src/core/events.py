@@ -38,3 +38,4 @@ class WebhookEventType(StrEnum):
     """Events sent to the backend webhook. The backend has the same names."""
 
     TRANSLATION_PDF_CHANGE_STATUS = "TRANSLATION_PDF_CHANGE_STATUS"  # payload: the run record
+    PDF_TO_WORD_CHANGE_STATUS = "PDF_TO_WORD_CHANGE_STATUS"  # payload: the run record

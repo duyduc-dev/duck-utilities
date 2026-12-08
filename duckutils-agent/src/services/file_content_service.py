@@ -62,8 +62,15 @@ class FileContentService:
         self._check_size(path.stat().st_size)
         return path.read_bytes()
 
-    async def upload(self, content: bytes, *, bucket: str, name: str) -> str:
-        """Save a PDF through the backend and return its download URL. `name` has no folders."""
+    async def upload(
+        self,
+        content: bytes,
+        *,
+        bucket: str,
+        name: str,
+        content_type: str = "application/pdf",
+    ) -> str:
+        """Save a file through the backend and return its download URL. `name` has no folders."""
         if "/" in name:
             raise ValueError("The backend download API does not support '/' in a file path yet")
         self._check_size(len(content))
@@ -71,4 +78,5 @@ class FileContentService:
             content,
             bucket=bucket,
             name=name,
+            content_type=content_type,
         )

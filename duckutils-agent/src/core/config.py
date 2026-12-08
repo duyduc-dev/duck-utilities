@@ -108,6 +108,12 @@ class Settings(BaseSettings):
     pdf_translation_memory: bool = True  # translates in order, so much slower
     pdf_translation_relations: bool = True  # sends the section heading and referenced captions
 
+    # PDF to Word: slow on pages with many drawings, about 20s a page on a research paper
+    pdf_to_word_timeout_seconds: int = Field(
+        default=1800,
+        ge=1,
+    )
+
     # Tools
     tool_timeout_seconds: int = 30
 

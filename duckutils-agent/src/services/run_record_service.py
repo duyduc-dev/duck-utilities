@@ -68,8 +68,11 @@ class RunRecordService:
             )
 
         translation = run.translation
+        result = job.result or {}
         page_count = (
-            translation.total_pages if translation else (job.result or {}).get("pages_translated")
+            translation.total_pages
+            if translation
+            else result.get("pages_translated") or result.get("page_count")
         )
         progress = None
         if translation and Node.TRANSLATE_CONTENT.step.id in rows:

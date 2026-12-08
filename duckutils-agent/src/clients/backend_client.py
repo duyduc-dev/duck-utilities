@@ -29,8 +29,15 @@ class BackendClient:
             response = await client.get(self._download_route(bucket_id, file_path))
             return self._data(response)
 
-    async def upload_file(self, content: bytes, *, bucket: str, name: str) -> str:
-        """Save a PDF and return its download URL."""
+    async def upload_file(
+        self,
+        content: bytes,
+        *,
+        bucket: str,
+        name: str,
+        content_type: str,
+    ) -> str:
+        """Save a file and return its download URL."""
         async with self._client(
             base_url=self._settings.file_storage_api_url,
             timeout=self._settings.file_storage_timeout_seconds,
@@ -40,14 +47,14 @@ class BackendClient:
                 "bucketId": bucket_id,
                 "path": name,
                 "originalFilename": name,
-                "contentType": "application/pdf",
+                "contentType": content_type,
                 "sizeBytes": len(content),
             }
             response = await client.post(
                 "/api/v1/storage/objects",
                 files={
                     "request": (None, json.dumps(details), "application/json"),
-                    "file": (name, content, "application/pdf"),
+                    "file": (name, content, content_type),
                 },
             )
             self._data(response)

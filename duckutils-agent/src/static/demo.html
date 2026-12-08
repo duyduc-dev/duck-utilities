@@ -26,12 +26,21 @@
     import { LitElement, html } from 'https://cdn.jsdelivr.net/gh/lit/dist@3.2.1/core/lit-core.min.js'
 
     const API = '/api/v1'
-    const DEFAULT_PAYLOAD = {
-      local_path: 'sample.pdf',
-      source_language: 'en',
-      target_language: 'vi',
-      target_bucket: 'output',
-      target_path: 'sample_vi.pdf',
+    // example payload of each workflow, for FILE_STORAGE_MODE=local
+    const PAYLOADS = {
+      pdf_translation: {
+        local_path: 'sample.pdf',
+        source_language: 'en',
+        target_language: 'vi',
+        target_bucket: 'output',
+        target_path: 'sample_vi.pdf',
+      },
+      pdf_to_word: {
+        local_path: 'sample.pdf',
+        source_language: 'en',
+        target_bucket: 'output',
+        target_path: 'sample.docx',
+      },
     }
 
     class AgentDemo extends LitElement {
@@ -39,7 +48,7 @@
         apiKey: { state: true }, userId: { state: true }, threadId: { state: true },
         payload: { state: true }, response: { state: true }, events: { state: true },
         steps: { state: true }, runStatus: { state: true }, running: { state: true }, lastRunId: { state: true },
-        method: { state: true }, path: { state: true }, body: { state: true },
+        method: { state: true }, path: { state: true }, body: { state: true }, workflow: { state: true },
       }
 
       constructor() {
@@ -47,19 +56,24 @@
         this.apiKey = ''
         this.userId = 'demo-user'
         this.threadId = ''
-        this.payload = JSON.stringify(DEFAULT_PAYLOAD, null, 2)
+        this.selectWorkflow('pdf_translation')
         this.response = 'No request yet.'
         this.events = []
         this.steps = {}
         this.runStatus = 'idle'
         this.running = false
-        this.lastRunId = ''
         this.method = 'GET'
         this.path = '/workflows'
         this.body = ''
       }
 
       createRenderRoot() { return this }  // use the page styles
+
+      selectWorkflow(name) {
+        this.workflow = name
+        this.payload = JSON.stringify(PAYLOADS[name], null, 2)
+        this.lastRunId = ''  // a retry belongs to the workflow that ran
+      }
 
       headers(hasBody) {
         const h = { 'X-User-Id': this.userId }
@@ -117,7 +131,7 @@
             method: 'POST',
             headers: this.headers(true),
             signal: this.abort.signal,
-            body: JSON.stringify({ workflow: 'pdf_translation', payload, thread_id: this.threadId || null }),
+            body: JSON.stringify({ workflow: this.workflow, payload, thread_id: this.threadId || null }),
           })
           if (!res.ok) {
             this.runStatus = 'failed'
@@ -169,11 +183,18 @@
           </section>
 
           <section>
-            <h2>SSE: PDF translation <span class="badge ${this.runStatus}">${this.runStatus}</span></h2>
+            <h2>SSE: run a workflow <span class="badge ${this.runStatus}">${this.runStatus}</span></h2>
+            <label>Workflow
+              <select ?disabled=${this.running} @change=${(e) => this.selectWorkflow(e.target.value)}>
+                ${Object.keys(PAYLOADS).map((name) => html`<option ?selected=${name === this.workflow}>${name}</option>`)}
+              </select>
+            </label>
             <textarea rows="8" .value=${this.payload} @input=${(e) => { this.payload = e.target.value }}></textarea>
             <button class="primary" ?disabled=${this.running} @click=${() => this.startRun()}>Start run</button>
-            <button ?disabled=${this.running || !this.lastRunId || !['failed', 'cancelled', 'disconnected'].includes(this.runStatus)}
-              @click=${() => this.startRun(this.lastRunId)}>Retry (keep done pages)</button>
+            ${this.workflow === 'pdf_translation' ? html`
+              <button ?disabled=${this.running || !this.lastRunId || !['failed', 'cancelled', 'disconnected'].includes(this.runStatus)}
+                @click=${() => this.startRun(this.lastRunId)}>Retry (keep done pages)</button>
+            ` : ''}
             <button ?disabled=${!this.running} @click=${() => this.abort.abort()}>Disconnect</button>
             <div>${Object.entries(this.steps).map(([id, s]) => html`<span class="badge ${s.state}">${id}: ${s.state}${s.pages ? ` (${s.pages} pages)` : ''}</span> `)}</div>
             <pre>${this.events.length

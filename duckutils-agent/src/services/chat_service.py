@@ -22,6 +22,10 @@ from src.services.run_record_service import RunRecordService
 
 logger = get_logger(__name__)
 _CANCEL_WAIT_SECONDS = 10
+_WEBHOOK_EVENTS = {
+    ExecutionName.PDF_TRANSLATION: WebhookEventType.TRANSLATION_PDF_CHANGE_STATUS,
+    ExecutionName.PDF_TO_WORD: WebhookEventType.PDF_TO_WORD_CHANGE_STATUS,
+}
 _WEBHOOK_GROUPING_SECONDS = 0.5  # changes this close together go in one report
 _WEBHOOK_LAST_ATTEMPTS = 3
 _WEBHOOK_RETRY_SECONDS = 1
@@ -112,8 +116,8 @@ class ChatService:
         )
         ctx.task = asyncio.create_task(self._execute(ctx, spec, recorder))
 
-        # the webhook only knows PDF translations
-        if self.settings.run_webhook_url and workflow_name == ExecutionName.PDF_TRANSLATION:
+        # only the workflows the webhook has an event for
+        if self.settings.run_webhook_url and workflow_name in _WEBHOOK_EVENTS:
             ctx.task.add_done_callback(lambda _: ctx.changed.set())
             report = asyncio.create_task(self._report(ctx))
             self._reports.add(report)
@@ -245,9 +249,7 @@ class ChatService:
                     if record is None or record["run_id"] != ctx.run_id:
                         return  # a newer run of the thread reports itself
 
-                    await self.backend.send_webhook(
-                        WebhookEventType.TRANSLATION_PDF_CHANGE_STATUS, record
-                    )
+                    await self.backend.send_webhook(_WEBHOOK_EVENTS[ctx.workflow], record)
                     break
                 except Exception as exc:
                     logger.warning(
