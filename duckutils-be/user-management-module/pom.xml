@@ -23,13 +23,6 @@
             <version>0.0.1-SNAPSHOT</version>
         </dependency>
 
-        <!-- DB module for entities and migrations -->
-        <dependency>
-            <groupId>com.duckutils</groupId>
-            <artifactId>db-module</artifactId>
-            <version>0.0.1-SNAPSHOT</version>
-        </dependency>
-
         <!-- Spring Boot Starters -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

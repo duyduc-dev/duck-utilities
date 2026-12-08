@@ -1,6 +1,5 @@
 package com.duckutils.agent.config;
 
-import com.duckutils.agent.client.AgentApiClient;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -8,8 +7,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.web.reactive.function.client.WebClient;
-import org.springframework.web.reactive.function.client.support.WebClientAdapter;
-import org.springframework.web.service.invoker.HttpServiceProxyFactory;
 import reactor.netty.http.client.HttpClient;
 import reactor.netty.resources.ConnectionProvider;
 
@@ -43,15 +40,5 @@ public class HttpClientConfig {
                 .clientConnector(new ReactorClientHttpConnector(httpClient))
                 .codecs(cfg -> cfg.defaultCodecs().maxInMemorySize(10 * 1024 * 1024))
                 .build();
-    }
-
-    @Bean
-    public HttpServiceProxyFactory agentHttpServiceProxyFactory(WebClient agentWebClient) {
-        return HttpServiceProxyFactory.builderFor(WebClientAdapter.create(agentWebClient)).build();
-    }
-
-    @Bean
-    public AgentApiClient agentApiClient(HttpServiceProxyFactory factory) {
-        return factory.createClient(AgentApiClient.class);
     }
 }

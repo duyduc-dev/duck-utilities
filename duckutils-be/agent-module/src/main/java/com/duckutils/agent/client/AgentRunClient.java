@@ -27,9 +27,18 @@ public class AgentRunClient {
     private final WebClient agentWebClient;
 
     /** Starts a run that goes on by itself; the agent has recorded it when this returns. */
-    public void startRun(String threadId, String userId, String workflow, Map<String, Object> payload) {
+    public void startRun(
+            String threadId,
+            String userId,
+            String workflow,
+            Map<String, Object> payload
+    ) {
         Map<String, Object> body = Map.of(
-                "message", "", "thread_id", threadId, "workflow", workflow, "payload", payload);
+                "message", "",
+                "thread_id", threadId,
+                "workflow", workflow,
+                "payload", payload
+        );
         try {
             agentWebClient.post()
                     .uri("/chat/stream")

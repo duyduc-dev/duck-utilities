@@ -108,7 +108,7 @@ public class StorageService {
                 .sizeBytes(file.getSize())
                 .etag(request.getEtag())
                 .storageClass(request.getStorageClass())
-                .metadata(convertMetadataToJson(request.getMetadata()))
+                .metadata(request.getMetadata() != null ? request.getMetadata() : Map.of())
                 .isDeleted(false)
                 .build();
 
@@ -222,26 +222,8 @@ public class StorageService {
                 .sizeBytes(object.getSizeBytes())
                 .etag(object.getEtag())
                 .storageClass(object.getStorageClass())
-                .metadata(parseMetadataJson(object.getMetadata()))
+                .metadata(object.getMetadata() != null ? object.getMetadata() : Map.of())
                 .isDeleted(object.getIsDeleted())
                 .build();
-    }
-
-    private String convertMetadataToJson(Map<String, String> metadata) {
-        if (metadata == null || metadata.isEmpty()) {
-            return "{}";
-        }
-        return metadata.entrySet().stream()
-                .map(e -> "\"" + e.getKey() + "\":\"" + e.getValue() + "\"")
-                .collect(Collectors.joining(",", "{", "}"));
-    }
-
-    @SuppressWarnings("unchecked")
-    private Map<String, String> parseMetadataJson(String json) {
-        if (json == null || json.isEmpty() || "{}".equals(json)) {
-            return Map.of();
-        }
-        // Simple parsing - in production use Jackson
-        return Map.of();
     }
 }

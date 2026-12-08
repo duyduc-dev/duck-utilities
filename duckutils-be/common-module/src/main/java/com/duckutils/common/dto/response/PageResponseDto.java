@@ -15,8 +15,14 @@ public class PageResponseDto<T> {
     private long totalItems;
     private int pageSize;
 
-    public PageResponseDto(List<T> content, int currentPage, int totalPages, int numberOfItems, long totalItems,
-            int pageSize) {
+    public PageResponseDto(
+            List<T> content,
+            int currentPage,
+            int totalPages,
+            int numberOfItems,
+            long totalItems,
+            int pageSize
+    ) {
         this.content = content;
         this.currentPage = currentPage;
         this.totalPages = totalPages;

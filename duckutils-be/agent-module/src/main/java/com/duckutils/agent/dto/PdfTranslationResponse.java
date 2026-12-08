@@ -1,8 +1,7 @@
-package com.duckutils.agent.dto.pdftranslation;
+package com.duckutils.agent.dto;
 
 import com.duckutils.agent.entities.PdfTranslation;
 import com.duckutils.agent.entities.PdfTranslationStatus;
-import com.duckutils.agent.entities.PdfTranslationStep;
 
 import java.time.Instant;
 import java.util.List;
@@ -14,7 +13,7 @@ public record PdfTranslationResponse(
         String sourceLanguage,
         String targetLanguage,
         PdfTranslationStatus status,
-        List<PdfTranslationStep> steps,
+        List<PdfTranslation.Step> steps,
         Progress progress,
         Integer pageCount,
         String error,
@@ -30,8 +29,19 @@ public record PdfTranslationResponse(
     public static PdfTranslationResponse from(PdfTranslation t) {
         Progress progress = t.getProgressTotal() == null ? null
                 : new Progress(t.getProgressTotal(), t.getProgressCompleted(), t.getProgressFailed());
-        return new PdfTranslationResponse(t.getId(), t.getFileName(), t.getSourceLanguage(), t.getTargetLanguage(),
-                t.getStatus(), t.getSteps(), progress, t.getPageCount(), t.getError(), t.getRetryOf(),
-                t.getCreatedAt(), t.getUpdatedAt());
+        return new PdfTranslationResponse(
+                t.getId(),
+                t.getFileName(),
+                t.getSourceLanguage(),
+                t.getTargetLanguage(),
+                t.getStatus(),
+                t.getSteps(),
+                progress,
+                t.getPageCount(),
+                t.getError(),
+                t.getRetryOf(),
+                t.getCreatedAt(),
+                t.getUpdatedAt()
+        );
     }
 }

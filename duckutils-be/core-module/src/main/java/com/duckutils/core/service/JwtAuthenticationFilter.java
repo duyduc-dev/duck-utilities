@@ -35,37 +35,35 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             @NonNull FilterChain filterChain
     ) throws ServletException, IOException {
 
-        final String authHeader = request.getHeader("Authorization");
+        String authHeader = request.getHeader("Authorization");
+        boolean hasBearerToken = StringUtils.hasText(authHeader) && authHeader.startsWith("Bearer ");
+        boolean isAnonymous = SecurityContextHolder.getContext().getAuthentication() == null;
 
-        if (StringUtils.hasText(authHeader) && authHeader.startsWith("Bearer ")
-                && SecurityContextHolder.getContext().getAuthentication() == null) {
-            authenticate(authHeader.substring(7), request);
+        if (hasBearerToken && isAnonymous) {
+            String jwt = authHeader.substring(7);
+
+            // stays null, and the request anonymous, when this is not a usable access token
+            UserDetails userDetails = null;
+            try {
+                if (jwtService.isAccessToken(jwt)) {
+                    userDetails = userDetailsService.loadUserByUsername(jwtService.extractUsername(jwt));
+                }
+            } catch (JwtException | IllegalArgumentException | UsernameNotFoundException e) {
+                log.debug("Invalid access token: {}", e.getMessage());
+            }
+
+            // sign the user in for this request
+            if (userDetails != null && userDetails.isEnabled() && jwtService.isTokenValid(jwt, userDetails)) {
+                UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
+                        userDetails,
+                        null,
+                        userDetails.getAuthorities()
+                );
+                authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                SecurityContextHolder.getContext().setAuthentication(authToken);
+            }
         }
 
         filterChain.doFilter(request, response);
-    }
-
-    /** Leaves the request anonymous when the token is not a usable access token. */
-    private void authenticate(String jwt, HttpServletRequest request) {
-        UserDetails userDetails;
-        try {
-            if (!jwtService.isAccessToken(jwt)) {
-                return;
-            }
-            userDetails = userDetailsService.loadUserByUsername(jwtService.extractUsername(jwt));
-        } catch (JwtException | IllegalArgumentException | UsernameNotFoundException e) {
-            log.debug("Invalid access token: {}", e.getMessage());
-            return;
-        }
-
-        if (userDetails.isEnabled() && jwtService.isTokenValid(jwt, userDetails)) {
-            UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
-                    userDetails,
-                    null,
-                    userDetails.getAuthorities()
-            );
-            authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-            SecurityContextHolder.getContext().setAuthentication(authToken);
-        }
     }
 }

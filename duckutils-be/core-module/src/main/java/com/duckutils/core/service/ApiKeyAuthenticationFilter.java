@@ -39,23 +39,26 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
             @NonNull FilterChain filterChain
     ) throws ServletException, IOException {
 
-        if (isAgentRequest(request)) {
+        // the agent may only read storage and upload files
+        String path = request.getServletPath();
+        boolean isRead = "GET".equals(request.getMethod()) && path.startsWith(ALLOWED_PREFIX);
+        boolean isUpload = "POST".equals(request.getMethod()) && UPLOAD_PATH.equals(path);
+
+        // compared in constant time, so the key cannot be guessed from the response time
+        String provided = request.getHeader(HEADER);
+        boolean hasValidKey = StringUtils.hasText(apiKey)
+                && provided != null
+                && MessageDigest.isEqual(
+                        provided.getBytes(StandardCharsets.UTF_8),
+                        apiKey.getBytes(StandardCharsets.UTF_8));
+
+        if (hasValidKey && (isRead || isUpload)) {
             SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
-                    "agent-service", null, AuthorityUtils.createAuthorityList("ROLE_SERVICE")));
+                    "agent-service",
+                    null,
+                    AuthorityUtils.createAuthorityList("ROLE_SERVICE")));
         }
 
         filterChain.doFilter(request, response);
-    }
-
-    private boolean isAgentRequest(HttpServletRequest request) {
-        String provided = request.getHeader(HEADER);
-        String path = request.getServletPath();
-        boolean read = "GET".equals(request.getMethod()) && path.startsWith(ALLOWED_PREFIX);
-        boolean upload = "POST".equals(request.getMethod()) && UPLOAD_PATH.equals(path);
-        return StringUtils.hasText(apiKey)
-                && provided != null
-                && (read || upload)
-                && MessageDigest.isEqual(
-                        provided.getBytes(StandardCharsets.UTF_8), apiKey.getBytes(StandardCharsets.UTF_8));
     }
 }

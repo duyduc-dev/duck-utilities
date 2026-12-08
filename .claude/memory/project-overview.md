@@ -30,13 +30,13 @@ duck-utilities/
 - **Key components**: AppSidebar with collapsible nav, Layout with theme toggle, Dashboard with stat cards
 
 ### ☕ duckutils-be (Backend) - Multi-module Spring Boot
-Modules:
+Modules. The user wants feature modules independent of each other: each depends only on `common-module`, only `core-module` imports them, and needs across modules are interfaces (`ports`) implemented in `core-module`.
 - `common-module` - Shared utilities
 - `db-module` - Database configuration
 - `user-management-module` - User auth/management
 - `storage-module` - File storage on local disk (no S3 or MinIO, by the user's choice)
-- `agent-module` - Bridge to Python agent (PDF translation, chat)
-- `core-module` - Main Spring Boot app with controllers (Auth, Agent, Storage)
+- `agent-module` - Bridge to Python agent (PDF translation)
+- `core-module` - Main Spring Boot app with controllers (Auth, PdfTranslation, Storage)
 - **Security**: JWT authentication, Spring Security
 - **Database**: PostgreSQL with Flyway migrations
 - **Port**: 8080

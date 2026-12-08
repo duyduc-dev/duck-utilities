@@ -1,4 +1,4 @@
-package com.duckutils.agent.repository;
+package com.duckutils.agent.repositories;
 
 import com.duckutils.agent.entities.PdfTranslation;
 import com.duckutils.agent.entities.PdfTranslationStatus;

@@ -1,8 +1,8 @@
 package com.duckutils.core.controller;
 
 import com.duckutils.common.dto.response.ResponseDto;
-import com.duckutils.agent.dto.pdftranslation.PdfTranslationResponse;
-import com.duckutils.agent.facade.PdfTranslationFacade;
+import com.duckutils.agent.dto.PdfTranslationResponse;
+import com.duckutils.agent.services.PdfTranslationService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ContentDisposition;
@@ -25,7 +25,7 @@ import java.util.UUID;
 @Tag(name = "Translate PDF", description = "PDF translations of the signed-in user")
 public class PdfTranslationController {
 
-    private final PdfTranslationFacade translationFacade;
+    private final PdfTranslationService translationService;
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseDto<PdfTranslationResponse> create(
@@ -34,33 +34,37 @@ public class PdfTranslationController {
             @RequestParam String sourceLanguage,
             @RequestParam String targetLanguage) throws IOException {
         return ResponseDto.success(
-                translationFacade.create(user.getUsername(), file, sourceLanguage, targetLanguage));
+                translationService.createTranslation(
+                        user.getUsername(),
+                        file,
+                        sourceLanguage,
+                        targetLanguage));
     }
 
     @GetMapping
     public ResponseDto<List<PdfTranslationResponse>> list(@AuthenticationPrincipal UserDetails user) {
-        return ResponseDto.success(translationFacade.list(user.getUsername()));
+        return ResponseDto.success(translationService.listTranslations(user.getUsername()));
     }
 
     @GetMapping("/{id}")
     public ResponseDto<PdfTranslationResponse> get(@AuthenticationPrincipal UserDetails user, @PathVariable UUID id) {
-        return ResponseDto.success(translationFacade.get(user.getUsername(), id));
+        return ResponseDto.success(translationService.getTranslation(user.getUsername(), id));
     }
 
     @PostMapping("/{id}/cancel")
     public ResponseDto<PdfTranslationResponse> cancel(@AuthenticationPrincipal UserDetails user, @PathVariable UUID id) {
-        return ResponseDto.success(translationFacade.cancel(user.getUsername(), id));
+        return ResponseDto.success(translationService.cancelTranslation(user.getUsername(), id));
     }
 
     @PostMapping("/{id}/retry")
     public ResponseDto<PdfTranslationResponse> retry(@AuthenticationPrincipal UserDetails user, @PathVariable UUID id) {
-        return ResponseDto.success(translationFacade.retry(user.getUsername(), id));
+        return ResponseDto.success(translationService.retryTranslation(user.getUsername(), id));
     }
 
     @GetMapping("/{id}/download")
     public ResponseEntity<byte[]> download(@AuthenticationPrincipal UserDetails user, @PathVariable UUID id)
             throws IOException {
-        PdfTranslationFacade.Download download = translationFacade.download(user.getUsername(), id);
+        PdfTranslationService.Download download = translationService.downloadTranslatedPdf(user.getUsername(), id);
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()

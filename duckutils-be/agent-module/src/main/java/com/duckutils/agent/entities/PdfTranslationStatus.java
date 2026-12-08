@@ -8,10 +8,11 @@ import java.util.Locale;
 public enum PdfTranslationStatus {
     QUEUED, RUNNING, COMPLETED, FAILED, CANCELLED;
 
-    public static final List<PdfTranslationStatus> ACTIVE = List.of(QUEUED, RUNNING);
+    /** Statuses that can still change. */
+    public static final List<PdfTranslationStatus> UNFINISHED = List.of(QUEUED, RUNNING);
 
-    public boolean isActive() {
-        return ACTIVE.contains(this);
+    public boolean isFinished() {
+        return !UNFINISHED.contains(this);
     }
 
     @JsonValue

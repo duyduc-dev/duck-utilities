@@ -1,7 +1,8 @@
-package com.duckutils.agent.service.pdftranslation;
+package com.duckutils.agent.schedulers;
 
 import com.duckutils.agent.entities.PdfTranslationStatus;
-import com.duckutils.agent.repository.PdfTranslationRepository;
+import com.duckutils.agent.repositories.PdfTranslationRepository;
+import com.duckutils.agent.services.PdfTranslationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -14,13 +15,13 @@ import org.springframework.stereotype.Component;
 public class PdfTranslationSyncScheduler {
 
     private final PdfTranslationRepository repository;
-    private final PdfTranslationSynchronizer synchronizer;
+    private final PdfTranslationService translationService;
 
     @Scheduled(fixedDelayString = "${app.pdf-translation.sync-interval-ms}")
-    public void syncActive() {
-        repository.findIdsByStatus(PdfTranslationStatus.ACTIVE).forEach(id -> {
+    public void syncUnfinished() {
+        repository.findIdsByStatus(PdfTranslationStatus.UNFINISHED).forEach(id -> {
             try {
-                synchronizer.sync(id);
+                translationService.syncStatusFromAgent(id);
             } catch (RuntimeException e) {
                 log.warn("Could not sync translation {}: {}", id, e.toString());
             }
