@@ -1,5 +1,5 @@
-import { type PropsWithChildren } from 'react'
-import { ThemeToggle } from '@/components/theme-toggle'
+import { type PropsWithChildren } from "react";
+import { ThemeToggle } from "@/containers/ThemeToggle";
 
 const AuthLayout = ({ children }: PropsWithChildren) => (
   <div className="flex min-h-svh flex-col">
@@ -9,6 +9,6 @@ const AuthLayout = ({ children }: PropsWithChildren) => (
     </header>
     <main className="flex flex-1 items-center justify-center px-4 py-6">{children}</main>
   </div>
-)
+);
 
-export default AuthLayout
+export default AuthLayout;

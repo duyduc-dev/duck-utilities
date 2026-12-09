@@ -1,22 +1,22 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { HistoryPanel } from '@/features/jobs/history-panel'
-import { validateJobSearch } from '@/features/jobs/service'
-import { ToolPage } from '@/features/jobs/tool-page'
-import { translationApi } from '@/features/translations/api'
-import { describeInHistory } from '@/features/translations/service'
-import { TranslationView } from '@/features/translations/translation-view'
-import { UploadForm } from '@/features/translations/upload-form'
+import { createFileRoute } from "@tanstack/react-router";
+import { HistoryPanel } from "@/containers/HistoryPanel";
+import { validateJobSearch } from "@/utilities/jobs";
+import { ToolPage } from "@/containers/ToolPage";
+import { translationApi } from "@/api/translatePdf";
+import { describeInHistory } from "@/app/TranslatePdf/service";
+import { TranslationView } from "@/app/TranslatePdf/TranslationView";
+import { UploadForm } from "@/app/TranslatePdf/UploadForm";
 
-export const Route = createFileRoute('/_main/tools/translate-pdf')({
+export const Route = createFileRoute("/_main/tools/translate-pdf")({
   validateSearch: validateJobSearch,
   component: TranslatePdfPage,
-})
+});
 
 function TranslatePdfPage() {
-  const { id } = Route.useSearch()
-  const navigate = Route.useNavigate()
-  const handleNew = () => void navigate({ search: {} })
-  const handleOpen = (next: string) => void navigate({ search: { id: next } })
+  const { id } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const handleNew = () => void navigate({ search: {} });
+  const handleOpen = (next: string) => void navigate({ search: { id: next } });
 
   return (
     <ToolPage
@@ -40,5 +40,5 @@ function TranslatePdfPage() {
         <UploadForm onCreated={handleOpen} />
       )}
     </ToolPage>
-  )
+  );
 }

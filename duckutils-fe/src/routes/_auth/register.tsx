@@ -1,17 +1,17 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
-import { AuthCard } from '@/features/auth/auth-card'
-import { FormField } from '@/features/auth/form-field'
-import { useRegister } from '@/features/auth/queries'
-import { registerSchema } from '@/features/auth/schemas'
-import { useAuthForm } from '@/features/auth/use-auth-form'
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { AuthCard } from "@/app/Auth/components/AuthCard";
+import { FormField } from "@/app/Auth/components/FormField";
+import { useRegister } from "@/queries/auth/register";
+import { registerSchema } from "@/app/Auth/service";
+import { useAuthForm } from "@/app/Auth/useAuthForm";
 
-export const Route = createFileRoute('/_auth/register')({
+export const Route = createFileRoute("/_auth/register")({
   component: RegisterPage,
-})
+});
 
 function RegisterPage() {
-  const search = Route.useSearch()
-  const { field, onSubmit, pending, serverError } = useAuthForm(registerSchema, useRegister())
+  const search = Route.useSearch();
+  const { field, onSubmit, pending, serverError } = useAuthForm(registerSchema, useRegister());
 
   return (
     <AuthCard
@@ -23,7 +23,7 @@ function RegisterPage() {
       onSubmit={onSubmit}
       footer={
         <>
-          Have an account?{' '}
+          Have an account?{" "}
           <Link to="/login" search={search} className="font-medium text-foreground underline">
             Sign in
           </Link>
@@ -31,17 +31,17 @@ function RegisterPage() {
       }
     >
       <div className="grid grid-cols-2 gap-3">
-        <FormField {...field('firstName')} label="First name" autoComplete="given-name" />
-        <FormField {...field('lastName')} label="Last name" autoComplete="family-name" />
+        <FormField {...field("firstName")} label="First name" autoComplete="given-name" />
+        <FormField {...field("lastName")} label="Last name" autoComplete="family-name" />
       </div>
-      <FormField {...field('email')} label="Email" type="email" autoComplete="email" />
+      <FormField {...field("email")} label="Email" type="email" autoComplete="email" />
       <FormField
-        {...field('password')}
+        {...field("password")}
         label="Password"
         type="password"
         autoComplete="new-password"
         hint="8 to 128 characters"
       />
     </AuthCard>
-  )
+  );
 }

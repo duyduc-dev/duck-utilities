@@ -1,22 +1,22 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { HistoryPanel } from '@/features/jobs/history-panel'
-import { validateJobSearch } from '@/features/jobs/service'
-import { ToolPage } from '@/features/jobs/tool-page'
-import { conversionApi } from '@/features/pdf-to-word/api'
-import { ConversionView } from '@/features/pdf-to-word/conversion-view'
-import { describeInHistory } from '@/features/pdf-to-word/service'
-import { UploadForm } from '@/features/pdf-to-word/upload-form'
+import { createFileRoute } from "@tanstack/react-router";
+import { HistoryPanel } from "@/containers/HistoryPanel";
+import { validateJobSearch } from "@/utilities/jobs";
+import { ToolPage } from "@/containers/ToolPage";
+import { conversionApi } from "@/api/pdfToWord";
+import { ConversionView } from "@/app/PdfToWord/ConversionView";
+import { describeInHistory } from "@/app/PdfToWord/service";
+import { UploadForm } from "@/app/PdfToWord/UploadForm";
 
-export const Route = createFileRoute('/_main/tools/pdf-to-word')({
+export const Route = createFileRoute("/_main/tools/pdf-to-word")({
   validateSearch: validateJobSearch,
   component: PdfToWordPage,
-})
+});
 
 function PdfToWordPage() {
-  const { id } = Route.useSearch()
-  const navigate = Route.useNavigate()
-  const handleNew = () => void navigate({ search: {} })
-  const handleOpen = (next: string) => void navigate({ search: { id: next } })
+  const { id } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const handleNew = () => void navigate({ search: {} });
+  const handleOpen = (next: string) => void navigate({ search: { id: next } });
 
   return (
     <ToolPage
@@ -40,5 +40,5 @@ function PdfToWordPage() {
         <UploadForm onCreated={handleOpen} />
       )}
     </ToolPage>
-  )
+  );
 }

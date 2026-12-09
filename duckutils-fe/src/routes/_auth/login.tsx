@@ -1,17 +1,17 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
-import { AuthCard } from '@/features/auth/auth-card'
-import { FormField } from '@/features/auth/form-field'
-import { useLogin } from '@/features/auth/queries'
-import { loginSchema } from '@/features/auth/schemas'
-import { useAuthForm } from '@/features/auth/use-auth-form'
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { AuthCard } from "@/app/Auth/components/AuthCard";
+import { FormField } from "@/app/Auth/components/FormField";
+import { useLogin } from "@/queries/auth/login";
+import { loginSchema } from "@/app/Auth/service";
+import { useAuthForm } from "@/app/Auth/useAuthForm";
 
-export const Route = createFileRoute('/_auth/login')({
+export const Route = createFileRoute("/_auth/login")({
   component: LoginPage,
-})
+});
 
 function LoginPage() {
-  const search = Route.useSearch()
-  const { field, onSubmit, pending, serverError } = useAuthForm(loginSchema, useLogin())
+  const search = Route.useSearch();
+  const { field, onSubmit, pending, serverError } = useAuthForm(loginSchema, useLogin());
 
   return (
     <AuthCard
@@ -23,20 +23,20 @@ function LoginPage() {
       onSubmit={onSubmit}
       footer={
         <>
-          No account?{' '}
+          No account?{" "}
           <Link to="/register" search={search} className="font-medium text-foreground underline">
             Create one
           </Link>
         </>
       }
     >
-      <FormField {...field('email')} label="Email" type="email" autoComplete="email" />
+      <FormField {...field("email")} label="Email" type="email" autoComplete="email" />
       <FormField
-        {...field('password')}
+        {...field("password")}
         label="Password"
         type="password"
         autoComplete="current-password"
       />
     </AuthCard>
-  )
+  );
 }

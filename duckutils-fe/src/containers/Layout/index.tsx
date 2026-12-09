@@ -1,8 +1,8 @@
-import { type PropsWithChildren } from 'react'
-import { Separator } from '@/components/ui/separator'
-import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
-import { AppSidebar } from '@/components/app-sidebar'
-import { ThemeToggle } from '@/components/theme-toggle'
+import { type PropsWithChildren } from "react";
+import { Separator } from "@/components/Separator";
+import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/Sidebar";
+import { AppSidebar } from "@/containers/AppSidebar";
+import { ThemeToggle } from "@/containers/ThemeToggle";
 
 const Layout = ({ children }: PropsWithChildren) => {
   return (
@@ -20,7 +20,7 @@ const Layout = ({ children }: PropsWithChildren) => {
         <main className="flex flex-1 flex-col overflow-auto">{children}</main>
       </SidebarInset>
     </SidebarProvider>
-  )
-}
+  );
+};
 
-export default Layout
+export default Layout;
