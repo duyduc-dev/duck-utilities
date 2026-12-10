@@ -54,10 +54,11 @@ services:
     container_name: duckutils-fcc
     <<: *restart
     environment:
-      # The agent sends this token; /admin and the API need it too. Provider keys and the OpenAI login
-      # live in the fcc_home volume (see deploy/README.md).
+      # The agent sends this token. fcc ignores a token given as an env var, so the image's entrypoint
+      # writes FCC_PROXY_TOKEN into ~/.fcc/.env. Provider keys and the OpenAI login live in the fcc_home
+      # volume (see deploy/README.md).
       PROXY_AUTH_ENABLED: "true"
-      ANTHROPIC_AUTH_TOKEN: ${FCC_PROXY_TOKEN:?set FCC_PROXY_TOKEN in .env}
+      FCC_PROXY_TOKEN: ${FCC_PROXY_TOKEN:?set FCC_PROXY_TOKEN in .env}
     volumes:
       - fcc_home:/home/fcc/.fcc
     ports:
