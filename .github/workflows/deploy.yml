@@ -56,7 +56,7 @@ jobs:
     if: needs.changes.outputs.services != '[]'
     runs-on: ubuntu-latest
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
         service: ${{ fromJSON(needs.changes.outputs.services) }}
     steps:
@@ -108,8 +108,14 @@ jobs:
           SSH_PORT: ${{ secrets.SSH_PORT }}
         run: |
           install -m 700 -d ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_deploy
+          # drop Windows line endings that sneak in when a key is pasted into the secret
+          printf '%s\n' "$SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/id_deploy
           chmod 600 ~/.ssh/id_deploy
+          # fail here, with a reason, instead of a vague 'permission denied' later
+          if ! ssh-keygen -y -P "" -f ~/.ssh/id_deploy >/dev/null 2>&1; then
+            echo "::error::SSH_PRIVATE_KEY is not a usable private key. Paste the whole private key file, from '-----BEGIN' to '-----END' (not the .pub file), with no passphrase."
+            exit 1
+          fi
           ssh-keyscan -p "${SSH_PORT:-22}" "$SSH_HOST" >> ~/.ssh/known_hosts
 
       - name: Copy the compose file and the deploy script
