@@ -16,27 +16,32 @@ const NEAR_BOTTOM_PX = 160;
 
 export function MessageList({ messages, busy, onEdit, onRetry, onOpenFile }: MessageListProps) {
   const scroller = useRef<HTMLDivElement>(null);
+  const openedChat = useRef<string | undefined>(undefined);
+  const firstId = messages[0]?.id;
   const last = messages.at(-1);
 
-  // Follow the reply while it grows, unless the reader has scrolled up.
+  // Open at the latest message; follow new replies unless the reader has scrolled up.
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
+    const newlyOpened = openedChat.current !== firstId;
+    openedChat.current = firstId;
     if (
+      newlyOpened ||
       el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX ||
       last?.role === "user"
     ) {
       el.scrollTo({ top: el.scrollHeight });
     }
-  }, [messages.length, last?.content, last?.role]);
+  }, [firstId, messages.length, last?.content, last?.role]);
 
   return (
-    <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 py-6">
+    <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-6 pb-2">
       <div
         role="log"
         aria-label="Conversation"
         aria-live="polite"
-        className="mx-auto flex max-w-3xl flex-col gap-6"
+        className="mx-auto mt-auto flex w-full max-w-3xl flex-col gap-6 text-[13px]"
       >
         {messages.map((message, index) =>
           message.role === "user" ? (

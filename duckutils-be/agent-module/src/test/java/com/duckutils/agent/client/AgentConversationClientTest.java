@@ -1,0 +1,176 @@
+package com.duckutils.agent.client;
+
+import com.duckutils.agent.dto.AgentChatMessage;
+import com.duckutils.agent.dto.AgentReplyRequest;
+import com.duckutils.agent.dto.ModelResponse;
+import com.duckutils.agent.enums.MessageRole;
+import com.duckutils.agent.exception.AgentCallException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.web.reactive.function.client.ClientRequest;
+import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.WebClient;
+import reactor.core.publisher.Mono;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class AgentConversationClientTest {
+
+    private static final String MODELS = """
+            {"default_id":"b","models":[
+              {"id":"a","name":"alpha","display_name":"Alpha (x)","provider":"x","is_default":false},
+              {"id":"b","name":"beta","display_name":"Beta (y)","provider":"y","is_default":true}]}
+            """;
+
+    private final ObjectMapper json = new ObjectMapper();
+    private final List<ClientRequest> requests = new ArrayList<>();
+    private final UUID userId = UUID.randomUUID();
+
+    private AgentConversationClient client(HttpStatus status, MediaType type, String body) {
+        WebClient webClient = WebClient.builder()
+                .baseUrl("http://agent/api/v1")
+                .exchangeFunction(request -> {
+                    requests.add(request);
+                    return Mono.just(ClientResponse.create(status)
+                            .header("Content-Type", type.toString())
+                            .body(body)
+                            .build());
+                })
+                .build();
+        return new AgentConversationClient(webClient, json);
+    }
+
+    private AgentReplyRequest reply(String modelId) {
+        return new AgentReplyRequest(userId, UUID.randomUUID(), modelId,
+                List.of(new AgentChatMessage(MessageRole.USER, "hi")));
+    }
+
+    private static String sse(String... events) {
+        return String.join("", events);
+    }
+
+    private static String event(String name, String data) {
+        return "event: " + name + "\ndata: " + data + "\n\n";
+    }
+
+    // models
+
+    @Test
+    void mapsModelsWithTheDefaultFirst() {
+        List<ModelResponse> models = client(HttpStatus.OK, MediaType.APPLICATION_JSON, MODELS).listModels(userId);
+
+        assertThat(models).extracting(ModelResponse::id).containsExactly("b", "a");
+        assertThat(models.get(0).name()).isEqualTo("Beta (y)");
+        assertThat(models.get(0).note()).isEqualTo("Default · y");
+        assertThat(models.get(1).note()).isEqualTo("x");
+        assertThat(requests.get(0).url().getPath()).isEqualTo("/api/v1/chat/models");
+        assertThat(requests.get(0).headers().getFirst("X-User-Id")).isEqualTo(userId.toString());
+    }
+
+    @Test
+    void anEmptyOrOddModelsBodyGivesNoModels() throws Exception {
+        assertThat(AgentConversationClient.toModels(null)).isEmpty();
+        JsonNode odd = json.readTree("{\"models\":[{\"name\":\"no id\"},{\"id\":\"only-id\"}]}");
+        assertThat(AgentConversationClient.toModels(odd))
+                .extracting(ModelResponse::id, ModelResponse::name)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("only-id", "only-id"));
+    }
+
+    @Test
+    void aFailedModelsCallIsAnAgentCallException() {
+        var client = client(HttpStatus.BAD_GATEWAY, MediaType.APPLICATION_JSON, "{}");
+
+        assertThatThrownBy(() -> client.listModels(userId))
+                .isInstanceOf(AgentCallException.class)
+                .satisfies(e -> assertThat(((AgentCallException) e).isRejected()).isFalse());
+    }
+
+    // reply
+
+    @Test
+    void streamsTheDeltasOfACompletedReply() {
+        String body = sse(": keepalive\n\n",
+                event("started", "{\"run_id\":\"r\"}"),
+                event("delta", "{\"text\":\"Hel\"}"),
+                event("delta", "{\"text\":\"lo\"}"),
+                event("completed", "{\"run_id\":\"r\",\"finish_reason\":\"stop\"}"));
+        List<String> deltas = new ArrayList<>();
+        AgentReplyRequest request = reply("model-1");
+
+        client(HttpStatus.OK, MediaType.TEXT_EVENT_STREAM, body).streamReply(request, deltas::add);
+
+        assertThat(deltas).containsExactly("Hel", "lo");
+        ClientRequest sent = requests.get(0);
+        assertThat(sent.url().getPath()).isEqualTo("/api/v1/chat/conversations/stream");
+        assertThat(sent.headers().getFirst("X-User-Id")).isEqualTo(userId.toString());
+    }
+
+    @Test
+    void theRequestBodyHasRunIdMessagesAndOnlyAKnownModel() {
+        AgentReplyRequest withModel = reply("m");
+        var body = AgentConversationClient.replyBody(withModel);
+        assertThat(body.get("run_id")).isEqualTo(withModel.runId().toString());
+        assertThat(body.get("model_id")).isEqualTo("m");
+        assertThat(body.get("messages")).isEqualTo(List.of(java.util.Map.of("role", "user", "content", "hi")));
+
+        assertThat(AgentConversationClient.replyBody(reply(null))).doesNotContainKey("model_id");
+    }
+
+    @Test
+    void anErrorEventFailsAfterTheDeltasBeforeIt() {
+        String body = sse(event("started", "{}"),
+                event("delta", "{\"text\":\"par\"}"),
+                event("error", "{\"message\":\"rate limited\"}"));
+        List<String> deltas = new ArrayList<>();
+        var client = client(HttpStatus.OK, MediaType.TEXT_EVENT_STREAM, body);
+
+        assertThatThrownBy(() -> client.streamReply(reply(null), deltas::add))
+                .isInstanceOf(AgentCallException.class)
+                .hasMessage("rate limited");
+        assertThat(deltas).containsExactly("par");
+    }
+
+    @Test
+    void aStreamThatEndsWithoutCompletedFails() {
+        String body = sse(event("started", "{}"), event("delta", "{\"text\":\"x\"}"));
+        var client = client(HttpStatus.OK, MediaType.TEXT_EVENT_STREAM, body);
+
+        assertThatThrownBy(() -> client.streamReply(reply(null), text -> {
+        })).isInstanceOf(AgentCallException.class).hasMessageContaining("without completing");
+    }
+
+    @Test
+    void aRejectedRequestIsMarkedRejected() {
+        var client = client(HttpStatus.CONFLICT, MediaType.APPLICATION_JSON, "{\"detail\":\"running\"}");
+
+        assertThatThrownBy(() -> client.streamReply(reply(null), text -> {
+        })).isInstanceOf(AgentCallException.class)
+                .satisfies(e -> assertThat(((AgentCallException) e).isRejected()).isTrue());
+    }
+
+    // title
+
+    @Test
+    void readsATitle() {
+        var client = client(HttpStatus.OK, MediaType.APPLICATION_JSON, "{\"title\":\"  Trip to Rome \"}");
+
+        assertThat(client.suggestTitle(userId, "plan my trip", "m")).contains("Trip to Rome");
+        assertThat(requests.get(0).url().getPath()).isEqualTo("/api/v1/chat/conversations/title");
+    }
+
+    @Test
+    void anEmptyTitleOrAFailureGivesNoTitle() {
+        assertThat(client(HttpStatus.OK, MediaType.APPLICATION_JSON, "{\"title\":\"\"}")
+                .suggestTitle(userId, "x", null)).isEmpty();
+        assertThat(client(HttpStatus.BAD_GATEWAY, MediaType.APPLICATION_JSON, "{}")
+                .suggestTitle(userId, "x", null)).isEmpty();
+    }
+}

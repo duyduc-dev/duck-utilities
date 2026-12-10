@@ -36,6 +36,14 @@ class BaseLLMProvider(ABC):
         ...
 
     @abstractmethod
+    def stream_text(
+        self,
+        request: ChatCompletionRequest,
+    ) -> AsyncGenerator[Dict[str, str], None]:
+        """Stream a plain-text answer: {"text": piece} items, then {"finish_reason": ...}"""
+        ...
+
+    @abstractmethod
     async def list_models(self) -> List[Dict[str, Any]]:
         """List available models"""
         ...

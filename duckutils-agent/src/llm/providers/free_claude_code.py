@@ -41,6 +41,16 @@ def _retry_after(response: httpx.Response) -> float | None:
         return None
 
 
+def _refused_setting(status: int, detail: str, payload: Dict[str, Any]) -> str | None:
+    """The request field a 400 error says the model refuses, if it is in the payload."""
+    if status != 400:
+        return None
+    return next(
+        (field for hint, field in _REFUSABLE.items() if hint in detail and field in payload),
+        None,
+    )
+
+
 class FreeClaudeCodeProvider(BaseLLMProvider):
     """Provider that uses the local free-claude-code server"""
 
@@ -107,6 +117,18 @@ class FreeClaudeCodeProvider(BaseLLMProvider):
         payload.update(request.extra_params)
         return payload
 
+    async def _message_events(
+        self, client: httpx.AsyncClient, payload: Dict[str, Any]
+    ) -> AsyncGenerator[Dict[str, Any], None]:
+        """Call /v1/messages and give the streamed events one by one"""
+        async with client.stream("POST", "/v1/messages", json=payload) as response:
+            if response.is_error:
+                await response.aread()  # so the error message can be read
+                response.raise_for_status()
+            async for line in response.aiter_lines():
+                if line.startswith("data:"):
+                    yield json.loads(line[5:])
+
     async def _read_message(
         self, client: httpx.AsyncClient, payload: Dict[str, Any]
     ) -> Dict[str, Any]:
@@ -114,23 +136,16 @@ class FreeClaudeCodeProvider(BaseLLMProvider):
         text: List[str] = []
         stop_reason = None
         finished = False
-        async with client.stream("POST", "/v1/messages", json=payload) as response:
-            if response.is_error:
-                await response.aread()  # so the error message can be read
-                response.raise_for_status()
-            async for line in response.aiter_lines():
-                if not line.startswith("data:"):
-                    continue
-                event = json.loads(line[5:])
-                kind = event.get("type")
-                if kind == "content_block_delta" and event["delta"].get("type") == "text_delta":
-                    text.append(event["delta"]["text"])
-                elif kind == "message_delta":
-                    stop_reason = event["delta"].get("stop_reason")
-                elif kind == "message_stop":
-                    finished = True
-                elif kind == "error":
-                    raise RuntimeError(f"LLM stream failed: {event.get('error')}")
+        async for event in self._message_events(client, payload):
+            kind = event.get("type")
+            if kind == "content_block_delta" and event["delta"].get("type") == "text_delta":
+                text.append(event["delta"]["text"])
+            elif kind == "message_delta":
+                stop_reason = event["delta"].get("stop_reason")
+            elif kind == "message_stop":
+                finished = True
+            elif kind == "error":
+                raise RuntimeError(f"LLM stream failed: {event.get('error')}")
         if not finished:
             raise RuntimeError("LLM stream ended before the answer was complete")
         return {
@@ -145,6 +160,52 @@ class FreeClaudeCodeProvider(BaseLLMProvider):
                 }
             ],
         }
+
+    async def stream_text(
+        self,
+        request: ChatCompletionRequest,
+    ) -> AsyncGenerator[Dict[str, str], None]:
+        """Stream a plain-text answer through /v1/messages.
+
+        Gives {"text": piece} for each piece, then {"finish_reason": "stop" | "length"}.
+        Raises if the server refuses or the stream breaks. There are no retries once text
+        has started, because the caller has already used the pieces.
+        """
+        client = await self._get_client()
+        payload = self._payload(request, stream=True, separate_system=True)
+
+        while True:
+            try:
+                finish_reason = None
+                finished = False
+                async for event in self._message_events(client, payload):
+                    kind = event.get("type")
+                    if kind == "content_block_delta" and event["delta"].get("type") == "text_delta":
+                        yield {"text": event["delta"]["text"]}
+                    elif kind == "message_delta":
+                        stop_reason = event["delta"].get("stop_reason")
+                        finish_reason = "length" if stop_reason == "max_tokens" else "stop"
+                    elif kind == "message_stop":
+                        finished = True
+                    elif kind == "error":
+                        raise RuntimeError(f"LLM stream failed: {event.get('error')}")
+                if not finished:
+                    raise RuntimeError("LLM stream ended before the answer was complete")
+                yield {"finish_reason": finish_reason or "stop"}
+                return
+
+            except httpx.HTTPStatusError as e:
+                detail = e.response.text[:500]
+                refused = _refused_setting(e.response.status_code, detail, payload)
+                if refused:
+                    del payload[refused]
+                    logger.warning("llm_setting_dropped", setting=refused, model=request.model)
+                    continue
+                raise httpx.HTTPStatusError(
+                    f"LLM request failed with {e.response.status_code}: {detail}",
+                    request=e.request,
+                    response=e.response,
+                ) from e
 
     async def chat_completion(
         self,
@@ -199,14 +260,7 @@ class FreeClaudeCodeProvider(BaseLLMProvider):
 
                 detail = e.response.text[:500]
                 # Some models behind the proxy refuse a setting: drop it and ask again
-                refused = next(
-                    (
-                        field
-                        for hint, field in _REFUSABLE.items()
-                        if status == 400 and hint in detail and field in payload
-                    ),
-                    None,
-                )
+                refused = _refused_setting(status, detail, payload)
                 if refused:
                     del payload[refused]
                     logger.warning("llm_setting_dropped", setting=refused, model=request.model)

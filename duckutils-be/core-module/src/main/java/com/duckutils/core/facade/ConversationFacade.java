@@ -1,0 +1,28 @@
+package com.duckutils.core.facade;
+
+import com.duckutils.agent.dto.ConversationResponse;
+import com.duckutils.agent.dto.ConversationSummaryResponse;
+import com.duckutils.agent.dto.ModelResponse;
+import com.duckutils.agent.dto.SendMessageRequest;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import java.util.List;
+import java.util.UUID;
+
+public interface ConversationFacade {
+
+    List<ModelResponse> listModels(UUID userId);
+
+    List<ConversationSummaryResponse> listConversations(UUID userId, String query);
+
+    ConversationSummaryResponse createConversation(UUID userId);
+
+    ConversationResponse getConversation(UUID userId, UUID id);
+
+    ConversationSummaryResponse renameConversation(UUID userId, UUID id, String title);
+
+    void deleteConversation(UUID userId, UUID id);
+
+    /** Saves the message, then streams the reply as server-sent events. */
+    SseEmitter sendMessage(UUID userId, UUID conversationId, SendMessageRequest request);
+}

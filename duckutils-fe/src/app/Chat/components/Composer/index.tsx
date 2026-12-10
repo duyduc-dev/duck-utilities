@@ -67,68 +67,68 @@ export function Composer({
             {shownError}
           </div>
         ) : null}
-        <div className="flex flex-col gap-2 rounded-2xl bg-card p-3 ring-1 ring-foreground/10">
-          {file ? (
-            <span className="inline-flex max-w-full items-center gap-2 self-start rounded-lg bg-muted py-1 pr-1 pl-2">
-              <FileTextIcon aria-hidden className="size-3.5 shrink-0" />
-              <span className="truncate">{file.name}</span>
+        {file ? (
+          <span className="inline-flex max-w-full items-center gap-2 self-start rounded-lg bg-muted py-1 pr-1 pl-2 text-xs">
+            <FileTextIcon aria-hidden className="size-3.5 shrink-0" />
+            <span className="truncate">{file.name}</span>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label="Remove attachment"
+              onClick={() => setFile(undefined)}
+            >
+              <XIcon aria-hidden />
+            </Button>
+          </span>
+        ) : null}
+        <textarea
+          aria-label="Message"
+          rows={1}
+          placeholder="Reply"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={handleKey}
+          className="min-h-[42px] max-h-32 w-full resize-none overflow-y-auto rounded-xl border border-border bg-card px-3 py-2.5 text-sm leading-5 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 [field-sizing:content]"
+        />
+        <div className="grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-1 sm:grid-cols-[1fr_auto_1fr]">
+          <label className="relative inline-flex size-8 cursor-pointer items-center justify-center rounded-lg hover:bg-muted has-focus-visible:ring-2 has-focus-visible:ring-ring">
+            <PaperclipIcon aria-hidden className="size-4" />
+            <span className="sr-only">Attach a PDF</span>
+            <input
+              type="file"
+              accept="application/pdf"
+              className="absolute inset-0 size-full cursor-pointer opacity-0"
+              onChange={(event) => handlePick(event.target.files?.[0], event.target)}
+            />
+          </label>
+          <p className="col-span-2 row-start-2 text-center text-xs text-muted-foreground sm:col-span-1 sm:col-start-2 sm:row-start-1">
+            Answers can be wrong. Check anything important.
+          </p>
+          <div className="col-start-2 row-start-1 flex items-center justify-end gap-1 sm:col-start-3">
+            <ModelPicker {...choice} />
+            {streaming ? (
               <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label="Remove attachment"
-                onClick={() => setFile(undefined)}
+                variant="outline"
+                size="icon-sm"
+                className="rounded-full"
+                aria-label="Stop generating"
+                onClick={onStop}
               >
-                <XIcon aria-hidden />
+                <StopIcon aria-hidden weight="fill" />
               </Button>
-            </span>
-          ) : null}
-          <textarea
-            aria-label="Message"
-            rows={2}
-            placeholder="Message DuckUtils"
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            onKeyDown={handleKey}
-            className="w-full resize-none bg-transparent text-sm leading-relaxed outline-none"
-          />
-          <div className="flex items-center justify-between gap-2">
-            <label className="relative inline-flex size-8 cursor-pointer items-center justify-center rounded-lg hover:bg-muted has-focus-visible:ring-2 has-focus-visible:ring-ring">
-              <PaperclipIcon aria-hidden className="size-4" />
-              <span className="sr-only">Attach a PDF</span>
-              <input
-                type="file"
-                accept="application/pdf"
-                className="absolute inset-0 size-full cursor-pointer opacity-0"
-                onChange={(event) => handlePick(event.target.files?.[0], event.target)}
-              />
-            </label>
-            <div className="flex items-center gap-2">
-              <ModelPicker {...choice} />
-              {streaming ? (
-                <Button
-                  variant="outline"
-                  className="size-9 rounded-full"
-                  aria-label="Stop generating"
-                  onClick={onStop}
-                >
-                  <StopIcon aria-hidden weight="fill" />
-                </Button>
-              ) : (
-                <Button
-                  className="size-9 rounded-full"
-                  aria-label="Send message"
-                  disabled={!canSend}
-                  onClick={submit}
-                >
-                  <ArrowUpIcon aria-hidden />
-                </Button>
-              )}
-            </div>
+            ) : (
+              <Button
+                size="icon-sm"
+                className="rounded-full"
+                aria-label="Send message"
+                disabled={!canSend}
+                onClick={submit}
+              >
+                <ArrowUpIcon aria-hidden />
+              </Button>
+            )}
           </div>
         </div>
-        <p className="text-center text-muted-foreground">
-          Answers can be wrong. Check anything important.
-        </p>
       </div>
     </div>
   );

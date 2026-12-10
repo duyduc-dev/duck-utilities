@@ -13,3 +13,13 @@ app:
     webhook-quiet-period: ${AGENT_RUN_WEBHOOK_QUIET_PERIOD:0s}
     # An unfinished run fails when the agent has not answered for this long
     agent-timeout: ${AGENT_RUN_AGENT_TIMEOUT:60s}
+
+  conversation:
+    # Rough token budget (characters / 4) of the history sent to the agent. The most recent messages
+    # that fit are kept; the first message is always kept.
+    context-budget-tokens: ${CONVERSATION_CONTEXT_BUDGET_TOKENS:24000}
+    # How often the text of a running reply is written to the database
+    flush-interval: ${CONVERSATION_FLUSH_INTERVAL:1s}
+    # A running reply that nothing streams and nothing wrote to for this long is marked failed
+    orphan-after: ${CONVERSATION_ORPHAN_AFTER:30s}
+    orphan-check-interval-ms: ${CONVERSATION_ORPHAN_CHECK_INTERVAL_MS:15000}

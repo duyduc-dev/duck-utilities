@@ -3,6 +3,7 @@ package com.duckutils.core.config;
 import com.duckutils.core.service.ApiKeyAuthenticationFilter;
 import com.duckutils.core.service.JwtAuthenticationFilter;
 import com.duckutils.core.service.SecurityErrorHandler;
+import jakarta.servlet.DispatcherType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -45,6 +46,8 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .authorizeHttpRequests(auth -> auth
+                        // The second pass of a request that streamed (SSE) has no login of its own
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/auth/register",

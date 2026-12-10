@@ -1,0 +1,29 @@
+from langchain_core.runnables import RunnableConfig
+
+from src.agents.chat.state import ChatState
+from src.agents.chat.steps import Node
+from src.agents.common.progress import get_emit, tracked_node
+from src.core.events import EventType
+from src.services.chat.reply_service import ChatReplyService
+
+
+def reply(replies: ChatReplyService):
+    @tracked_node(Node.REPLY.step)
+    async def node(state: ChatState, config: RunnableConfig) -> dict:
+        emit = get_emit(config)
+        reply_characters = 0
+        finish_reason = "stop"
+
+        async for item in replies.stream(state["messages"], state.get("model_id")):
+            if "text" in item:
+                reply_characters += len(item["text"])
+                emit(EventType.TOKEN, step_id=Node.REPLY.step.id, text=item["text"])
+            else:
+                finish_reason = item["finish_reason"]
+
+        return {
+            "finish_reason": finish_reason,
+            "reply_characters": reply_characters,
+        }
+
+    return node

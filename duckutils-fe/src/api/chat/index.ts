@@ -8,14 +8,14 @@ import type {
   SendMessageRequest,
 } from "./models";
 
-const chatPath = (id: string) => `/v1/chats/${encodeURIComponent(id)}`;
+const chatPath = (id: string) => `/v1/conversations/${encodeURIComponent(id)}`;
 
 export const listModels = () => apiFetch<ChatModel[]>("/v1/models");
 
 export const listChats = (query: string) =>
-  apiFetch<ChatSummary[]>("/v1/chats", { params: query ? { query } : undefined });
+  apiFetch<ChatSummary[]>("/v1/conversations", { params: query ? { query } : undefined });
 
-export const createChat = () => apiFetch<ChatSummary>("/v1/chats", { method: "POST" });
+export const createChat = () => apiFetch<ChatSummary>("/v1/conversations", { method: "POST" });
 
 export const getChat = (id: string) => apiFetch<Chat>(chatPath(id));
 

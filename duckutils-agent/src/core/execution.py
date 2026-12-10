@@ -6,3 +6,4 @@ from enum import StrEnum
 class ExecutionName(StrEnum):
     PDF_TRANSLATION = "pdf_translation"
     PDF_TO_WORD = "pdf_to_word"
+    CHAT = "chat"

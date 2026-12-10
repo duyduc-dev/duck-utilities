@@ -14,6 +14,9 @@ from src.core.exceptions import AppError
 from src.core.logging import get_logger, setup_logging
 from src.db.session import close_db
 from src.orchestrator.graph import build_orchestrator
+from src.llm import LLMFactory
+from src.services.chat.reply_service import ChatReplyService
+from src.services.chat.run_service import ChatRunService
 from src.services.chat_service import ChatService
 from src.agents.common.deps import AppDeps
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
@@ -32,19 +35,27 @@ async def lifespan(app: FastAPI):
         await checkpointer.setup()
 
         # Build the LangGraph orchestrator with deps and checkpointer
-        deps = AppDeps(settings=settings)
+        llm = LLMFactory(
+            timeout_seconds=settings.llm_timeout_seconds,
+            max_retries=settings.llm_client_max_retries,
+        )
+        deps = AppDeps(settings=settings, llm=llm)
         graph = build_orchestrator(deps=deps, checkpointer=checkpointer)
 
         # Create chat service
         chat_service = ChatService(graph, settings)
         app.state.settings = settings
         app.state.chat_service = chat_service
+        app.state.chat_run_service = ChatRunService(deps, settings)
+        app.state.chat_reply_service = ChatReplyService(llm)
 
         logger.info("service_ready", env=settings.app_env)
         try:
             yield
         finally:
             await chat_service.shutdown()
+            await app.state.chat_run_service.shutdown()
+            await llm.close_all()
             await close_db()
 
 

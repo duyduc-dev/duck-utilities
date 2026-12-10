@@ -1,0 +1,257 @@
+package com.duckutils.agent.services.impl;
+
+import com.duckutils.agent.client.ConversationAgent;
+import com.duckutils.agent.config.ConversationProperties;
+import com.duckutils.agent.dto.AgentChatMessage;
+import com.duckutils.agent.dto.AgentReplyRequest;
+import com.duckutils.agent.dto.ConversationMessageResponse;
+import com.duckutils.agent.dto.PreparedReply;
+import com.duckutils.agent.dto.ReplyEventSink;
+import com.duckutils.agent.entities.AgentConversation;
+import com.duckutils.agent.entities.AgentConversationMessage;
+import com.duckutils.agent.enums.MessageRole;
+import com.duckutils.agent.enums.MessageStatus;
+import com.duckutils.agent.repositories.AgentConversationMessageRepository;
+import com.duckutils.agent.repositories.AgentConversationRepository;
+import com.duckutils.agent.services.ConversationReplyService;
+import com.duckutils.common.dto.response.ResponseStatus;
+import com.duckutils.common.exceptions.ApiException;
+import com.duckutils.common.exceptions.ResourceNotFoundException;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.task.TaskExecutor;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.io.IOException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.RejectedExecutionException;
+
+@Service
+@Slf4j
+public class ConversationReplyServiceImpl implements ConversationReplyService {
+
+    static final String FAILED_MESSAGE = "The assistant could not answer. Please try again.";
+    static final String ORPHANED_MESSAGE = "The reply was interrupted.";
+
+    private final AgentConversationRepository conversations;
+    private final AgentConversationMessageRepository messages;
+    private final ConversationAgent agent;
+    private final TransactionTemplate transaction;
+    private final TaskExecutor executor;
+    private final ConversationProperties properties;
+
+    /** Replies this instance is streaming right now. */
+    private final Set<UUID> live = ConcurrentHashMap.newKeySet();
+
+    public ConversationReplyServiceImpl(
+            AgentConversationRepository conversations,
+            AgentConversationMessageRepository messages,
+            ConversationAgent agent,
+            TransactionTemplate transaction,
+            TaskExecutor conversationExecutor,
+            ConversationProperties properties
+    ) {
+        this.conversations = conversations;
+        this.messages = messages;
+        this.agent = agent;
+        this.transaction = transaction;
+        this.executor = conversationExecutor;
+        this.properties = properties;
+    }
+
+    @Override
+    public PreparedReply prepare(UUID userId, UUID conversationId, String content, String modelId) {
+        String model = modelId == null || modelId.isBlank() ? null : modelId.trim();
+        try {
+            return transaction.execute(status -> save(userId, conversationId, content, model));
+        } catch (DataIntegrityViolationException e) {
+            // The one-running-reply index: another send got in between the check and the insert
+            throw replyRunning();
+        }
+    }
+
+    private PreparedReply save(UUID userId, UUID conversationId, String content, String modelId) {
+        AgentConversation conversation = conversations.findByIdAndUserId(conversationId, userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Conversation not found"));
+        if (messages.existsByAgentConversationIdAndStatus(conversationId, MessageStatus.RUNNING)) {
+            throw replyRunning();
+        }
+        List<AgentConversationMessage> earlier = messages.findByAgentConversationIdOrderBySeqAsc(conversationId);
+        int budget = Math.max(0, properties.getContextBudgetTokens() - ContextWindow.tokens(content));
+
+        AgentConversationMessage user = newMessage(conversationId, MessageRole.USER, MessageStatus.COMPLETED, null);
+        user.setContent(content);
+        user = messages.saveAndFlush(user); // flushed first so its seq is lower than the reply's
+        AgentConversationMessage reply = newMessage(conversationId, MessageRole.ASSISTANT, MessageStatus.RUNNING, modelId);
+        reply = messages.saveAndFlush(reply);
+        conversations.touch(conversation.getId(), Instant.now());
+
+        List<AgentChatMessage> history = new ArrayList<>(ContextWindow.select(earlier, budget));
+        history.add(new AgentChatMessage(MessageRole.USER, content));
+        return new PreparedReply(
+                userId,
+                conversationId,
+                ConversationMessageResponse.from(user),
+                reply.getId(),
+                new AgentReplyRequest(userId, reply.getId(), modelId, history),
+                earlier.isEmpty());
+    }
+
+    private static AgentConversationMessage newMessage(
+            UUID conversationId, MessageRole role, MessageStatus status, String modelId) {
+        AgentConversationMessage message = new AgentConversationMessage();
+        message.setId(UUID.randomUUID());
+        message.setAgentConversationId(conversationId);
+        message.setRole(role);
+        message.setStatus(status);
+        message.setModelId(modelId);
+        return message;
+    }
+
+    private static ApiException replyRunning() {
+        return new ApiException(ResponseStatus.CONFLICT, "A reply is already being written");
+    }
+
+    @Override
+    public void start(PreparedReply reply, ReplyEventSink sink) {
+        live.add(reply.assistantMessageId());
+        try {
+            executor.execute(() -> stream(reply, sink));
+        } catch (RejectedExecutionException e) {
+            live.remove(reply.assistantMessageId());
+            finish(reply.assistantMessageId(), "", MessageStatus.FAILED, "Too many replies are running");
+            throw new ApiException(ResponseStatus.INTERNAL_SERVER_ERROR, "Too many replies are running");
+        }
+    }
+
+    /** Runs the whole reply on the calling thread. */
+    void stream(PreparedReply reply, ReplyEventSink sink) {
+        UUID id = reply.assistantMessageId();
+        Emitter emitter = new Emitter(sink);
+        StringBuilder text = new StringBuilder();
+        try {
+            emitter.send(ReplyEventSink.MESSAGE_STARTED,
+                    Map.of("userMessage", reply.userMessage(), "assistantMessageId", id));
+            try {
+                long[] lastFlush = {System.nanoTime()};
+                agent.streamReply(reply.request(), delta -> {
+                    text.append(delta);
+                    emitter.send(ReplyEventSink.DELTA, Map.of("text", delta));
+                    if (System.nanoTime() - lastFlush[0] >= properties.getFlushInterval().toNanos()) {
+                        lastFlush[0] = System.nanoTime();
+                        transaction.executeWithoutResult(
+                                s -> messages.saveProgress(id, text.toString(), Instant.now()));
+                    }
+                });
+            } catch (RuntimeException e) {
+                log.warn("The reply {} failed: {}", id, e.getMessage());
+                finish(id, text.toString(), MessageStatus.FAILED, FAILED_MESSAGE);
+                emitter.send(ReplyEventSink.ERROR, Map.of("message", FAILED_MESSAGE));
+                return;
+            }
+            Optional<AgentConversationMessage> done = finish(id, text.toString(), MessageStatus.COMPLETED, null);
+            if (done.isEmpty()) {
+                return; // the conversation was deleted meanwhile
+            }
+            emitter.send(ReplyEventSink.COMPLETED,
+                    Map.of("assistantMessage", ConversationMessageResponse.from(done.get())));
+            if (reply.firstMessage()) {
+                addTitle(reply, emitter);
+            }
+        } catch (RuntimeException e) {
+            log.error("The reply {} broke", id, e);
+            finish(id, text.toString(), MessageStatus.FAILED, FAILED_MESSAGE);
+            emitter.send(ReplyEventSink.ERROR, Map.of("message", FAILED_MESSAGE));
+        } finally {
+            live.remove(id);
+            sink.complete();
+        }
+    }
+
+    private void addTitle(PreparedReply reply, Emitter emitter) {
+        String firstMessage = reply.request().messages().get(0).content();
+        String title = titleFrom(suggestTitle(reply, firstMessage), firstMessage);
+        Integer changed = transaction.execute(s -> conversations.setTitleIfDefault(
+                reply.conversationId(), title, AgentConversation.DEFAULT_TITLE, Instant.now()));
+        if (changed != null && changed > 0) {
+            emitter.send(ReplyEventSink.TITLE, Map.of("title", title));
+        }
+    }
+
+    private Optional<String> suggestTitle(PreparedReply reply, String firstMessage) {
+        try {
+            return agent.suggestTitle(reply.userId(), firstMessage, reply.request().modelId());
+        } catch (RuntimeException e) {
+            log.warn("No title from the agent: {}", e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    /** The agent's title, or else the start of the first message. */
+    String titleFrom(Optional<String> suggested, String firstMessage) {
+        String title = suggested.map(ConversationReplyServiceImpl::oneLine).filter(t -> !t.isEmpty())
+                .orElseGet(() -> oneLine(firstMessage));
+        int max = properties.getMaxTitleLength();
+        if (title.length() > max) {
+            title = title.substring(0, max - 1).stripTrailing() + "…";
+        }
+        return title.isEmpty() ? AgentConversation.DEFAULT_TITLE : title;
+    }
+
+    private static String oneLine(String text) {
+        return text.replaceAll("\\s+", " ").replaceAll("^[\"'“”]+|[\"'“”]+$", "").trim();
+    }
+
+    private Optional<AgentConversationMessage> finish(UUID id, String content, MessageStatus status, String error) {
+        return transaction.execute(s -> {
+            if (messages.finish(id, content, status, error, Instant.now()) == 0) {
+                return Optional.<AgentConversationMessage>empty();
+            }
+            AgentConversationMessage message = messages.findById(id).orElseThrow();
+            conversations.touch(message.getAgentConversationId(), Instant.now());
+            return Optional.of(message);
+        });
+    }
+
+    @Override
+    public int failOrphans() {
+        Instant cutoff = Instant.now().minus(properties.getOrphanAfter());
+        int failed = 0;
+        for (AgentConversationMessage message : messages.findByStatusAndUpdatedAtBefore(MessageStatus.RUNNING, cutoff)) {
+            if (!live.contains(message.getId())
+                    && finish(message.getId(), message.getContent(), MessageStatus.FAILED, ORPHANED_MESSAGE).isPresent()) {
+                failed++;
+            }
+        }
+        return failed;
+    }
+
+    /** Sends events while the client listens; after it is gone, the reply goes on unseen. */
+    private static final class Emitter {
+        private final ReplyEventSink sink;
+        private boolean clientGone;
+
+        Emitter(ReplyEventSink sink) {
+            this.sink = sink;
+        }
+
+        void send(String event, Object data) {
+            if (clientGone) {
+                return;
+            }
+            try {
+                sink.send(event, data);
+            } catch (IOException | IllegalStateException e) {
+                clientGone = true;
+            }
+        }
+    }
+}

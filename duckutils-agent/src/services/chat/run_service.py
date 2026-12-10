@@ -1,0 +1,158 @@
+"""Runs the chat workflow for one message and gives its events as SSE.
+
+The record of the run (`jobs`) holds only the model id and counts, never message text.
+The graph has no checkpointer, so the history lives in memory for the length of the run.
+Closing the stream stops the run: the reply is only useful to the caller that reads it.
+"""
+
+import asyncio
+import json
+import uuid
+
+from src.agents.common.deps import AppDeps
+from src.core.config import Settings
+from src.core.events import EventType
+from src.core.execution import ExecutionName
+from src.core.logging import get_logger
+from src.models import JobStatus
+from src.services.job_recorder import JobRecorder
+from src.workflows.chat.graph import CHAT_WORKFLOW
+
+logger = get_logger(__name__)
+_KEEPALIVE_SECONDS = 15
+_STOP_WAIT_SECONDS = 10
+
+
+class ChatRunService:
+    """Call from outside: start, sse, cancel."""
+
+    def __init__(self, deps: AppDeps, settings: Settings):
+        self.graph = CHAT_WORKFLOW.build_graph(deps)
+        self.llm = deps.llm
+        self.settings = settings
+        self._runs: dict[str, tuple[str | None, asyncio.Task]] = {}  # run_id -> user, task
+
+    async def start(self, user_id: str | None, run_id: uuid.UUID, payload: dict) -> asyncio.Queue:
+        """Record the run and set it going. Gives the queue its events arrive in.
+
+        Raises ValueError("Run in progress") if the run id is already running, and ValueError
+        about the model if it is not in the catalog.
+        """
+        await self.llm.catalog.resolve(payload.get("model_id"))  # before anything is recorded
+        run_key = str(run_id)
+        if run_key in self._runs:
+            raise ValueError("Run in progress")
+
+        # one dummy entry first, so the same run cannot be started twice while awaiting
+        events: asyncio.Queue = asyncio.Queue()
+        self._runs[run_key] = (user_id, None)
+        try:
+            recorder = await JobRecorder.start(
+                run_id,
+                ExecutionName.CHAT,
+                run_key,
+                user_id,
+                {
+                    "model_id": payload.get("model_id"),
+                    "message_count": len(payload["messages"]),
+                },
+            )
+        except BaseException:
+            del self._runs[run_key]
+            raise
+
+        task = asyncio.create_task(self._execute(run_key, user_id, payload, recorder, events))
+        self._runs[run_key] = (user_id, task)
+        return events
+
+    async def sse(self, events: asyncio.Queue, run_id: uuid.UUID):
+        """Give the events of a run as SSE. Closing this generator stops the run."""
+        run_key = str(run_id)
+        try:
+            yield _line("started", {"run_id": run_key})
+            while True:
+                try:
+                    item = await asyncio.wait_for(events.get(), timeout=_KEEPALIVE_SECONDS)
+                except TimeoutError:
+                    yield ": keepalive\n\n"
+                    continue
+                if item is None:
+                    return
+                yield _line(*item)
+        finally:
+            await self.cancel(None, run_key)
+
+    async def cancel(self, user_id: str | None, run_id: str) -> bool:
+        """Stop the run if it is still going, and return once that is recorded."""
+        entry = self._runs.get(run_id)
+        if not entry or entry[1] is None or (user_id and entry[0] != user_id):
+            return False
+        entry[1].cancel()
+        await asyncio.wait([entry[1]], timeout=_STOP_WAIT_SECONDS)
+        return True
+
+    async def shutdown(self) -> None:
+        tasks = [task for _, task in self._runs.values() if task]
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        self._runs.clear()
+
+    async def _execute(
+        self,
+        run_key: str,
+        user_id: str | None,
+        payload: dict,
+        recorder: JobRecorder,
+        events: asyncio.Queue,
+    ) -> None:
+        def emit(type_: str, **fields) -> None:
+            # the pieces of the reply are the user's text: they are sent, never logged
+            if type_ == EventType.TOKEN:
+                events.put_nowait(("delta", {"text": fields["text"]}))
+
+        config = {
+            "configurable": {
+                "emit": emit,
+                "recorder": recorder,
+            }
+        }
+        state = {
+            "message": "",  # the history is in the payload; nothing is repeated
+            "user_id": user_id,
+            "run_id": run_key,
+            "payload": payload,
+            "workflow": ExecutionName.CHAT,
+            "results": {},
+            "steps": {},
+        }
+        try:
+            result = await self.graph.ainvoke(state, config=config)
+            results = CHAT_WORKFLOW.public_results(result.get("results", {}))
+            await recorder.finish(JobStatus.COMPLETED, result=results)
+            logger.info("chat_run_completed", run_id=run_key)
+            events.put_nowait(
+                (
+                    "completed",
+                    {
+                        "run_id": run_key,
+                        "finish_reason": results.get("finish_reason"),
+                    },
+                )
+            )
+        except asyncio.CancelledError:
+            logger.warning("chat_run_cancelled", run_id=run_key)
+            await recorder.finish(JobStatus.CANCELLED)
+            raise
+        except Exception as exc:
+            logger.exception("chat_run_failed", run_id=run_key)
+            error = str(exc) or type(exc).__name__
+            await recorder.finish(JobStatus.FAILED, error=error)
+            events.put_nowait(("error", {"message": error}))
+        finally:
+            self._runs.pop(run_key, None)
+            events.put_nowait(None)
+
+
+def _line(name: str, data: dict) -> str:
+    return f"event: {name}\ndata: {json.dumps(data)}\n\n"

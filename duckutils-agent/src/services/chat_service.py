@@ -66,6 +66,9 @@ class ChatService:
         """Record a new run and set it going."""
         thread_id = req.thread_id or str(uuid.uuid4())[:8]
         workflow_name = req.workflow or "pdf_translation"
+        if workflow_name == ExecutionName.CHAT:
+            # this path keeps the payload in the run record and the state in checkpoints
+            raise ValueError("Chat runs are started with POST /chat/conversations/stream")
         try:
             spec = get_execution(workflow_name)
         except Exception:

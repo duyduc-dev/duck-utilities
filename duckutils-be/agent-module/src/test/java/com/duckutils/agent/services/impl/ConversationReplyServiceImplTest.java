@@ -1,0 +1,366 @@
+package com.duckutils.agent.services.impl;
+
+import com.duckutils.agent.client.ConversationAgent;
+import com.duckutils.agent.config.ConversationProperties;
+import com.duckutils.agent.dto.AgentReplyRequest;
+import com.duckutils.agent.dto.PreparedReply;
+import com.duckutils.agent.dto.ReplyEventSink;
+import com.duckutils.agent.entities.AgentConversation;
+import com.duckutils.agent.entities.AgentConversationMessage;
+import com.duckutils.agent.enums.MessageRole;
+import com.duckutils.agent.enums.MessageStatus;
+import com.duckutils.agent.exception.AgentCallException;
+import com.duckutils.agent.repositories.AgentConversationMessageRepository;
+import com.duckutils.agent.repositories.AgentConversationRepository;
+import com.duckutils.common.exceptions.ApiException;
+import com.duckutils.common.exceptions.ResourceNotFoundException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
+import org.springframework.core.task.SyncTaskExecutor;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.io.IOException;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
+class ConversationReplyServiceImplTest {
+
+    @Mock AgentConversationRepository conversations;
+    @Mock AgentConversationMessageRepository messages;
+    @Mock ConversationAgent agent;
+    @Mock TransactionTemplate transaction;
+
+    ConversationProperties properties = new ConversationProperties();
+    ConversationReplyServiceImpl service;
+
+    final UUID userId = UUID.randomUUID();
+    final UUID conversationId = UUID.randomUUID();
+
+    @BeforeEach
+    @SuppressWarnings("unchecked")
+    void setUp() {
+        when(transaction.execute(any())).thenAnswer(call ->
+                ((TransactionCallback<Object>) call.getArgument(0)).doInTransaction(mock(TransactionStatus.class)));
+        org.mockito.Mockito.doAnswer(call -> {
+            ((java.util.function.Consumer<TransactionStatus>) call.getArgument(0)).accept(mock(TransactionStatus.class));
+            return null;
+        }).when(transaction).executeWithoutResult(any());
+        when(messages.saveAndFlush(any(AgentConversationMessage.class))).thenAnswer(call -> {
+            AgentConversationMessage saved = call.getArgument(0);
+            saved.setCreatedAt(Instant.now());
+            return saved;
+        });
+        service = new ConversationReplyServiceImpl(
+                conversations, messages, agent, transaction, new SyncTaskExecutor(), properties);
+    }
+
+    private static <T> T mock(Class<T> type) {
+        return org.mockito.Mockito.mock(type);
+    }
+
+    private AgentConversation conversation() {
+        AgentConversation conversation = new AgentConversation();
+        conversation.setId(conversationId);
+        conversation.setUserId(userId);
+        return conversation;
+    }
+
+    private AgentConversationMessage message(MessageRole role, MessageStatus status, String content) {
+        AgentConversationMessage message = new AgentConversationMessage();
+        message.setId(UUID.randomUUID());
+        message.setAgentConversationId(conversationId);
+        message.setRole(role);
+        message.setStatus(status);
+        message.setContent(content);
+        message.setCreatedAt(Instant.now());
+        return message;
+    }
+
+    /** Records the events of a reply. */
+    static class RecordingSink implements ReplyEventSink {
+        final List<String> events = new ArrayList<>();
+        final List<Object> data = new ArrayList<>();
+        boolean completed;
+        boolean broken;
+
+        @Override
+        public void send(String event, Object payload) throws IOException {
+            if (broken) {
+                throw new IOException("client gone");
+            }
+            events.add(event);
+            data.add(payload);
+        }
+
+        @Override
+        public void complete() {
+            completed = true;
+        }
+    }
+
+    private void ownConversationWith(List<AgentConversationMessage> earlier) {
+        when(conversations.findByIdAndUserId(conversationId, userId)).thenReturn(Optional.of(conversation()));
+        when(messages.findByAgentConversationIdOrderBySeqAsc(conversationId)).thenReturn(earlier);
+    }
+
+    private void finishReturnsTheRow() {
+        when(messages.finish(any(), anyString(), any(), any(), any())).thenReturn(1);
+        when(messages.findById(any())).thenAnswer(call -> {
+            AgentConversationMessage reply = message(MessageRole.ASSISTANT, MessageStatus.COMPLETED, "done");
+            reply.setId(call.getArgument(0));
+            return Optional.of(reply);
+        });
+    }
+
+    // prepare
+
+    @Test
+    void prepareSavesTheUserMessageThenARunningReplyAndBuildsTheRequest() {
+        ownConversationWith(List.of(
+                message(MessageRole.USER, MessageStatus.COMPLETED, "q1"),
+                message(MessageRole.ASSISTANT, MessageStatus.COMPLETED, "a1")));
+
+        PreparedReply reply = service.prepare(userId, conversationId, "q2", " gpt ");
+
+        var saved = org.mockito.ArgumentCaptor.forClass(AgentConversationMessage.class);
+        verify(messages, org.mockito.Mockito.times(2)).saveAndFlush(saved.capture());
+        assertThat(saved.getAllValues().get(0).getRole()).isEqualTo(MessageRole.USER);
+        assertThat(saved.getAllValues().get(0).getStatus()).isEqualTo(MessageStatus.COMPLETED);
+        assertThat(saved.getAllValues().get(1).getRole()).isEqualTo(MessageRole.ASSISTANT);
+        assertThat(saved.getAllValues().get(1).getStatus()).isEqualTo(MessageStatus.RUNNING);
+        assertThat(saved.getAllValues().get(1).getModelId()).isEqualTo("gpt");
+
+        AgentReplyRequest request = reply.request();
+        assertThat(request.runId()).isEqualTo(reply.assistantMessageId());
+        assertThat(request.modelId()).isEqualTo("gpt");
+        assertThat(request.messages()).extracting("content").containsExactly("q1", "a1", "q2");
+        assertThat(reply.firstMessage()).isFalse();
+        assertThat(reply.userMessage().content()).isEqualTo("q2");
+        verify(conversations).touch(eq(conversationId), any());
+    }
+
+    @Test
+    void prepareMarksTheFirstMessageAndUsesTheDefaultModelWhenBlank() {
+        ownConversationWith(List.of());
+
+        PreparedReply reply = service.prepare(userId, conversationId, "hello", "  ");
+
+        assertThat(reply.firstMessage()).isTrue();
+        assertThat(reply.request().modelId()).isNull();
+    }
+
+    @Test
+    void prepareRejectsAnotherUsersConversation() {
+        when(conversations.findByIdAndUserId(conversationId, userId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.prepare(userId, conversationId, "x", null))
+                .isInstanceOf(ResourceNotFoundException.class);
+        verify(messages, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void prepareRejectsASecondSendWhileAReplyRuns() {
+        when(conversations.findByIdAndUserId(conversationId, userId)).thenReturn(Optional.of(conversation()));
+        when(messages.existsByAgentConversationIdAndStatus(conversationId, MessageStatus.RUNNING)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.prepare(userId, conversationId, "x", null))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("already");
+        verify(messages, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void prepareTurnsTheRunningIndexViolationIntoAConflict() {
+        ownConversationWith(List.of());
+        when(messages.saveAndFlush(any())).thenThrow(
+                new org.springframework.dao.DataIntegrityViolationException("uq_agent_conversation_messages_running"));
+
+        assertThatThrownBy(() -> service.prepare(userId, conversationId, "x", null))
+                .isInstanceOf(ApiException.class);
+    }
+
+    // stream
+
+    @Test
+    void streamSendsTheEventsInOrderAndSavesTheReply() {
+        ownConversationWith(List.of());
+        finishReturnsTheRow();
+        when(conversations.setTitleIfDefault(any(), anyString(), anyString(), any())).thenReturn(1);
+        when(agent.suggestTitle(any(), anyString(), any())).thenReturn(Optional.of("\"Greeting\""));
+        org.mockito.Mockito.doAnswer(call -> {
+            java.util.function.Consumer<String> onDelta = call.getArgument(1);
+            onDelta.accept("Hel");
+            onDelta.accept("lo");
+            return null;
+        }).when(agent).streamReply(any(), any());
+        PreparedReply reply = service.prepare(userId, conversationId, "hi", null);
+        RecordingSink sink = new RecordingSink();
+
+        service.start(reply, sink);
+
+        assertThat(sink.events).containsExactly("message_started", "delta", "delta", "completed", "title");
+        assertThat(((Map<?, ?>) sink.data.get(0)).get("assistantMessageId")).isEqualTo(reply.assistantMessageId());
+        assertThat(((Map<?, ?>) sink.data.get(1)).get("text")).isEqualTo("Hel");
+        assertThat(((Map<?, ?>) sink.data.get(4)).get("title")).isEqualTo("Greeting");
+        verify(messages).finish(eq(reply.assistantMessageId()), eq("Hello"), eq(MessageStatus.COMPLETED), any(), any());
+        assertThat(sink.completed).isTrue();
+    }
+
+    @Test
+    void streamFlushesTheTextSoFarWhenTheIntervalPasses() {
+        properties.setFlushInterval(Duration.ZERO);
+        ownConversationWith(List.of(message(MessageRole.USER, MessageStatus.COMPLETED, "q"),
+                message(MessageRole.ASSISTANT, MessageStatus.COMPLETED, "a")));
+        finishReturnsTheRow();
+        org.mockito.Mockito.doAnswer(call -> {
+            java.util.function.Consumer<String> onDelta = call.getArgument(1);
+            onDelta.accept("ab");
+            onDelta.accept("cd");
+            return null;
+        }).when(agent).streamReply(any(), any());
+        PreparedReply reply = service.prepare(userId, conversationId, "hi", null);
+
+        service.start(reply, new RecordingSink());
+
+        verify(messages).saveProgress(eq(reply.assistantMessageId()), eq("ab"), any());
+        verify(messages).saveProgress(eq(reply.assistantMessageId()), eq("abcd"), any());
+    }
+
+    @Test
+    void streamFallsBackToTheStartOfTheFirstMessageForTheTitle() {
+        ownConversationWith(List.of());
+        finishReturnsTheRow();
+        when(conversations.setTitleIfDefault(any(), anyString(), anyString(), any())).thenReturn(1);
+        when(agent.suggestTitle(any(), anyString(), any())).thenThrow(new AgentCallException("down", false, null));
+        String longMessage = "word ".repeat(40);
+        PreparedReply reply = service.prepare(userId, conversationId, longMessage, null);
+        RecordingSink sink = new RecordingSink();
+
+        service.start(reply, sink);
+
+        String title = (String) ((Map<?, ?>) sink.data.get(sink.data.size() - 1)).get("title");
+        assertThat(title).hasSizeLessThanOrEqualTo(60).endsWith("…").startsWith("word word");
+    }
+
+    @Test
+    void noTitleEventAfterTheFirstMessage() {
+        ownConversationWith(List.of(message(MessageRole.USER, MessageStatus.COMPLETED, "q"),
+                message(MessageRole.ASSISTANT, MessageStatus.COMPLETED, "a")));
+        finishReturnsTheRow();
+        PreparedReply reply = service.prepare(userId, conversationId, "again", null);
+        RecordingSink sink = new RecordingSink();
+
+        service.start(reply, sink);
+
+        assertThat(sink.events).doesNotContain("title");
+        verify(agent, never()).suggestTitle(any(), anyString(), any());
+    }
+
+    @Test
+    void agentFailureSavesAFailedReplyAndSendsAnError() {
+        ownConversationWith(List.of());
+        finishReturnsTheRow();
+        org.mockito.Mockito.doAnswer(call -> {
+            java.util.function.Consumer<String> onDelta = call.getArgument(1);
+            onDelta.accept("par");
+            throw new AgentCallException("boom", false, null);
+        }).when(agent).streamReply(any(), any());
+        PreparedReply reply = service.prepare(userId, conversationId, "hi", null);
+        RecordingSink sink = new RecordingSink();
+
+        service.start(reply, sink);
+
+        assertThat(sink.events).containsExactly("message_started", "delta", "error");
+        assertThat(((Map<?, ?>) sink.data.get(2)).get("message")).isEqualTo(ConversationReplyServiceImpl.FAILED_MESSAGE);
+        verify(messages).finish(eq(reply.assistantMessageId()), eq("par"), eq(MessageStatus.FAILED),
+                eq(ConversationReplyServiceImpl.FAILED_MESSAGE), any());
+        assertThat(sink.completed).isTrue();
+    }
+
+    @Test
+    void theReplyIsSavedEvenWhenTheClientIsGone() {
+        ownConversationWith(List.of());
+        finishReturnsTheRow();
+        org.mockito.Mockito.doAnswer(call -> {
+            java.util.function.Consumer<String> onDelta = call.getArgument(1);
+            onDelta.accept("kept");
+            return null;
+        }).when(agent).streamReply(any(), any());
+        PreparedReply reply = service.prepare(userId, conversationId, "hi", null);
+        RecordingSink sink = new RecordingSink();
+        sink.broken = true;
+
+        service.start(reply, sink);
+
+        verify(messages).finish(eq(reply.assistantMessageId()), eq("kept"), eq(MessageStatus.COMPLETED), any(), any());
+    }
+
+    @Test
+    void aDeletedConversationEndsQuietly() {
+        ownConversationWith(List.of());
+        when(messages.finish(any(), anyString(), any(), any(), any())).thenReturn(0);
+        PreparedReply reply = service.prepare(userId, conversationId, "hi", null);
+        RecordingSink sink = new RecordingSink();
+
+        service.start(reply, sink);
+
+        assertThat(sink.events).containsExactly("message_started");
+        assertThat(sink.completed).isTrue();
+    }
+
+    // orphans
+
+    @Test
+    void failOrphansMarksRunningRepliesFailed() {
+        AgentConversationMessage orphan = message(MessageRole.ASSISTANT, MessageStatus.RUNNING, "partial");
+        when(messages.findByStatusAndUpdatedAtBefore(eq(MessageStatus.RUNNING), any())).thenReturn(List.of(orphan));
+        finishReturnsTheRow();
+
+        assertThat(service.failOrphans()).isEqualTo(1);
+
+        verify(messages).finish(eq(orphan.getId()), eq("partial"), eq(MessageStatus.FAILED),
+                eq(ConversationReplyServiceImpl.ORPHANED_MESSAGE), any());
+    }
+
+    @Test
+    void failOrphansLeavesRepliesThatAreStreaming() {
+        ownConversationWith(List.of());
+        finishReturnsTheRow();
+        PreparedReply reply = service.prepare(userId, conversationId, "hi", null);
+        AgentConversationMessage running = message(MessageRole.ASSISTANT, MessageStatus.RUNNING, "so far");
+        running.setId(reply.assistantMessageId());
+        when(messages.findByStatusAndUpdatedAtBefore(eq(MessageStatus.RUNNING), any())).thenReturn(List.of(running));
+        org.mockito.Mockito.doAnswer(call -> {
+            // while the reply streams, the scheduler runs
+            assertThat(service.failOrphans()).isZero();
+            return null;
+        }).when(agent).streamReply(any(), any());
+
+        service.start(reply, new RecordingSink());
+
+        verify(messages, never()).finish(any(), anyString(), eq(MessageStatus.FAILED), eq(ConversationReplyServiceImpl.ORPHANED_MESSAGE), any());
+    }
+}

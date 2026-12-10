@@ -1,0 +1,201 @@
+package com.duckutils.agent.client;
+
+import com.duckutils.agent.dto.AgentChatMessage;
+import com.duckutils.agent.dto.AgentReplyRequest;
+import com.duckutils.agent.dto.ModelResponse;
+import com.duckutils.agent.exception.AgentCallException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.MediaType;
+import org.springframework.http.codec.ServerSentEvent;
+import org.springframework.stereotype.Component;
+import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
+
+/**
+ * The agent service's conversation endpoints: models, a streamed reply and a title. The agent keeps
+ * no message text; the history comes with every reply request.
+ */
+@Component
+@Slf4j
+public class AgentConversationClient implements ConversationAgent {
+
+    private static final String USER_HEADER = "X-User-Id";
+    private static final Duration SHORT_TIMEOUT = Duration.ofSeconds(30);
+    /** Slice 1 sends the start of the first message only; a title needs no more. */
+    private static final int TITLE_SOURCE_LIMIT = 4000;
+
+    private static final ParameterizedTypeReference<ServerSentEvent<String>> SSE =
+            new ParameterizedTypeReference<>() {
+            };
+
+    private final WebClient agentWebClient;
+    private final ObjectMapper json;
+
+    public AgentConversationClient(WebClient agentWebClient, ObjectMapper json) {
+        this.agentWebClient = agentWebClient;
+        this.json = json;
+    }
+
+    @Override
+    public List<ModelResponse> listModels(UUID userId) {
+        try {
+            JsonNode body = agentWebClient.get()
+                    .uri("/chat/models")
+                    .header(USER_HEADER, userId.toString())
+                    .retrieve()
+                    .bodyToMono(JsonNode.class)
+                    .block(SHORT_TIMEOUT);
+            return toModels(body);
+        } catch (RuntimeException e) {
+            throw failure("Could not read the models of the agent service", e);
+        }
+    }
+
+    /** The default model comes first; its note says so. */
+    static List<ModelResponse> toModels(JsonNode body) {
+        if (body == null) {
+            return List.of();
+        }
+        String defaultId = text(body, "default_id");
+        List<ModelResponse> models = new ArrayList<>();
+        for (JsonNode model : body.path("models")) {
+            String id = text(model, "id");
+            if (id.isEmpty()) {
+                continue;
+            }
+            boolean isDefault = model.path("is_default").asBoolean(false) || id.equals(defaultId);
+            String name = text(model, "display_name");
+            if (name.isEmpty()) {
+                name = text(model, "name");
+            }
+            String provider = text(model, "provider");
+            String note = isDefault ? ("Default" + (provider.isEmpty() ? "" : " · " + provider)) : provider;
+            ModelResponse response = new ModelResponse(id, name.isEmpty() ? id : name, note);
+            if (isDefault) {
+                models.add(0, response);
+            } else {
+                models.add(response);
+            }
+        }
+        return models;
+    }
+
+    @Override
+    public void streamReply(AgentReplyRequest request, Consumer<String> onDelta) {
+        AtomicBoolean completed = new AtomicBoolean();
+        try {
+            agentWebClient.post()
+                    .uri("/chat/conversations/stream")
+                    .header(USER_HEADER, request.userId().toString())
+                    .accept(MediaType.TEXT_EVENT_STREAM)
+                    .bodyValue(replyBody(request))
+                    .retrieve()
+                    .bodyToFlux(SSE)
+                    // An exception here cancels the call, which makes the agent cancel the LLM run
+                    .doOnNext(event -> handle(event, onDelta, completed))
+                    .blockLast();
+        } catch (AgentCallException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw failure("The agent service could not answer", e);
+        }
+        if (!completed.get()) {
+            throw new AgentCallException("The agent's reply ended without completing", false, null);
+        }
+    }
+
+    private void handle(ServerSentEvent<String> event, Consumer<String> onDelta, AtomicBoolean completed) {
+        String name = event.event();
+        if (name == null || event.data() == null) {
+            return; // a keepalive comment
+        }
+        switch (name) {
+            case "delta" -> {
+                String text = text(parse(event.data()), "text");
+                if (!text.isEmpty()) {
+                    onDelta.accept(text);
+                }
+            }
+            case "completed" -> completed.set(true);
+            case "error" -> {
+                String message = text(parse(event.data()), "message");
+                throw new AgentCallException(
+                        message.isEmpty() ? "The agent reported an error" : message, false, null);
+            }
+            default -> {
+                // "started" and anything newer: nothing to do
+            }
+        }
+    }
+
+    static Map<String, Object> replyBody(AgentReplyRequest request) {
+        List<Map<String, String>> messages = new ArrayList<>();
+        for (AgentChatMessage message : request.messages()) {
+            messages.add(Map.of("role", message.role().value(), "content", message.content()));
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("run_id", request.runId().toString());
+        body.put("messages", messages);
+        if (request.modelId() != null) {
+            body.put("model_id", request.modelId()); // the agent rejects unknown fields, so omit when absent
+        }
+        return body;
+    }
+
+    @Override
+    public Optional<String> suggestTitle(UUID userId, String firstMessage, String modelId) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("first_message", firstMessage.length() > TITLE_SOURCE_LIMIT
+                ? firstMessage.substring(0, TITLE_SOURCE_LIMIT) : firstMessage);
+        if (modelId != null) {
+            body.put("model_id", modelId);
+        }
+        try {
+            JsonNode response = agentWebClient.post()
+                    .uri("/chat/conversations/title")
+                    .header(USER_HEADER, userId.toString())
+                    .bodyValue(body)
+                    .retrieve()
+                    .bodyToMono(JsonNode.class)
+                    .block(SHORT_TIMEOUT);
+            String title = response == null ? "" : text(response, "title").trim();
+            return title.isEmpty() ? Optional.empty() : Optional.of(title);
+        } catch (RuntimeException e) {
+            log.warn("No title from the agent service: {}", e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    private JsonNode parse(String data) {
+        try {
+            return json.readTree(data);
+        } catch (Exception e) {
+            throw new AgentCallException("The agent service sent an unreadable event", false, e);
+        }
+    }
+
+    private static String text(JsonNode node, String field) {
+        JsonNode value = node == null ? null : node.get(field);
+        return value == null || value.isNull() ? "" : value.asText("");
+    }
+
+    private static AgentCallException failure(String message, RuntimeException cause) {
+        boolean rejected = cause instanceof WebClientResponseException response
+                && response.getStatusCode().is4xxClientError();
+        log.warn("{}: {}", message, cause.getMessage());
+        return new AgentCallException(message, rejected, cause);
+    }
+}

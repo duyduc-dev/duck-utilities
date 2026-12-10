@@ -29,13 +29,7 @@ export function AssistantMessage({
   const note = NOTES[message.status];
 
   return (
-    <div className="flex items-start gap-3">
-      <div
-        aria-hidden
-        className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary font-bold text-primary-foreground"
-      >
-        D
-      </div>
+    <div className="flex items-start">
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         {message.content ? <Markdown onOpenFile={onOpenFile}>{message.content}</Markdown> : null}
         {streaming ? (

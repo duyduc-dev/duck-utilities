@@ -1,0 +1,79 @@
+package com.duckutils.core.facade.impl;
+
+import com.duckutils.agent.dto.ConversationResponse;
+import com.duckutils.agent.dto.ConversationSummaryResponse;
+import com.duckutils.agent.dto.ModelResponse;
+import com.duckutils.agent.dto.PreparedReply;
+import com.duckutils.agent.dto.ReplyEventSink;
+import com.duckutils.agent.dto.SendMessageRequest;
+import com.duckutils.agent.services.ConversationReplyService;
+import com.duckutils.agent.services.ConversationService;
+import com.duckutils.core.facade.ConversationFacade;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
+import org.springframework.stereotype.Service;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import java.io.IOException;
+import java.time.Duration;
+import java.util.List;
+import java.util.UUID;
+
+@Service
+@RequiredArgsConstructor
+public class ConversationFacadeImpl implements ConversationFacade {
+
+    private static final long STREAM_TIMEOUT_MS = Duration.ofMinutes(15).toMillis();
+
+    private final ConversationService conversationService;
+    private final ConversationReplyService replyService;
+
+    @Override
+    public List<ModelResponse> listModels(UUID userId) {
+        return conversationService.listModels(userId);
+    }
+
+    @Override
+    public List<ConversationSummaryResponse> listConversations(UUID userId, String query) {
+        return conversationService.list(userId, query);
+    }
+
+    @Override
+    public ConversationSummaryResponse createConversation(UUID userId) {
+        return conversationService.create(userId);
+    }
+
+    @Override
+    public ConversationResponse getConversation(UUID userId, UUID id) {
+        return conversationService.get(userId, id);
+    }
+
+    @Override
+    public ConversationSummaryResponse renameConversation(UUID userId, UUID id, String title) {
+        return conversationService.rename(userId, id, title);
+    }
+
+    @Override
+    public void deleteConversation(UUID userId, UUID id) {
+        conversationService.delete(userId, id);
+    }
+
+    @Override
+    public SseEmitter sendMessage(UUID userId, UUID conversationId, SendMessageRequest request) {
+        // Errors here (not found, a reply already running) are plain HTTP errors, before any stream
+        PreparedReply reply = replyService.prepare(userId, conversationId, request.content(), request.modelId());
+        SseEmitter emitter = new SseEmitter(STREAM_TIMEOUT_MS);
+        replyService.start(reply, new ReplyEventSink() {
+            @Override
+            public void send(String event, Object data) throws IOException {
+                emitter.send(SseEmitter.event().name(event).data(data, MediaType.APPLICATION_JSON));
+            }
+
+            @Override
+            public void complete() {
+                emitter.complete();
+            }
+        });
+        return emitter;
+    }
+}

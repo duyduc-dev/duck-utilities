@@ -1,8 +1,11 @@
 """Request/Response schemas for the API."""
 
+import uuid
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+
+from src.agents.chat.models import ChatPayload
 
 from src.core.execution import ExecutionName
 
@@ -63,3 +66,21 @@ class RunRecord(BaseModel):
     error: str | None = None
     created_at: float
     updated_at: float
+
+
+class ChatReplyRequest(ChatPayload):
+    """Ask for the reply to the last message. `run_id` is the id of the assistant message."""
+
+    run_id: uuid.UUID
+
+
+class ChatTitleRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    first_message: str = Field(
+        min_length=1,
+        max_length=100_000,
+    )
+    model_id: str | None = Field(
+        default=None,
+        max_length=64,
+    )

@@ -6,6 +6,8 @@ from fastapi import Depends, Header, HTTPException
 from typing import Annotated
 
 from src.core.config import get_settings
+from src.services.chat.reply_service import ChatReplyService
+from src.services.chat.run_service import ChatRunService
 from src.services.chat_service import ChatService
 
 
@@ -21,6 +23,18 @@ async def get_chat_service() -> ChatService:
     from src.main import app
 
     return app.state.chat_service
+
+
+async def get_chat_run_service() -> ChatRunService:
+    from src.main import app
+
+    return app.state.chat_run_service
+
+
+async def get_chat_reply_service() -> ChatReplyService:
+    from src.main import app
+
+    return app.state.chat_reply_service
 
 
 def require_api_key(x_api_key: str | None = Header(default=None)) -> None:

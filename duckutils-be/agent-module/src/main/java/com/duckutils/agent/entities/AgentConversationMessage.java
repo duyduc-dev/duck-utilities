@@ -1,0 +1,52 @@
+package com.duckutils.agent.entities;
+
+import com.duckutils.agent.enums.MessageRole;
+import com.duckutils.agent.enums.MessageStatus;
+import com.duckutils.common.entities.BaseEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import lombok.Getter;
+import lombok.Setter;
+
+import java.util.UUID;
+
+/** One message of a conversation. The database orders messages by {@code seq}. */
+@Entity
+@Table(name = "agent_conversation_messages")
+@Getter
+@Setter
+public class AgentConversationMessage extends BaseEntity {
+
+    /** For an assistant message, also the id of its run on the agent. */
+    @Id
+    private UUID id;
+
+    @Column(name = "agent_conversation_id", nullable = false, updatable = false)
+    private UUID agentConversationId;
+
+    /** Assigned by the database; read messages through a query ordered by it. */
+    @Column(name = "seq", insertable = false, updatable = false)
+    private Long seq;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "role", nullable = false, length = 10, updatable = false)
+    private MessageRole role;
+
+    @Column(name = "content", nullable = false, columnDefinition = "text")
+    private String content = "";
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 20)
+    private MessageStatus status;
+
+    /** Assistant messages only. */
+    @Column(name = "model_id", length = 100)
+    private String modelId;
+
+    @Column(name = "error", columnDefinition = "text")
+    private String error;
+}
