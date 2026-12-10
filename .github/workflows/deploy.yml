@@ -1,0 +1,157 @@
+name: Deploy
+
+# Push to main: build the images that changed, push them to GHCR, then update the server.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+  workflow_dispatch:
+    inputs:
+      all:
+        description: Rebuild every image
+        type: boolean
+        default: false
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+  PREFIX: duckutils
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      services: ${{ steps.pick.outputs.services }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            be: ['duckutils-be/**']
+            agent: ['duckutils-agent/**']
+            fe: ['duckutils-fe/**']
+            fcc: ['deploy/fcc/**']
+      - id: pick
+        env:
+          ALL: ${{ github.event.inputs.all }}
+          FILTER: ${{ toJSON(steps.filter.outputs) }}
+        run: |
+          services=$(jq -c --arg all "$ALL" '
+            [to_entries[] | select(.key | IN("be","agent","fe","fcc")) | select(.value == "true" or $all == "true") | .key]' <<<"$FILTER")
+          echo "services=$services" >> "$GITHUB_OUTPUT"
+          echo "Building: $services"
+
+  build:
+    needs: changes
+    if: needs.changes.outputs.services != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        service: ${{ fromJSON(needs.changes.outputs.services) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Image name
+        id: image
+        run: |
+          owner=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          echo "name=${REGISTRY}/${owner}/${PREFIX}-${{ matrix.service }}" >> "$GITHUB_OUTPUT"
+          case "${{ matrix.service }}" in
+            be) echo "context=duckutils-be" >> "$GITHUB_OUTPUT" ;;
+            agent) echo "context=duckutils-agent" >> "$GITHUB_OUTPUT" ;;
+            fe) echo "context=duckutils-fe" >> "$GITHUB_OUTPUT" ;;
+            fcc) echo "context=deploy/fcc" >> "$GITHUB_OUTPUT" ;;
+          esac
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ steps.image.outputs.context }}
+          push: true
+          tags: |
+            ${{ steps.image.outputs.name }}:latest
+            ${{ steps.image.outputs.name }}:${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+          # Public values only: the frontend bundle ships them to every browser.
+          build-args: |
+            ${{ matrix.service == 'fe' && format('VITE_API_URL={0}', vars.VITE_API_URL || 'https://duckutils-api.wcvmjs.com/api') || '' }}
+            ${{ matrix.service == 'fe' && format('VITE_GOOGLE_CLIENT_ID={0}', vars.VITE_GOOGLE_CLIENT_ID) || '' }}
+
+  deploy:
+    needs: [changes, build]
+    # Also runs when nothing was rebuilt (only deploy/ files changed); never after a failed build.
+    if: always() && needs.changes.result == 'success' && needs.build.result != 'failure' && needs.build.result != 'cancelled'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: SSH setup
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -p "${SSH_PORT:-22}" "$SSH_HOST" >> ~/.ssh/known_hosts
+
+      - name: Copy the compose file and the deploy script
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+        run: |
+          scp -i ~/.ssh/id_deploy -P "${SSH_PORT:-22}" deploy/docker-compose.yml deploy/deploy.sh \
+            "${SSH_USER}@${SSH_HOST}:/opt/duckutils/"
+
+      - name: Update the stack
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # the token goes over stdin, not on the command line
+          printf '%s\n' "$GHCR_TOKEN" | ssh -i ~/.ssh/id_deploy -p "${SSH_PORT:-22}" "${SSH_USER}@${SSH_HOST}" \
+            "bash /opt/duckutils/deploy.sh '${GHCR_USER}'"
+
+      - name: Check the site
+        run: |
+          for url in https://duckutils.wcvmjs.com/ https://duckutils-api.wcvmjs.com/actuator/health; do
+            for i in 1 2 3 4 5 6; do
+              code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$url" || true)
+              echo "$url -> $code"
+              [ "$code" = "200" ] && continue 2
+              sleep 10
+            done
+            echo "::error::$url did not answer 200"
+            exit 1
+          done
+
+      - name: Logs of a failed deploy
+        if: failure()
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+        run: |
+          ssh -i ~/.ssh/id_deploy -p "${SSH_PORT:-22}" "${SSH_USER}@${SSH_HOST}" \
+            "cd /opt/duckutils && docker compose ps -a && docker compose logs --tail 60" || true

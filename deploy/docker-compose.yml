@@ -1,0 +1,139 @@
+# DuckUtils on the shared server. Lives in /opt/duckutils with its own .env (see deploy/README.md).
+#
+# Isolation from the other projects on the host:
+#   - compose project "duckutils": its own network, names prefixed duckutils-
+#   - nothing but the proxy-facing ports is published, and only on 127.0.0.1:
+#       3100 frontend, 8180 backend, 8182 free-claude-code   (3000, 8080, 5432 belong to another project)
+#   - the database and the agent publish no port: the services reach each other by name
+#     (be -> agent:8002, agent -> be:8080, agent -> fcc:8082, both -> db:5432)
+name: duckutils
+
+x-restart: &restart
+  restart: unless-stopped
+
+x-agent-env: &agent-env
+  APP_ENV: prod
+  LOG_LEVEL: INFO
+  DB_HOST: db
+  DB_PORT: "5432"
+  DB_NAME: duckutils
+  DB_USER: duckutils
+  DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+  INTERNAL_API_KEY: ${INTERNAL_API_KEY:?set INTERNAL_API_KEY in .env}
+  ENCRYPTION_KEY: ${ENCRYPTION_KEY:?set ENCRYPTION_KEY in .env}
+  RUN_WEBHOOK_URL: http://be:8080/api/v1/internal/webhooks
+  FILE_STORAGE_MODE: api
+  FILE_STORAGE_API_URL: http://be:8080
+  FILE_STORAGE_MAX_BYTES: "20971520"
+  FREE_CLAUDE_CODE_ENABLED: "true"
+  FREE_CLAUDE_CODE_BASE_URL: http://fcc:8082
+  FREE_CLAUDE_CODE_API_KEY: ${FCC_PROXY_TOKEN:?set FCC_PROXY_TOKEN in .env}
+  FREE_CLAUDE_CODE_MODEL: ${FREE_CLAUDE_CODE_MODEL:-openai/gpt-6.1-terra}
+  CORS_ALLOW_ORIGINS: https://duckutils.wcvmjs.com
+
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: duckutils-db
+    <<: *restart
+    environment:
+      POSTGRES_DB: duckutils
+      POSTGRES_USER: duckutils
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U duckutils -d duckutils"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    mem_limit: 256m
+
+  fcc:
+    image: ghcr.io/duyduc-dev/duckutils-fcc:latest
+    container_name: duckutils-fcc
+    <<: *restart
+    environment:
+      # The agent sends this token; /admin and the API need it too. Provider keys and the OpenAI login
+      # live in the fcc_home volume (see deploy/README.md).
+      PROXY_AUTH_ENABLED: "true"
+      ANTHROPIC_AUTH_TOKEN: ${FCC_PROXY_TOKEN:?set FCC_PROXY_TOKEN in .env}
+    volumes:
+      - fcc_home:/home/fcc/.fcc
+    ports:
+      - "127.0.0.1:8182:8082"
+    mem_limit: 320m
+
+  be:
+    image: ghcr.io/duyduc-dev/duckutils-be:latest
+    container_name: duckutils-be
+    <<: *restart
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: jdbc:postgresql://db:5432/duckutils
+      DATABASE_USERNAME: duckutils
+      DATABASE_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      DATABASE_SCHEMA: workspace
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      JWT_EXPIRATION: "86400000"
+      JWT_REFRESH_EXPIRATION: "604800000"
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?set INTERNAL_API_KEY in .env}
+      AGENT_URL: http://agent:8002/api/v1
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      CORS_ALLOWED_ORIGINS: https://duckutils.wcvmjs.com
+      STORAGE_ROOT_PATH: /data/storage
+      SERVER_PORT: "8080"
+    volumes:
+      - storage_data:/data/storage
+    ports:
+      - "127.0.0.1:8180:8080"
+    mem_limit: 700m
+
+  # Runs the agent's database migrations (schema agent_workspace) before the agent starts, on every deploy.
+  agent-migrate:
+    image: ghcr.io/duyduc-dev/duckutils-agent:latest
+    container_name: duckutils-agent-migrate
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      <<: *agent-env
+    command: ["alembic", "upgrade", "head"]
+    mem_limit: 256m
+
+  agent:
+    image: ghcr.io/duyduc-dev/duckutils-agent:latest
+    container_name: duckutils-agent
+    <<: *restart
+    depends_on:
+      agent-migrate:
+        condition: service_completed_successfully
+      be:
+        condition: service_healthy
+      fcc:
+        condition: service_healthy
+    environment:
+      <<: *agent-env
+    volumes:
+      - agent_data:/data/upload
+    # No published port: only the backend reaches it, as http://agent:8002
+    expose:
+      - "8002"
+    mem_limit: 640m
+
+  fe:
+    image: ghcr.io/duyduc-dev/duckutils-fe:latest
+    container_name: duckutils-fe
+    <<: *restart
+    ports:
+      - "127.0.0.1:3100:80"
+    mem_limit: 64m
+
+volumes:
+  db_data:
+  storage_data:
+  agent_data:
+  fcc_home:

@@ -30,7 +30,7 @@ duckutils-agent/*.egg-info/
 duckutils-agent/.pytest_cache/
 duckutils-agent/.mypy_cache/
 duckutils-agent/.ruff_cache/
-duckutils-agent/uv.lock
+# duckutils-agent/uv.lock is tracked: the Docker build installs from it
 
 # Java
 *.class
