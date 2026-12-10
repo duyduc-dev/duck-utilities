@@ -52,6 +52,7 @@ class ConversationReplyServiceImplTest {
     @Mock AgentConversationMessageRepository messages;
     @Mock ConversationAgent agent;
     @Mock TransactionTemplate transaction;
+    @Mock com.duckutils.agent.services.ConversationAttachmentService attachments;
 
     ConversationProperties properties = new ConversationProperties();
     ConversationReplyServiceImpl service;
@@ -74,7 +75,7 @@ class ConversationReplyServiceImplTest {
             return saved;
         });
         service = new ConversationReplyServiceImpl(
-                conversations, messages, agent, transaction, new SyncTaskExecutor(), properties);
+                conversations, messages, agent, transaction, new SyncTaskExecutor(), properties, attachments);
     }
 
     private static <T> T mock(Class<T> type) {
@@ -162,6 +163,60 @@ class ConversationReplyServiceImplTest {
         verify(conversations).touch(eq(conversationId), any());
     }
 
+    // attachments
+
+    private static com.duckutils.agent.dto.AttachmentView view(UUID id, String name) {
+        return new com.duckutils.agent.dto.AttachmentView(
+                new com.duckutils.agent.dto.AttachmentResponse(id, name, "image/png", 10,
+                        com.duckutils.agent.enums.AttachmentKind.IMAGE),
+                new com.duckutils.agent.dto.AgentAttachment(id, name, "image/png",
+                        com.duckutils.agent.enums.AttachmentKind.IMAGE, "chat-attachments", id + ".png"));
+    }
+
+    @Test
+    void prepareLinksTheAttachmentsToTheNewUserMessageAndSendsThemToTheAgent() {
+        ownConversationWith(List.of());
+        UUID a = UUID.randomUUID();
+        UUID b = UUID.randomUUID();
+        when(attachments.link(eq(userId), any(), eq(List.of(a, b)))).thenReturn(List.of(view(a, "a.png"), view(b, "b.png")));
+
+        PreparedReply reply = service.prepare(userId, conversationId, "look", null, List.of(a, b));
+
+        var messageId = org.mockito.ArgumentCaptor.forClass(UUID.class);
+        verify(attachments).link(eq(userId), messageId.capture(), eq(List.of(a, b)));
+        assertThat(messageId.getValue()).isEqualTo(reply.userMessage().id());
+        assertThat(reply.userMessage().attachments()).extracting("fileName").containsExactly("a.png", "b.png");
+        assertThat(reply.request().messages().get(0).attachments()).extracting("id").containsExactly(a, b);
+        assertThat(reply.request().messages().get(0).attachments().get(0).bucket()).isEqualTo("chat-attachments");
+    }
+
+    @Test
+    void prepareFailsWhenAnAttachmentCannotBeLinked() {
+        ownConversationWith(List.of());
+        UUID a = UUID.randomUUID();
+        when(attachments.link(any(), any(), any())).thenThrow(new ResourceNotFoundException("Attachment not found: " + a));
+
+        assertThatThrownBy(() -> service.prepare(userId, conversationId, "look", null, List.of(a)))
+                .isInstanceOf(ResourceNotFoundException.class);
+        verify(agent, never()).streamReply(any(), any());
+    }
+
+    @Test
+    void prepareKeepsTheAttachmentsOfEarlierUserMessagesInTheHistory() {
+        AgentConversationMessage q1 = message(MessageRole.USER, MessageStatus.COMPLETED, "q1");
+        AgentConversationMessage a1 = message(MessageRole.ASSISTANT, MessageStatus.COMPLETED, "a1");
+        ownConversationWith(List.of(q1, a1));
+        UUID file = UUID.randomUUID();
+        when(attachments.ofMessages(List.of(q1.getId()))).thenReturn(Map.of(q1.getId(), List.of(view(file, "old.png"))));
+
+        PreparedReply reply = service.prepare(userId, conversationId, "q2", null);
+
+        var history = reply.request().messages();
+        assertThat(history.get(0).attachments()).extracting("id").containsExactly(file);
+        assertThat(history.get(1).attachments()).isEmpty();
+        assertThat(history.get(2).attachments()).isEmpty();
+    }
+
     @Test
     void prepareMarksTheFirstMessageAndUsesTheDefaultModelWhenBlank() {
         ownConversationWith(List.of());
@@ -209,7 +264,7 @@ class ConversationReplyServiceImplTest {
         ownConversationWith(List.of());
         finishReturnsTheRow();
         when(conversations.setTitleIfDefault(any(), anyString(), anyString(), any())).thenReturn(1);
-        when(agent.suggestTitle(any(), anyString(), any())).thenReturn(Optional.of("\"Greeting\""));
+        when(agent.suggestTitle(any(), eq("hi"), any())).thenReturn(Optional.of("\"Greeting\""));
         org.mockito.Mockito.doAnswer(call -> {
             java.util.function.Consumer<String> onDelta = call.getArgument(1);
             onDelta.accept("Hel");
@@ -221,10 +276,10 @@ class ConversationReplyServiceImplTest {
 
         service.start(reply, sink);
 
-        assertThat(sink.events).containsExactly("message_started", "delta", "delta", "completed", "title");
+        assertThat(sink.events).containsExactly("message_started", "title", "delta", "delta", "completed");
         assertThat(((Map<?, ?>) sink.data.get(0)).get("assistantMessageId")).isEqualTo(reply.assistantMessageId());
-        assertThat(((Map<?, ?>) sink.data.get(1)).get("text")).isEqualTo("Hel");
-        assertThat(((Map<?, ?>) sink.data.get(4)).get("title")).isEqualTo("Greeting");
+        assertThat(((Map<?, ?>) sink.data.get(1)).get("title")).isEqualTo("Greeting");
+        assertThat(((Map<?, ?>) sink.data.get(2)).get("text")).isEqualTo("Hel");
         verify(messages).finish(eq(reply.assistantMessageId()), eq("Hello"), eq(MessageStatus.COMPLETED), any(), any());
         assertThat(sink.completed).isTrue();
     }
@@ -250,19 +305,53 @@ class ConversationReplyServiceImplTest {
     }
 
     @Test
-    void streamFallsBackToTheStartOfTheFirstMessageForTheTitle() {
+    void streamFallsBackToTheFirstMessageWhenTheTitleEndpointReturnsNoTitle() {
         ownConversationWith(List.of());
         finishReturnsTheRow();
         when(conversations.setTitleIfDefault(any(), anyString(), anyString(), any())).thenReturn(1);
-        when(agent.suggestTitle(any(), anyString(), any())).thenThrow(new AgentCallException("down", false, null));
-        String longMessage = "word ".repeat(40);
-        PreparedReply reply = service.prepare(userId, conversationId, longMessage, null);
+        when(agent.suggestTitle(userId, "hello", null)).thenReturn(Optional.empty());
+        PreparedReply reply = service.prepare(userId, conversationId, "hello", null);
         RecordingSink sink = new RecordingSink();
 
         service.start(reply, sink);
 
-        String title = (String) ((Map<?, ?>) sink.data.get(sink.data.size() - 1)).get("title");
-        assertThat(title).hasSizeLessThanOrEqualTo(60).endsWith("…").startsWith("word word");
+        assertThat(sink.events).containsExactly("message_started", "title", "completed");
+        assertThat(sink.data.get(1)).isEqualTo(Map.of("title", "hello"));
+        verify(conversations).setTitleIfDefault(eq(conversationId), eq("hello"),
+                eq(AgentConversation.DEFAULT_TITLE), any());
+    }
+
+    @Test
+    void streamFallsBackToTheFirstMessageWhenTheTitleCallFails() {
+        ownConversationWith(List.of());
+        finishReturnsTheRow();
+        when(conversations.setTitleIfDefault(any(), anyString(), anyString(), any())).thenReturn(1);
+        when(agent.suggestTitle(any(), anyString(), any())).thenThrow(new AgentCallException("down", false, null));
+        properties.setMaxTitleLength(10);
+        PreparedReply reply = service.prepare(userId, conversationId, "  a very\nlong   question here ", null);
+        RecordingSink sink = new RecordingSink();
+
+        service.start(reply, sink);
+
+        verify(conversations).setTitleIfDefault(eq(conversationId), eq("a very lo…"),
+                eq(AgentConversation.DEFAULT_TITLE), any());
+    }
+
+    @Test
+    void streamDoesNotEmitAnAutomaticTitleWhenTheConditionalWriteMisses() {
+        ownConversationWith(List.of());
+        finishReturnsTheRow();
+        when(agent.suggestTitle(userId, "hello", null)).thenReturn(Optional.of("Greeting"));
+        when(conversations.setTitleIfDefault(eq(conversationId), eq("Greeting"),
+                eq(AgentConversation.DEFAULT_TITLE), any())).thenReturn(0);
+        PreparedReply reply = service.prepare(userId, conversationId, "hello", null);
+        RecordingSink sink = new RecordingSink();
+
+        service.start(reply, sink);
+
+        verify(conversations).setTitleIfDefault(eq(conversationId), eq("Greeting"),
+                eq(AgentConversation.DEFAULT_TITLE), any());
+        assertThat(sink.events).containsExactly("message_started", "completed");
     }
 
     @Test

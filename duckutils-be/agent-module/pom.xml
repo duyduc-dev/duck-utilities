@@ -23,6 +23,13 @@
             <version>0.0.1-SNAPSHOT</version>
         </dependency>
 
+        <!-- Storage module: the bytes of chat attachments -->
+        <dependency>
+            <groupId>com.duckutils</groupId>
+            <artifactId>storage-module</artifactId>
+            <version>0.0.1-SNAPSHOT</version>
+        </dependency>
+
         <!-- Spring Boot Starters -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

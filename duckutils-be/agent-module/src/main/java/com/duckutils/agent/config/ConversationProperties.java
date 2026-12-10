@@ -21,4 +21,10 @@ public class ConversationProperties {
     private Duration orphanAfter = Duration.ofSeconds(30);
 
     private int maxTitleLength = 60;
+
+    /** An attachment that was uploaded but never sent is removed after this long. */
+    private Duration attachmentTtl = Duration.ofHours(24);
+
+    /** A stored file of a deleted message is only removed when it is older than this (an upload may be in progress). */
+    private Duration attachmentOrphanGrace = Duration.ofMinutes(10);
 }

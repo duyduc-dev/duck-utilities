@@ -1,11 +1,15 @@
 package com.duckutils.core.facade;
 
+import com.duckutils.agent.dto.AttachmentDownload;
+import com.duckutils.agent.dto.AttachmentResponse;
 import com.duckutils.agent.dto.ConversationResponse;
 import com.duckutils.agent.dto.ConversationSummaryResponse;
 import com.duckutils.agent.dto.ModelResponse;
 import com.duckutils.agent.dto.SendMessageRequest;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
 
@@ -25,4 +29,10 @@ public interface ConversationFacade {
 
     /** Saves the message, then streams the reply as server-sent events. */
     SseEmitter sendMessage(UUID userId, UUID conversationId, SendMessageRequest request);
+
+    AttachmentResponse uploadAttachment(UUID userId, MultipartFile file) throws IOException;
+
+    AttachmentDownload downloadAttachment(UUID userId, UUID id) throws IOException;
+
+    void deleteAttachment(UUID userId, UUID id);
 }

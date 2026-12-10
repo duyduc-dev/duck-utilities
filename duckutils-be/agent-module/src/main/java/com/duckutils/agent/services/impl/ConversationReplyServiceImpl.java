@@ -3,6 +3,7 @@ package com.duckutils.agent.services.impl;
 import com.duckutils.agent.client.ConversationAgent;
 import com.duckutils.agent.config.ConversationProperties;
 import com.duckutils.agent.dto.AgentChatMessage;
+import com.duckutils.agent.dto.AttachmentView;
 import com.duckutils.agent.dto.AgentReplyRequest;
 import com.duckutils.agent.dto.ConversationMessageResponse;
 import com.duckutils.agent.dto.PreparedReply;
@@ -13,6 +14,7 @@ import com.duckutils.agent.enums.MessageRole;
 import com.duckutils.agent.enums.MessageStatus;
 import com.duckutils.agent.repositories.AgentConversationMessageRepository;
 import com.duckutils.agent.repositories.AgentConversationRepository;
+import com.duckutils.agent.services.ConversationAttachmentService;
 import com.duckutils.agent.services.ConversationReplyService;
 import com.duckutils.common.dto.response.ResponseStatus;
 import com.duckutils.common.exceptions.ApiException;
@@ -47,6 +49,7 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
     private final TransactionTemplate transaction;
     private final TaskExecutor executor;
     private final ConversationProperties properties;
+    private final ConversationAttachmentService attachments;
 
     /** Replies this instance is streaming right now. */
     private final Set<UUID> live = ConcurrentHashMap.newKeySet();
@@ -57,7 +60,8 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
             ConversationAgent agent,
             TransactionTemplate transaction,
             TaskExecutor conversationExecutor,
-            ConversationProperties properties
+            ConversationProperties properties,
+            ConversationAttachmentService attachments
     ) {
         this.conversations = conversations;
         this.messages = messages;
@@ -65,20 +69,23 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
         this.transaction = transaction;
         this.executor = conversationExecutor;
         this.properties = properties;
+        this.attachments = attachments;
     }
 
     @Override
-    public PreparedReply prepare(UUID userId, UUID conversationId, String content, String modelId) {
+    public PreparedReply prepare(
+            UUID userId, UUID conversationId, String content, String modelId, List<UUID> attachmentIds) {
         String model = modelId == null || modelId.isBlank() ? null : modelId.trim();
         try {
-            return transaction.execute(status -> save(userId, conversationId, content, model));
+            return transaction.execute(status -> save(userId, conversationId, content, model, attachmentIds));
         } catch (DataIntegrityViolationException e) {
             // The one-running-reply index: another send got in between the check and the insert
             throw replyRunning();
         }
     }
 
-    private PreparedReply save(UUID userId, UUID conversationId, String content, String modelId) {
+    private PreparedReply save(
+            UUID userId, UUID conversationId, String content, String modelId, List<UUID> attachmentIds) {
         AgentConversation conversation = conversations.findByIdAndUserId(conversationId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Conversation not found"));
         if (messages.existsByAgentConversationIdAndStatus(conversationId, MessageStatus.RUNNING)) {
@@ -90,16 +97,23 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
         AgentConversationMessage user = newMessage(conversationId, MessageRole.USER, MessageStatus.COMPLETED, null);
         user.setContent(content);
         user = messages.saveAndFlush(user); // flushed first so its seq is lower than the reply's
+        List<AttachmentView> linked = attachments.link(userId, user.getId(), attachmentIds);
         AgentConversationMessage reply = newMessage(conversationId, MessageRole.ASSISTANT, MessageStatus.RUNNING, modelId);
         reply = messages.saveAndFlush(reply);
         conversations.touch(conversation.getId(), Instant.now());
 
-        List<AgentChatMessage> history = new ArrayList<>(ContextWindow.select(earlier, budget));
-        history.add(new AgentChatMessage(MessageRole.USER, content));
+        List<UUID> earlierUserIds = earlier.stream()
+                .filter(message -> message.getRole() == MessageRole.USER)
+                .map(AgentConversationMessage::getId)
+                .toList();
+        List<AgentChatMessage> history = new ArrayList<>(
+                ContextWindow.select(earlier, budget, attachments.ofMessages(earlierUserIds)));
+        history.add(new AgentChatMessage(
+                MessageRole.USER, content, linked.stream().map(AttachmentView::forAgent).toList()));
         return new PreparedReply(
                 userId,
                 conversationId,
-                ConversationMessageResponse.from(user),
+                ConversationMessageResponse.from(user, linked.stream().map(AttachmentView::info).toList()),
                 reply.getId(),
                 new AgentReplyRequest(userId, reply.getId(), modelId, history),
                 earlier.isEmpty());
@@ -140,6 +154,12 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
         try {
             emitter.send(ReplyEventSink.MESSAGE_STARTED,
                     Map.of("userMessage", reply.userMessage(), "assistantMessageId", id));
+
+            // Title new conversations from the first user message
+            if (reply.firstMessage()) {
+                addTitle(reply, emitter);
+            }
+
             try {
                 long[] lastFlush = {System.nanoTime()};
                 agent.streamReply(reply.request(), delta -> {
@@ -163,9 +183,6 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
             }
             emitter.send(ReplyEventSink.COMPLETED,
                     Map.of("assistantMessage", ConversationMessageResponse.from(done.get())));
-            if (reply.firstMessage()) {
-                addTitle(reply, emitter);
-            }
         } catch (RuntimeException e) {
             log.error("The reply {} broke", id, e);
             finish(id, text.toString(), MessageStatus.FAILED, FAILED_MESSAGE);
@@ -177,8 +194,7 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
     }
 
     private void addTitle(PreparedReply reply, Emitter emitter) {
-        String firstMessage = reply.request().messages().get(0).content();
-        String title = titleFrom(suggestTitle(reply, firstMessage), firstMessage);
+        final String title = getTitle(reply);
         Integer changed = transaction.execute(s -> conversations.setTitleIfDefault(
                 reply.conversationId(), title, AgentConversation.DEFAULT_TITLE, Instant.now()));
         if (changed != null && changed > 0) {
@@ -186,18 +202,17 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
         }
     }
 
-    private Optional<String> suggestTitle(PreparedReply reply, String firstMessage) {
+    /** The agent's title, or else the start of the first message; the default title if both are blank. */
+    private String getTitle(PreparedReply reply) {
+        String firstMessage = reply.userMessage().content();
+        Optional<String> suggested = Optional.empty();
         try {
-            return agent.suggestTitle(reply.userId(), firstMessage, reply.request().modelId());
+            suggested = agent.suggestTitle(reply.userId(), firstMessage, reply.request().modelId());
         } catch (RuntimeException e) {
             log.warn("No title from the agent: {}", e.getMessage());
-            return Optional.empty();
         }
-    }
-
-    /** The agent's title, or else the start of the first message. */
-    String titleFrom(Optional<String> suggested, String firstMessage) {
-        String title = suggested.map(ConversationReplyServiceImpl::oneLine).filter(t -> !t.isEmpty())
+        String title = suggested.map(ConversationReplyServiceImpl::oneLine)
+                .filter(t -> !t.isEmpty() && !AgentConversation.DEFAULT_TITLE.equalsIgnoreCase(t))
                 .orElseGet(() -> oneLine(firstMessage));
         int max = properties.getMaxTitleLength();
         if (title.length() > max) {

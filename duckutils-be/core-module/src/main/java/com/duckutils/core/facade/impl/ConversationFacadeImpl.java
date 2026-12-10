@@ -1,17 +1,21 @@
 package com.duckutils.core.facade.impl;
 
+import com.duckutils.agent.dto.AttachmentDownload;
+import com.duckutils.agent.dto.AttachmentResponse;
 import com.duckutils.agent.dto.ConversationResponse;
 import com.duckutils.agent.dto.ConversationSummaryResponse;
 import com.duckutils.agent.dto.ModelResponse;
 import com.duckutils.agent.dto.PreparedReply;
 import com.duckutils.agent.dto.ReplyEventSink;
 import com.duckutils.agent.dto.SendMessageRequest;
+import com.duckutils.agent.services.ConversationAttachmentService;
 import com.duckutils.agent.services.ConversationReplyService;
 import com.duckutils.agent.services.ConversationService;
 import com.duckutils.core.facade.ConversationFacade;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
@@ -27,6 +31,7 @@ public class ConversationFacadeImpl implements ConversationFacade {
 
     private final ConversationService conversationService;
     private final ConversationReplyService replyService;
+    private final ConversationAttachmentService attachmentService;
 
     @Override
     public List<ModelResponse> listModels(UUID userId) {
@@ -61,7 +66,8 @@ public class ConversationFacadeImpl implements ConversationFacade {
     @Override
     public SseEmitter sendMessage(UUID userId, UUID conversationId, SendMessageRequest request) {
         // Errors here (not found, a reply already running) are plain HTTP errors, before any stream
-        PreparedReply reply = replyService.prepare(userId, conversationId, request.content(), request.modelId());
+        PreparedReply reply = replyService.prepare(
+                userId, conversationId, request.content(), request.modelId(), request.attachmentIds());
         SseEmitter emitter = new SseEmitter(STREAM_TIMEOUT_MS);
         replyService.start(reply, new ReplyEventSink() {
             @Override
@@ -75,5 +81,20 @@ public class ConversationFacadeImpl implements ConversationFacade {
             }
         });
         return emitter;
+    }
+
+    @Override
+    public AttachmentResponse uploadAttachment(UUID userId, MultipartFile file) throws IOException {
+        return attachmentService.upload(userId, file);
+    }
+
+    @Override
+    public AttachmentDownload downloadAttachment(UUID userId, UUID id) throws IOException {
+        return attachmentService.download(userId, id);
+    }
+
+    @Override
+    public void deleteAttachment(UUID userId, UUID id) {
+        attachmentService.deleteUnsent(userId, id);
     }
 }

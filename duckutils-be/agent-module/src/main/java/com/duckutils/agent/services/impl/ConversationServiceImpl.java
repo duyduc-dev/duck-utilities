@@ -4,10 +4,14 @@ import com.duckutils.agent.client.ConversationAgent;
 import com.duckutils.agent.dto.ConversationMessageResponse;
 import com.duckutils.agent.dto.ConversationResponse;
 import com.duckutils.agent.dto.ConversationSummaryResponse;
+import com.duckutils.agent.dto.AttachmentView;
 import com.duckutils.agent.dto.ModelResponse;
 import com.duckutils.agent.entities.AgentConversation;
+import com.duckutils.agent.entities.AgentConversationMessage;
+import com.duckutils.agent.enums.MessageRole;
 import com.duckutils.agent.repositories.AgentConversationMessageRepository;
 import com.duckutils.agent.repositories.AgentConversationRepository;
+import com.duckutils.agent.services.ConversationAttachmentService;
 import com.duckutils.agent.services.ConversationService;
 import com.duckutils.agent.exception.AgentCallException;
 import com.duckutils.common.dto.response.ResponseStatus;
@@ -19,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -28,6 +33,7 @@ public class ConversationServiceImpl implements ConversationService {
     private final AgentConversationRepository conversations;
     private final AgentConversationMessageRepository messages;
     private final ConversationAgent agent;
+    private final ConversationAttachmentService attachments;
 
     @Override
     @Transactional
@@ -51,8 +57,14 @@ public class ConversationServiceImpl implements ConversationService {
     @Transactional(readOnly = true)
     public ConversationResponse get(UUID userId, UUID id) {
         AgentConversation conversation = find(userId, id);
-        List<ConversationMessageResponse> thread = messages.findByAgentConversationIdOrderBySeqAsc(id).stream()
-                .map(ConversationMessageResponse::from)
+        List<AgentConversationMessage> saved = messages.findByAgentConversationIdOrderBySeqAsc(id);
+        Map<UUID, List<AttachmentView>> files = attachments.ofMessages(saved.stream()
+                .filter(message -> message.getRole() == MessageRole.USER)
+                .map(AgentConversationMessage::getId)
+                .toList());
+        List<ConversationMessageResponse> thread = saved.stream()
+                .map(message -> ConversationMessageResponse.from(message,
+                        files.getOrDefault(message.getId(), List.of()).stream().map(AttachmentView::info).toList()))
                 .toList();
         return new ConversationResponse(conversation.getId(), conversation.getTitle(), thread);
     }

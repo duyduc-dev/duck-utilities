@@ -1,5 +1,6 @@
 package com.duckutils.core.controller;
 
+import com.duckutils.agent.dto.AttachmentResponse;
 import com.duckutils.agent.dto.ConversationResponse;
 import com.duckutils.agent.dto.ConversationSummaryResponse;
 import com.duckutils.agent.dto.ModelResponse;
@@ -12,11 +13,18 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
+import com.duckutils.agent.enums.AttachmentKind;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 
@@ -75,5 +83,37 @@ public class ConversationController {
             @PathVariable UUID id,
             @Valid @RequestBody SendMessageRequest request) {
         return conversationFacade.sendMessage(user.getId(), id, request);
+    }
+
+    /** Uploads one file (multipart field "file") to attach to a later message. */
+    @PostMapping(value = "/conversation-attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseDto<AttachmentResponse> uploadAttachment(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @RequestPart("file") MultipartFile file) throws IOException {
+        return ResponseDto.success(conversationFacade.uploadAttachment(user.getId(), file));
+    }
+
+    /** The file itself: shown inline for images, as a download for documents. */
+    @GetMapping("/conversation-attachments/{id}")
+    public ResponseEntity<byte[]> downloadAttachment(
+            @AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id) throws IOException {
+        var file = conversationFacade.downloadAttachment(user.getId(), id);
+        ContentDisposition disposition = (file.kind() == AttachmentKind.IMAGE
+                ? ContentDisposition.inline() : ContentDisposition.attachment())
+                .filename(file.fileName(), StandardCharsets.UTF_8)
+                .build();
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(file.contentType()))
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+                .header("X-Content-Type-Options", "nosniff")
+                .contentLength(file.content().length)
+                .body(file.content());
+    }
+
+    /** Removes an attachment that is not sent yet. */
+    @DeleteMapping("/conversation-attachments/{id}")
+    public ResponseDto<Void> deleteAttachment(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id) {
+        conversationFacade.deleteAttachment(user.getId(), id);
+        return ResponseDto.success(null);
     }
 }

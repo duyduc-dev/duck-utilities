@@ -1,6 +1,8 @@
 package com.duckutils.agent.services.impl;
 
+import com.duckutils.agent.dto.AgentAttachment;
 import com.duckutils.agent.dto.AgentChatMessage;
+import com.duckutils.agent.dto.AttachmentView;
 import com.duckutils.agent.entities.AgentConversationMessage;
 import com.duckutils.agent.enums.MessageRole;
 import com.duckutils.agent.enums.MessageStatus;
@@ -8,6 +10,8 @@ import com.duckutils.agent.enums.MessageStatus;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 /** Chooses the part of a conversation that is sent to the agent. */
 final class ContextWindow {
@@ -26,6 +30,12 @@ final class ContextWindow {
      * that fit in {@code budgetTokens} stay, and the first exchange always stays.
      */
     static List<AgentChatMessage> select(List<AgentConversationMessage> messages, int budgetTokens) {
+        return select(messages, budgetTokens, Map.of());
+    }
+
+    /** As above; each user message carries its attachments, found by message id in {@code attachments}. */
+    static List<AgentChatMessage> select(
+            List<AgentConversationMessage> messages, int budgetTokens, Map<UUID, List<AttachmentView>> attachments) {
         List<List<AgentChatMessage>> exchanges = new ArrayList<>();
         for (int i = 0; i + 1 < messages.size(); i++) {
             AgentConversationMessage user = messages.get(i);
@@ -33,7 +43,7 @@ final class ContextWindow {
             if (user.getRole() == MessageRole.USER && reply.getRole() == MessageRole.ASSISTANT) {
                 if (reply.getStatus() == MessageStatus.COMPLETED && user.getStatus() == MessageStatus.COMPLETED) {
                     exchanges.add(List.of(
-                            new AgentChatMessage(MessageRole.USER, user.getContent()),
+                            new AgentChatMessage(MessageRole.USER, user.getContent(), forAgent(attachments.get(user.getId()))),
                             new AgentChatMessage(MessageRole.ASSISTANT, reply.getContent())));
                 }
                 i++;
@@ -56,6 +66,10 @@ final class ContextWindow {
         List<AgentChatMessage> result = new ArrayList<>(exchanges.get(0));
         kept.forEach(result::addAll);
         return result;
+    }
+
+    private static List<AgentAttachment> forAgent(List<AttachmentView> views) {
+        return views == null ? List.of() : views.stream().map(AttachmentView::forAgent).toList();
     }
 
     private static int size(List<AgentChatMessage> exchange) {

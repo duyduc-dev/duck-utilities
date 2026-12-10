@@ -125,6 +125,26 @@ class AgentConversationClientTest {
     }
 
     @Test
+    void sendsTheAttachmentsOfAUserMessageAndOmitsThemWhenThereAreNone() {
+        UUID id = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        var attachment = new com.duckutils.agent.dto.AgentAttachment(id, "cat.png", "image/png",
+                com.duckutils.agent.enums.AttachmentKind.IMAGE, "chat-attachments", id + ".png");
+        var request = new AgentReplyRequest(userId, UUID.randomUUID(), null, List.of(
+                new AgentChatMessage(MessageRole.USER, "see", List.of(attachment)),
+                new AgentChatMessage(MessageRole.ASSISTANT, "ok"),
+                new AgentChatMessage(MessageRole.USER, "again")));
+
+        @SuppressWarnings("unchecked")
+        var messages = (List<java.util.Map<String, Object>>) AgentConversationClient.replyBody(request).get("messages");
+
+        assertThat(messages.get(0).get("attachments")).isEqualTo(List.of(java.util.Map.of(
+                "id", id.toString(), "file_name", "cat.png", "content_type", "image/png", "kind", "image",
+                "bucket", "chat-attachments", "path", id + ".png")));
+        assertThat(messages.get(1)).doesNotContainKey("attachments");
+        assertThat(messages.get(2)).doesNotContainKey("attachments");
+    }
+
+    @Test
     void anErrorEventFailsAfterTheDeltasBeforeIt() {
         String body = sse(event("started", "{}"),
                 event("delta", "{\"text\":\"par\"}"),

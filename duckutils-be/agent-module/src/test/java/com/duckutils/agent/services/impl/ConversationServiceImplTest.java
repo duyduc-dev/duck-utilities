@@ -33,13 +33,14 @@ class ConversationServiceImplTest {
     @Mock AgentConversationRepository conversations;
     @Mock AgentConversationMessageRepository messages;
     @Mock ConversationAgent agent;
+    @Mock com.duckutils.agent.services.ConversationAttachmentService attachments;
 
     ConversationServiceImpl service;
     final UUID userId = UUID.randomUUID();
 
     @BeforeEach
     void setUp() {
-        service = new ConversationServiceImpl(conversations, messages, agent);
+        service = new ConversationServiceImpl(conversations, messages, agent, attachments);
     }
 
     private AgentConversation conversation(String title) {
@@ -86,7 +87,7 @@ class ConversationServiceImplTest {
         assertThat(response.title()).isEqualTo("Hello");
         assertThat(response.messages()).hasSize(1);
         assertThat(response.messages().get(0).content()).isEqualTo("hi");
-        assertThat(response.messages().get(0).attachment()).isNull();
+        assertThat(response.messages().get(0).attachments()).isEmpty();
     }
 
     @Test

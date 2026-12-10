@@ -1,5 +1,6 @@
 package com.duckutils.agent.client;
 
+import com.duckutils.agent.dto.AgentAttachment;
 import com.duckutils.agent.dto.AgentChatMessage;
 import com.duckutils.agent.dto.AgentReplyRequest;
 import com.duckutils.agent.dto.ModelResponse;
@@ -141,10 +142,27 @@ public class AgentConversationClient implements ConversationAgent {
         }
     }
 
+    private static Map<String, Object> attachmentBody(AgentAttachment attachment) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("id", attachment.id().toString());
+        body.put("file_name", attachment.fileName());
+        body.put("content_type", attachment.contentType());
+        body.put("kind", attachment.kind().value());
+        body.put("bucket", attachment.bucket());
+        body.put("path", attachment.path());
+        return body;
+    }
+
     static Map<String, Object> replyBody(AgentReplyRequest request) {
-        List<Map<String, String>> messages = new ArrayList<>();
+        List<Map<String, Object>> messages = new ArrayList<>();
         for (AgentChatMessage message : request.messages()) {
-            messages.add(Map.of("role", message.role().value(), "content", message.content()));
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("role", message.role().value());
+            entry.put("content", message.content());
+            if (!message.attachments().isEmpty()) { // only user messages that have some
+                entry.put("attachments", message.attachments().stream().map(AgentConversationClient::attachmentBody).toList());
+            }
+            messages.add(entry);
         }
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("run_id", request.runId().toString());

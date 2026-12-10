@@ -3,6 +3,7 @@ package com.duckutils.agent.services;
 import com.duckutils.agent.dto.PreparedReply;
 import com.duckutils.agent.dto.ReplyEventSink;
 
+import java.util.List;
 import java.util.UUID;
 
 /** Sending a message to a conversation and streaming the reply. */
@@ -15,7 +16,16 @@ public interface ConversationReplyService {
      *
      * @param modelId a model of the agent's catalog; blank for the agent's default
      */
-    PreparedReply prepare(UUID userId, UUID conversationId, String content, String modelId);
+    default PreparedReply prepare(UUID userId, UUID conversationId, String content, String modelId) {
+        return prepare(userId, conversationId, content, modelId, List.of());
+    }
+
+    /**
+     * As above, and links the given unsent attachments of the user to the new user message, in the order
+     * given (at most 5; see {@link ConversationAttachmentService#link}).
+     */
+    PreparedReply prepare(
+            UUID userId, UUID conversationId, String content, String modelId, List<UUID> attachmentIds);
 
     /**
      * Streams the reply of {@code reply} on another thread and returns at once. The events go to
