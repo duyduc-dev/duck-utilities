@@ -14,6 +14,9 @@ from ...core.logging import get_logger
 from ...core.config import get_settings
 from ..types import (
     ChatCompletionRequest,
+    ContentPart,
+    ImagePart,
+    content_text,
     ChatCompletionResponse,
     ModelConfig,
     ModelProvider,
@@ -32,6 +35,30 @@ _REFUSABLE = {
     "max_tokens": "max_tokens",
     "temperature": "temperature",
 }
+
+
+def _content(content: str | List[ContentPart], *, anthropic: bool) -> str | List[Dict[str, Any]]:
+    """A message content in the format of the endpoint: a string stays a string.
+
+    /v1/messages takes Anthropic image blocks; /v1/chat/completions takes image_url data URLs.
+    """
+    if isinstance(content, str):
+        return content
+    parts: List[Dict[str, Any]] = []
+    for part in content:
+        if not isinstance(part, ImagePart):
+            parts.append({"type": "text", "text": part.text})
+        elif anthropic:
+            parts.append(
+                {
+                    "type": "image",
+                    "source": {"type": "base64", "media_type": part.media_type, "data": part.data},
+                }
+            )
+        else:
+            url = f"data:{part.media_type};base64,{part.data}"
+            parts.append({"type": "image_url", "image_url": {"url": url}})
+    return parts
 
 
 def _retry_after(response: httpx.Response) -> float | None:
@@ -95,7 +122,7 @@ class FreeClaudeCodeProvider(BaseLLMProvider):
             "messages": [
                 {
                     "role": msg.role,
-                    "content": msg.content,
+                    "content": _content(msg.content, anthropic=separate_system),
                 }
                 for msg in request.messages
             ],
@@ -106,7 +133,7 @@ class FreeClaudeCodeProvider(BaseLLMProvider):
 
         if separate_system:
             payload["system"] = "\n\n".join(
-                m.content for m in request.messages if m.role == "system"
+                content_text(m.content) for m in request.messages if m.role == "system"
             )
             payload["messages"] = [m for m in payload["messages"] if m["role"] != "system"]
 

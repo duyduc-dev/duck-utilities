@@ -5,12 +5,28 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
+class ChatAttachment(BaseModel):
+    """A file the user attached: it is read from the backend storage when the reply is made."""
+
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(min_length=1, max_length=64)
+    file_name: str = Field(min_length=1, max_length=255)
+    content_type: str = Field(default="", max_length=255)
+    kind: Literal["image", "file"]
+    bucket: str = Field(min_length=1, max_length=255)
+    path: str = Field(min_length=1, max_length=1024)
+
+
 class ChatTurn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     role: Literal["user", "assistant"]
     content: str = Field(
         min_length=1,
         max_length=100_000,
+    )
+    attachments: list[ChatAttachment] = Field(
+        default_factory=list,
+        max_length=5,
     )
 
 

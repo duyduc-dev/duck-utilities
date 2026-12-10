@@ -28,15 +28,16 @@ async def stream_reply(
 
     Closing the connection stops the reply.
     """
+    payload = req.model_dump(exclude={"run_id"})
     try:
-        events = await service.start(user_id, req.run_id, req.model_dump(exclude={"run_id"}))
+        events = await service.start(user_id, req.run_id, payload)
     except ValueError as exc:
         raise HTTPException(
             status_code=409 if str(exc) == "Run in progress" else 400,
             detail=str(exc),
         )
     return StreamingResponse(
-        service.sse(events, req.run_id),
+        service.sse(events, req.run_id, payload),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",

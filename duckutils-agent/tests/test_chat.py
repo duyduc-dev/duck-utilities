@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr, ValidationError
 
 from src.agents.chat.models import ChatPayload
+from src.agents.chat.prompts.system import SYSTEM_PROMPT
 from src.agents.common.deps import AppDeps
 from src.api import deps as api_deps
 from src.api.routes import conversations
@@ -43,8 +44,8 @@ def model(model_id="m1"):
 
 
 class FakeProvider:
-    def __init__(self, pieces=("Hel", "lo"), title='"A title."\nmore', fail=False):
-        self.pieces, self.title, self.fail = pieces, title, fail
+    def __init__(self, pieces=("Hel", "lo"), title='"A title."\nmore', fail=False, reasoning=None):
+        self.pieces, self.title, self.fail, self.reasoning = pieces, title, fail, reasoning
         self.requests = []
 
     async def stream_text(self, request):
@@ -58,6 +59,8 @@ class FakeProvider:
     async def chat_completion(self, request):
         self.requests.append(request)
         message = {"message": {"content": self.title}}
+        if self.reasoning is not None:
+            message["message"]["reasoning_content"] = self.reasoning
         return SimpleNamespace(choices=[message])
 
 
@@ -99,7 +102,7 @@ def make_service(monkeypatch, provider, recorder):
 
 async def read(service, run_id, payload, user_id="alice"):
     events = await service.start(user_id, run_id, payload)
-    return [chunk async for chunk in service.sse(events, run_id)]
+    return [chunk async for chunk in service.sse(events, run_id, payload)]
 
 
 def names(chunks):
@@ -113,7 +116,11 @@ def test_the_reply_streams_as_deltas_then_completes(monkeypatch):
 
     chunks = asyncio.run(read(service, run_id, {"messages": HISTORY, "model_id": None}))
 
-    assert names(chunks) == ["started", "delta", "delta", "completed"]
+    assert names(chunks) == ["message_started", "delta", "delta", "completed"]
+    # message_started event has userMessage and assistantMessageId
+    msg_started = json.loads(chunks[0].split("data: ")[1])
+    assert "userMessage" in msg_started
+    assert "assistantMessageId" in msg_started
     assert json.loads(chunks[1].split("data: ")[1]) == {"text": "Hel"}
     assert json.loads(chunks[3].split("data: ")[1]) == {
         "run_id": str(run_id),
@@ -160,7 +167,7 @@ def test_a_failure_ends_with_an_error_event_and_no_completed(monkeypatch):
 
     chunks = asyncio.run(read(service, uuid.uuid4(), {"messages": HISTORY, "model_id": None}))
 
-    assert names(chunks) == ["started", "delta", "delta", "error"]
+    assert names(chunks) == ["message_started", "delta", "delta", "error"]
     assert "model is down" in chunks[-1]
     assert recorder.finished[0][0] == JobStatus.FAILED
 
@@ -177,9 +184,10 @@ def test_closing_the_stream_stops_the_run(monkeypatch):
 
     async def scenario():
         run_id = uuid.uuid4()
-        events = await service.start("alice", run_id, {"messages": HISTORY, "model_id": None})
-        stream = service.sse(events, run_id)
-        await anext(stream)  # started
+        payload = {"messages": HISTORY, "model_id": None}
+        events = await service.start("alice", run_id, payload)
+        stream = service.sse(events, run_id, payload)
+        await anext(stream)  # message_started
         await anext(stream)  # first delta
         await stream.aclose()
         assert not service._runs
@@ -206,6 +214,33 @@ def test_the_same_run_cannot_start_twice_and_an_unknown_model_is_refused(monkeyp
 def test_the_title_is_cleaned():
     replies = ChatReplyService(FakeLLM(FakeProvider(title='"Trip to Hue."\nextra line')))
     assert asyncio.run(replies.title("plan a trip", None)) == "Trip to Hue"
+
+
+def test_the_title_leaves_room_for_reasoning():
+    provider = FakeProvider()
+    asyncio.run(ChatReplyService(FakeLLM(provider)).title("plan a trip", None))
+    assert provider.requests[0].max_tokens == 1000
+
+
+def test_an_empty_title_falls_back_to_the_reasoning_if_shown():
+    shown = FakeProvider(title="", reasoning="Ticket System Database Design\nmore thinking")
+    assert asyncio.run(ChatReplyService(FakeLLM(shown)).title("db for tickets", None)) == "Ticket System Database Design"
+    hidden = FakeProvider(title="")
+    assert asyncio.run(ChatReplyService(FakeLLM(hidden)).title("db for tickets", None)) == ""
+
+
+def test_the_system_prompt_sets_the_identity_and_leads_the_request():
+    assert "DuckUtils Assistant" in SYSTEM_PROMPT
+    assert "Never name or hint at any other AI product" in SYSTEM_PROMPT
+    assert "do not share details about the underlying model" in SYSTEM_PROMPT
+    provider = FakeProvider()
+
+    async def run():
+        return [item async for item in ChatReplyService(FakeLLM(provider)).stream(HISTORY, None)]
+
+    asyncio.run(run())
+    first = provider.requests[0].messages[0]
+    assert (first.role, first.content) == ("system", SYSTEM_PROMPT)
 
 
 def test_models_mark_the_default():
@@ -296,6 +331,7 @@ def test_routes(monkeypatch):
     )
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/event-stream")
+    assert "event: message_started" in response.text
     assert "event: completed" in response.text
 
     bad_model = client.post(
@@ -305,3 +341,12 @@ def test_routes(monkeypatch):
     assert bad_model.status_code == 400
     bad_input = client.post("/chat/conversations/stream", json={"run_id": run_id, "messages": []})
     assert bad_input.status_code == 422
+
+
+def test_the_reply_stream_never_carries_a_title(monkeypatch):
+    """The backend owns conversation titles: a new conversation gets no title event."""
+    service = make_service(monkeypatch, FakeProvider(), Recorder())
+    payload = {"messages": [{"role": "user", "content": "hello"}], "model_id": None}
+    chunks = asyncio.run(read(service, uuid.uuid4(), payload))
+
+    assert names(chunks) == ["message_started", "delta", "delta", "completed"]

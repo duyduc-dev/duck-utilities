@@ -8,14 +8,18 @@ from src.agents.common.deps import AppDeps
 from src.agents.common.graph import chain
 from src.agents.common.spec import AgentSpec
 from src.core.execution import ExecutionName
+from src.services.chat.attachment_reader import ChatAttachmentReader
 from src.services.chat.reply_service import ChatReplyService
+from src.services.file_content_service import FileContentService
 
 
 def build_graph(deps: AppDeps):
     return chain(
         ChatState,
         {
-            Node.REPLY: reply(ChatReplyService(deps.llm)),
+            Node.REPLY: reply(
+                ChatReplyService(deps.llm, ChatAttachmentReader(FileContentService(deps.settings)))
+            ),
         },
     ).compile()
 

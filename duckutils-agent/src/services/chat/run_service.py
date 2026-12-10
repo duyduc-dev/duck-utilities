@@ -8,6 +8,7 @@ Closing the stream stops the run: the reply is only useful to the caller that re
 import asyncio
 import json
 import uuid
+from datetime import datetime, timezone
 
 from src.agents.common.deps import AppDeps
 from src.core.config import Settings
@@ -30,7 +31,7 @@ class ChatRunService:
         self.graph = CHAT_WORKFLOW.build_graph(deps)
         self.llm = deps.llm
         self.settings = settings
-        self._runs: dict[str, tuple[str | None, asyncio.Task]] = {}  # run_id -> user, task
+        self._runs: dict[str, tuple[str | None, asyncio.Task | None, dict]] = {}  # run_id -> user, task, payload
 
     async def start(self, user_id: str | None, run_id: uuid.UUID, payload: dict) -> asyncio.Queue:
         """Record the run and set it going. Gives the queue its events arrive in.
@@ -45,7 +46,7 @@ class ChatRunService:
 
         # one dummy entry first, so the same run cannot be started twice while awaiting
         events: asyncio.Queue = asyncio.Queue()
-        self._runs[run_key] = (user_id, None)
+        self._runs[run_key] = (user_id, None, payload)
         try:
             recorder = await JobRecorder.start(
                 run_id,
@@ -62,14 +63,33 @@ class ChatRunService:
             raise
 
         task = asyncio.create_task(self._execute(run_key, user_id, payload, recorder, events))
-        self._runs[run_key] = (user_id, task)
+        self._runs[run_key] = (user_id, task, payload)
         return events
 
-    async def sse(self, events: asyncio.Queue, run_id: uuid.UUID):
+    async def sse(self, events: asyncio.Queue, run_id: uuid.UUID, payload: dict):
         """Give the events of a run as SSE. Closing this generator stops the run."""
         run_key = str(run_id)
+        # Generate assistant message ID for the reply
+        assistant_message_id = str(uuid.uuid4())
+        # The user's last message is the one being answered
+        user_message = payload["messages"][-1]
+        # Send message_started event with user message and assistant message ID
+        now = datetime.now(timezone.utc).isoformat()
+        yield _line(
+            "message_started",
+            {
+                "userMessage": {
+                    "id": str(uuid.uuid4()),
+                    "role": user_message["role"],
+                    "content": user_message["content"],
+                    "attachment": None,
+                    "status": "completed",
+                    "createdAt": now,
+                },
+                "assistantMessageId": assistant_message_id,
+            },
+        )
         try:
-            yield _line("started", {"run_id": run_key})
             while True:
                 try:
                     item = await asyncio.wait_for(events.get(), timeout=_KEEPALIVE_SECONDS)
@@ -92,7 +112,7 @@ class ChatRunService:
         return True
 
     async def shutdown(self) -> None:
-        tasks = [task for _, task in self._runs.values() if task]
+        tasks = [task for _, task, _ in self._runs.values() if task]
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
