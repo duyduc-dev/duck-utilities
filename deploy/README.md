@@ -8,7 +8,7 @@ Push to `main` → GitHub Actions builds the images that changed → pushes them
 | https://duckutils-api.wcvmjs.com | backend (Spring) | 8180 |
 | https://duckutils-fcc.wcvmjs.com | free-claude-code | 8182 |
 
-The database and the agent publish no port. Inside the compose network the services use names:
+The agent publishes no port, and the database only on the server's loopback (5434, for the tunnel below). Inside the compose network the services use names:
 `be → agent:8002`, `agent → be:8080`, `agent → fcc:8082`, `be/agent → db:5432`.
 The ports above avoid the ones the other project on the server uses (3000, 8080, 5432).
 
@@ -43,3 +43,15 @@ The ports above avoid the ones the other project on the server uses (3000, 8080,
 The server has about 1.9 GB of RAM and 2 GB of swap, shared with another project. The limits in the compose file
 (be 700m, agent 640m, fcc 320m, db 256m, fe 64m) are ceilings, not what is used at rest. If the host swaps heavily, move the
 agent or the database to another machine, or add RAM.
+
+## Connect to the database from your machine
+
+The database is never exposed to the internet. Open an SSH tunnel and point your DB client at it:
+
+```
+ssh -N -L 5434:127.0.0.1:5434 -i ~/.ssh/duckutils_deploy -p 24700 deploy@103.75.186.156
+```
+
+Client: host `127.0.0.1`, port `5434`, database `duckutils`, user `duckutils`, password = `DB_PASSWORD` in `/opt/duckutils/.env` on the server.
+Schemas: `workspace` (the backend: users, conversations, messages, attachments) and `agent_workspace` (the agent's checkpoints).
+Prefer a read-only role for browsing; edits by hand can break the app.
