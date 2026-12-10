@@ -28,8 +28,16 @@ public class User extends BaseEntity {
     @Column(name = "email", nullable = false, unique = true, length = 255)
     private String email;
 
-    @Column(name = "password_hash", nullable = false, length = 255)
+    /** Null for a user who signs in only with Google. */
+    @Column(name = "password_hash", length = 255)
     private String passwordHash;
+
+    /** The id ("sub") of the user's Google account; null when it is not linked. */
+    @Column(name = "google_sub", unique = true, length = 255)
+    private String googleSub;
+
+    @Column(name = "avatar_url", length = 512)
+    private String avatarUrl;
 
     @Column(name = "first_name", length = 100)
     private String firstName;

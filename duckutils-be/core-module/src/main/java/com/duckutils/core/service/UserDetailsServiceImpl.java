@@ -27,7 +27,8 @@ public class UserDetailsServiceImpl implements UserDetailsService {
         return new AuthenticatedUser(
                 user.getId(),
                 user.getEmail(),
-                user.getPasswordHash(),
+                // A Google-only user has no password; "" never matches, so a password login fails cleanly
+                user.getPasswordHash() == null ? "" : user.getPasswordHash(),
                 Boolean.TRUE.equals(user.getIsActive()),
                 user.getRoles().stream()
                         .map(role -> new SimpleGrantedAuthority(role.getName()))

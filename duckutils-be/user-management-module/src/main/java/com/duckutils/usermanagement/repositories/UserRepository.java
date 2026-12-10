@@ -19,6 +19,12 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query("SELECT u FROM User u LEFT JOIN FETCH u.roles WHERE u.email = :email")
     Optional<User> findByEmailWithRoles(@Param("email") String email);
 
+    @Query("SELECT u FROM User u LEFT JOIN FETCH u.roles WHERE lower(u.email) = lower(:email)")
+    Optional<User> findByEmailIgnoreCaseWithRoles(@Param("email") String email);
+
+    @Query("SELECT u FROM User u LEFT JOIN FETCH u.roles WHERE u.googleSub = :googleSub")
+    Optional<User> findByGoogleSubWithRoles(@Param("googleSub") String googleSub);
+
     @Query("SELECT u FROM User u LEFT JOIN FETCH u.roles WHERE u.id = :id")
     Optional<User> findByIdWithRoles(@Param("id") UUID id);
 }

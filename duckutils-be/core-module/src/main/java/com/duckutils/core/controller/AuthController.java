@@ -2,6 +2,7 @@ package com.duckutils.core.controller;
 
 import com.duckutils.common.dto.response.ResponseDto;
 import com.duckutils.common.dto.response.ResponseStatus;
+import com.duckutils.core.dto.auth.GoogleLoginRequest;
 import com.duckutils.core.dto.auth.LoginRequest;
 import com.duckutils.core.dto.auth.RegisterRequest;
 import com.duckutils.core.dto.auth.TokenResponse;
@@ -41,6 +42,13 @@ public class AuthController {
     @Operation(summary = "Login with email and password")
     public ResponseEntity<ResponseDto<TokenResponse>> login(@Valid @RequestBody LoginRequest request) {
         TokenResponse response = authFacade.login(request);
+        return ResponseEntity.ok(new ResponseDto<>(ResponseStatus.OK, response, "Login successful"));
+    }
+
+    @PostMapping("/google")
+    @Operation(summary = "Login with a Google ID token")
+    public ResponseEntity<ResponseDto<TokenResponse>> loginWithGoogle(@Valid @RequestBody GoogleLoginRequest request) {
+        TokenResponse response = authFacade.loginWithGoogle(request);
         return ResponseEntity.ok(new ResponseDto<>(ResponseStatus.OK, response, "Login successful"));
     }
 

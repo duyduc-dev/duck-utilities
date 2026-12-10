@@ -34,7 +34,8 @@ public enum ResponseStatus {
     UNSUPPORTED_MEDIA_TYPE("415000", "Unsupported Media Type", HttpStatus.UNSUPPORTED_MEDIA_TYPE),
 
     INTERNAL_SERVER_ERROR("500000", "Internal Server Error", HttpStatus.INTERNAL_SERVER_ERROR),
-    EXTERNAL_SERVICE_ERROR("502000", "External service error", HttpStatus.BAD_GATEWAY);
+    EXTERNAL_SERVICE_ERROR("502000", "External service error", HttpStatus.BAD_GATEWAY),
+    SERVICE_UNAVAILABLE("503000", "Service unavailable", HttpStatus.SERVICE_UNAVAILABLE);
 
     private final String code;
     private final String message;
