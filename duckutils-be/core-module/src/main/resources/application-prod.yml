@@ -1,0 +1,26 @@
+# Settings of the production image (SPRING_PROFILES_ACTIVE=prod in the Dockerfile).
+# Real environment variables still win, e.g. LOGGING_LEVEL_COM_DUCKUTILS=DEBUG to look into a problem.
+logging:
+  level:
+    root: INFO
+    com.duckutils: INFO
+    org.springframework.security: INFO
+    org.hibernate.SQL: WARN
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %logger{36} - %msg%n"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+# No public API documentation
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

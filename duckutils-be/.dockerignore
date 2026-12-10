@@ -1,0 +1,22 @@
+# Build output and local state
+**/target
+tmp
+**/tmp
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+
+# VCS and IDE
+.git
+.gitignore
+.idea
+.vscode
+*.iml
+.DS_Store
+
+# Not needed to build
+Dockerfile
+.dockerignore
+**/*.log

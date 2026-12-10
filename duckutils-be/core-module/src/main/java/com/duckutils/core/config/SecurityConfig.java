@@ -56,7 +56,8 @@ public class SecurityConfig {
                                 "/api/auth/refresh",
                                 "/api/auth/logout"
                         ).permitAll()
-                        .requestMatchers("/actuator/**").permitAll()
+                        // Only the health check is open (container health check); metrics and the rest need a login
+                        .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         // Raw file access has no per-user ownership: not for end users
                         .requestMatchers("/api/v1/storage/**").hasAnyRole("SERVICE", "ADMIN")

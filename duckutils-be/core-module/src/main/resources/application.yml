@@ -54,4 +54,5 @@ management:
         include: health,info,metrics,prometheus
   endpoint:
     health:
-      show-details: always
+      # The health check is public: details (database, disk) only for a signed-in user
+      show-details: when-authorized
