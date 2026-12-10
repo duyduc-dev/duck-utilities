@@ -1,0 +1,32 @@
+# secrets and local state
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+tmp/
+upload/
+*.log
+agent.log
+translation.log
+
+# not needed in the image
+tests/
+.git/
+.gitignore
+.github/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+__pycache__/
+*.pyc
+*.egg-info/
+.idea/
+.vscode/
+.DS_Store
+README.md
+Dockerfile
+.dockerignore
+
+# the layout model is added by the build (WITH_LAYOUT_MODEL), never copied from here
+ml-models/

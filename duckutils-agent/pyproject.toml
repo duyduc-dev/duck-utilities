@@ -28,7 +28,6 @@ dependencies = [
     "langchain-core>=0.3",
     "langchain-openai>=0.3",
     "langchain-anthropic>=0.3",
-    "sentence-transformers>=6.1.0,<7.0.0",
     # "free-claude-code>=6.18.3",  # Install from GitHub: pip install git+https://github.com/alishahryar1/free-claude-code
     # PDF Translation Agent
     "pypdfium2>=5,<6",
