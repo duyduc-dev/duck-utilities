@@ -5,7 +5,7 @@ import * as React from "react";
 import { ChatList } from "@/containers/ChatList";
 import { NavMain } from "@/containers/NavMain";
 import { NavUser } from "@/containers/NavUser";
-import { TeamSwitcher } from "@/containers/TeamSwitcher";
+import { BrandHeader } from "@/containers/BrandHeader";
 import {
   Sidebar,
   SidebarContent,
@@ -13,16 +13,9 @@ import {
   SidebarHeader,
   SidebarRail,
 } from "@/components/Sidebar";
-import { ChatCircleIcon, RowsIcon, SquaresFourIcon } from "@phosphor-icons/react";
+import { ChatCircleIcon, SquaresFourIcon } from "@phosphor-icons/react";
 
 const data = {
-  teams: [
-    {
-      name: "DuckUtils",
-      logo: <RowsIcon />,
-      plan: "Free",
-    },
-  ],
   navMain: [
     {
       title: "Chat",
@@ -43,7 +36,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   return (
     <Sidebar collapsible="icon" {...props}>
       <SidebarHeader>
-        <TeamSwitcher teams={data.teams} />
+        <BrandHeader />
       </SidebarHeader>
       <SidebarContent>
         <NavMain items={data.navMain} />

@@ -9,6 +9,8 @@ interface AuthCardProps {
   pending: boolean;
   serverError: string;
   onSubmit: (event: FormEvent) => void;
+  /** Another way to sign in, shown under the form after an "or" divider. */
+  alternative?: ReactNode;
   footer: ReactNode;
   children: ReactNode;
 }
@@ -20,6 +22,7 @@ export function AuthCard({
   pending,
   serverError,
   onSubmit,
+  alternative,
   footer,
   children,
 }: AuthCardProps) {
@@ -44,6 +47,16 @@ export function AuthCard({
             {submitLabel}
           </Button>
         </form>
+        {alternative ? (
+          <>
+            <div role="separator" className="flex items-center gap-3 text-muted-foreground">
+              <span className="h-px flex-1 bg-border" />
+              or
+              <span className="h-px flex-1 bg-border" />
+            </div>
+            {alternative}
+          </>
+        ) : null}
         <p className="text-center text-muted-foreground">{footer}</p>
       </CardContent>
     </Card>

@@ -12,6 +12,13 @@ export function serverMessageFor(error: unknown): string {
   return error.message;
 }
 
+/** Server message for a rejected Google sign-in. */
+export function googleMessageFor(error: unknown): string {
+  if (!(error instanceof ApiError)) return "Something went wrong. Try again.";
+  if (error.code === "403001") return "This account is disabled.";
+  return error.message;
+}
+
 /** The first message for each field. */
 export function buildFieldErrors(issues: ZodError["issues"]): FieldErrors {
   const errors: FieldErrors = {};

@@ -10,6 +10,10 @@ async function startSession(path: string, body: unknown): Promise<void> {
 
 export const login = (values: LoginRequest) => startSession("/auth/login", values);
 
+/** `credential` is the Google ID token; the answer is the same as for a password login. */
+export const loginWithGoogle = (credential: string) =>
+  startSession("/auth/google", { credential });
+
 export const register = (values: RegisterRequest) => startSession("/auth/register", values);
 
 export const fetchCurrentUser = () => apiFetch<User>("/auth/me");

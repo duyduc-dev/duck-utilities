@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AuthCard } from "@/app/Auth/components/AuthCard";
+import { GoogleSignIn } from "@/app/Auth/components/GoogleSignIn";
 import { FormField } from "@/app/Auth/components/FormField";
 import { useLogin } from "@/queries/auth/login";
 import { loginSchema } from "@/app/Auth/service";
@@ -21,6 +22,7 @@ function LoginPage() {
       pending={pending}
       serverError={serverError}
       onSubmit={onSubmit}
+      alternative={<GoogleSignIn />}
       footer={
         <>
           No account?{" "}
