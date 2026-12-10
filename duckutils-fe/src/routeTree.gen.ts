@@ -15,6 +15,7 @@ import { Route as AuthLoginRouteImport } from './routes/_auth/login'
 import { Route as AuthRegisterRouteImport } from './routes/_auth/register'
 import { Route as MainIndexRouteImport } from './routes/_main/index'
 import { Route as MainChatRouteImport } from './routes/_main/chat'
+import { Route as MainToolsIndexRouteImport } from './routes/_main/tools/index'
 import { Route as MainToolsPdfToWordRouteImport } from './routes/_main/tools/pdf-to-word'
 import { Route as MainToolsTranslatePdfRouteImport } from './routes/_main/tools/translate-pdf'
 
@@ -46,6 +47,11 @@ const MainChatRoute = MainChatRouteImport.update({
   path: '/chat',
   getParentRoute: () => MainRoute,
 } as any)
+const MainToolsIndexRoute = MainToolsIndexRouteImport.update({
+  id: '/tools/',
+  path: '/tools/',
+  getParentRoute: () => MainRoute,
+} as any)
 const MainToolsPdfToWordRoute = MainToolsPdfToWordRouteImport.update({
   id: '/tools/pdf-to-word',
   path: '/tools/pdf-to-word',
@@ -64,6 +70,7 @@ export interface FileRoutesByFullPath {
   '/chat': typeof MainChatRoute
   '/tools/pdf-to-word': typeof MainToolsPdfToWordRoute
   '/tools/translate-pdf': typeof MainToolsTranslatePdfRoute
+  '/tools/': typeof MainToolsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof MainIndexRoute
@@ -72,6 +79,7 @@ export interface FileRoutesByTo {
   '/chat': typeof MainChatRoute
   '/tools/pdf-to-word': typeof MainToolsPdfToWordRoute
   '/tools/translate-pdf': typeof MainToolsTranslatePdfRoute
+  '/tools': typeof MainToolsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -83,6 +91,7 @@ export interface FileRoutesById {
   '/_main/': typeof MainIndexRoute
   '/_main/tools/pdf-to-word': typeof MainToolsPdfToWordRoute
   '/_main/tools/translate-pdf': typeof MainToolsTranslatePdfRoute
+  '/_main/tools/': typeof MainToolsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -93,6 +102,7 @@ export interface FileRouteTypes {
     | '/chat'
     | '/tools/pdf-to-word'
     | '/tools/translate-pdf'
+    | '/tools/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -101,6 +111,7 @@ export interface FileRouteTypes {
     | '/chat'
     | '/tools/pdf-to-word'
     | '/tools/translate-pdf'
+    | '/tools'
   id:
     | '__root__'
     | '/_auth'
@@ -111,6 +122,7 @@ export interface FileRouteTypes {
     | '/_main/'
     | '/_main/tools/pdf-to-word'
     | '/_main/tools/translate-pdf'
+    | '/_main/tools/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -162,6 +174,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MainChatRouteImport
       parentRoute: typeof MainRoute
     }
+    '/_main/tools/': {
+      id: '/_main/tools/'
+      path: '/tools'
+      fullPath: '/tools/'
+      preLoaderRoute: typeof MainToolsIndexRouteImport
+      parentRoute: typeof MainRoute
+    }
     '/_main/tools/pdf-to-word': {
       id: '/_main/tools/pdf-to-word'
       path: '/tools/pdf-to-word'
@@ -196,6 +215,7 @@ interface MainRouteChildren {
   MainIndexRoute: typeof MainIndexRoute
   MainToolsPdfToWordRoute: typeof MainToolsPdfToWordRoute
   MainToolsTranslatePdfRoute: typeof MainToolsTranslatePdfRoute
+  MainToolsIndexRoute: typeof MainToolsIndexRoute
 }
 
 const MainRouteChildren: MainRouteChildren = {
@@ -203,6 +223,7 @@ const MainRouteChildren: MainRouteChildren = {
   MainIndexRoute: MainIndexRoute,
   MainToolsPdfToWordRoute: MainToolsPdfToWordRoute,
   MainToolsTranslatePdfRoute: MainToolsTranslatePdfRoute,
+  MainToolsIndexRoute: MainToolsIndexRoute,
 }
 
 const MainRouteWithChildren = MainRoute._addFileChildren(MainRouteChildren)

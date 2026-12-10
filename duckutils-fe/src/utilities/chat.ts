@@ -126,3 +126,19 @@ export function codeFileName(language: string | undefined, index: number): strin
 /** `?id=` of the open chat. */
 export const validateChatSearch = ({ id }: Record<string, unknown>): { id?: string } =>
   typeof id === "string" || typeof id === "number" ? { id: String(id) } : {};
+
+const RELATIVE_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
+  ["day", DAY_MS],
+  ["hour", 60 * 60 * 1000],
+  ["minute", 60 * 1000],
+];
+const relativeFormat = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+
+/** "5 minutes ago", "yesterday", ... for a past time. */
+export function relativeTime(iso: string, now = Date.now()): string {
+  const elapsed = new Date(iso).getTime() - now;
+  for (const [unit, size] of RELATIVE_UNITS) {
+    if (Math.abs(elapsed) >= size) return relativeFormat.format(Math.round(elapsed / size), unit);
+  }
+  return "just now";
+}

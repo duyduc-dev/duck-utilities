@@ -13,10 +13,15 @@ import {
   SidebarHeader,
   SidebarRail,
 } from "@/components/Sidebar";
-import { ChatCircleIcon, SquaresFourIcon } from "@phosphor-icons/react";
+import { ChatCircleIcon, HouseIcon, SquaresFourIcon } from "@phosphor-icons/react";
 
 const data = {
   navMain: [
+    {
+      title: "Dashboard",
+      url: "/",
+      icon: <HouseIcon />,
+    },
     {
       title: "Chat",
       url: "/chat",
@@ -24,9 +29,7 @@ const data = {
     },
     {
       title: "Tools",
-      url: "/",
-      // Tools are reached from this page only, so it stays highlighted inside them.
-      activePrefix: "/tools",
+      url: "/tools",
       icon: <SquaresFourIcon />,
     },
   ],
