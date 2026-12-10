@@ -1,4 +1,4 @@
-import type { ChatModel } from "@/api/chat/models";
+import type { Attachment, ChatModel } from "@/api/chat/models";
 
 export interface PanelFile {
   name: string;
@@ -7,7 +7,7 @@ export interface PanelFile {
 
 export interface SendInput {
   text: string;
-  file?: File;
+  attachments?: Attachment[];
   editMessageId?: string;
 }
 

@@ -1,8 +1,10 @@
-import { useState, type KeyboardEvent } from "react";
-import { ArrowUpIcon, FileTextIcon, PaperclipIcon, StopIcon, XIcon } from "@phosphor-icons/react";
+import { useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
+import { ArrowUpIcon, PaperclipIcon, StopIcon } from "@phosphor-icons/react";
 import type { ModelChoice, SendInput } from "@/app/Chat/models";
 import { Button } from "@/components/Button";
-import { fileProblem } from "@/utilities/jobs";
+import { useAttachmentDrafts } from "@/hooks/useAttachmentDrafts";
+import { ATTACHMENT_ACCEPT } from "@/utilities/attachments";
+import { AttachmentTray } from "./AttachmentTray";
 import { ModelPicker } from "./ModelPicker";
 
 interface ComposerProps {
@@ -26,15 +28,19 @@ export function Composer({
   onStop,
 }: ComposerProps) {
   const [text, setText] = useState(seed);
-  const [file, setFile] = useState<File>();
+  const files = useAttachmentDrafts();
   const [problem, setProblem] = useState("");
-  const canSend = !!text.trim() && !disabled && !!choice.selected;
+  const [dragging, setDragging] = useState(false);
+  const canSend = !!text.trim() && !disabled && !!choice.selected && !files.uploading;
+
+  const attach = (list: File[]) => setProblem(files.add(list));
 
   const submit = () => {
     if (!canSend || streaming) return;
-    onSend({ text: text.trim(), file });
+    onSend({ text: text.trim(), attachments: files.attachments });
     setText("");
-    setFile(undefined);
+    setProblem("");
+    files.clear();
   };
 
   const handleKey = (event: KeyboardEvent) => {
@@ -44,21 +50,46 @@ export function Composer({
     }
   };
 
-  const handlePick = (picked: File | undefined, input: HTMLInputElement) => {
-    if (picked) {
-      const reason = fileProblem(picked);
-      setProblem(reason);
-      setFile(reason ? undefined : picked);
-    }
+  const handlePick = (picked: FileList | null, input: HTMLInputElement) => {
+    if (picked?.length) attach([...picked]);
     // Allows choosing the same file again.
     input.value = "";
+  };
+
+  const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes("Files");
+
+  const handleDrop = (event: DragEvent) => {
+    if (!hasFiles(event)) return;
+    event.preventDefault();
+    setDragging(false);
+    attach([...event.dataTransfer.files]);
+  };
+
+  const handlePaste = (event: ClipboardEvent) => {
+    const images = [...event.clipboardData.files].filter((item) => item.type.startsWith("image/"));
+    if (images.length === 0) return;
+    event.preventDefault();
+    attach(images);
   };
 
   const shownError = problem || error;
 
   return (
     <div className="shrink-0 px-4 pb-4">
-      <div className="mx-auto flex max-w-3xl flex-col gap-2">
+      <div
+        className={`mx-auto flex max-w-3xl flex-col gap-2 rounded-xl ${
+          dragging ? "outline-2 outline-offset-4 outline-ring outline-dashed" : ""
+        }`}
+        onDragOver={(event) => {
+          if (!hasFiles(event)) return;
+          event.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
+        }}
+        onDrop={handleDrop}
+      >
         {shownError ? (
           <div
             role="alert"
@@ -67,20 +98,7 @@ export function Composer({
             {shownError}
           </div>
         ) : null}
-        {file ? (
-          <span className="inline-flex max-w-full items-center gap-2 self-start rounded-lg bg-muted py-1 pr-1 pl-2 text-xs">
-            <FileTextIcon aria-hidden className="size-3.5 shrink-0" />
-            <span className="truncate">{file.name}</span>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label="Remove attachment"
-              onClick={() => setFile(undefined)}
-            >
-              <XIcon aria-hidden />
-            </Button>
-          </span>
-        ) : null}
+        <AttachmentTray drafts={files.drafts} onRemove={files.remove} />
         <textarea
           aria-label="Message"
           rows={1}
@@ -88,17 +106,19 @@ export function Composer({
           value={text}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={handleKey}
+          onPaste={handlePaste}
           className="min-h-[42px] max-h-32 w-full resize-none overflow-y-auto rounded-xl border border-border bg-card px-3 py-2.5 text-sm leading-5 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 [field-sizing:content]"
         />
         <div className="grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-1 sm:grid-cols-[1fr_auto_1fr]">
           <label className="relative inline-flex size-8 cursor-pointer items-center justify-center rounded-lg hover:bg-muted has-focus-visible:ring-2 has-focus-visible:ring-ring">
             <PaperclipIcon aria-hidden className="size-4" />
-            <span className="sr-only">Attach a PDF</span>
+            <span className="sr-only">Attach images or files</span>
             <input
               type="file"
-              accept="application/pdf"
+              multiple
+              accept={ATTACHMENT_ACCEPT}
               className="absolute inset-0 size-full cursor-pointer opacity-0"
-              onChange={(event) => handlePick(event.target.files?.[0], event.target)}
+              onChange={(event) => handlePick(event.target.files, event.target)}
             />
           </label>
           <p className="col-span-2 row-start-2 text-center text-xs text-muted-foreground sm:col-span-1 sm:col-start-2 sm:row-start-1">

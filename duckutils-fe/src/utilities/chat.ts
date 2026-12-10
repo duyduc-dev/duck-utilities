@@ -1,4 +1,4 @@
-import type { ChatEvent, ChatMessage, ChatSummary } from "@/api/chat/models";
+import type { Attachment, ChatEvent, ChatMessage, ChatSummary } from "@/api/chat/models";
 
 export const GROUP_ORDER = ["Today", "Yesterday", "Previous 7 days", "Older"] as const;
 export type ChatGroup = (typeof GROUP_ORDER)[number];
@@ -31,6 +31,12 @@ export function groupChats(chats: ChatSummary[], now = new Date()): ChatSection[
 export const isWriting = (message: ChatMessage) =>
   message.status === "streaming" || message.status === "running";
 
+/** A message from the server with `attachments` always an array (older builds sent `attachment: null`). */
+export function normalizeMessage(message: ChatMessage): ChatMessage {
+  const { attachments } = message as Partial<ChatMessage>;
+  return { ...message, attachments: Array.isArray(attachments) ? attachments : [] };
+}
+
 export const PENDING_USER_ID = "pending-user";
 export const PENDING_ASSISTANT_ID = "pending-assistant";
 
@@ -38,13 +44,13 @@ export function pendingMessage(
   id: string,
   role: ChatMessage["role"],
   content: string,
-  attachmentName?: string,
+  attachments: Attachment[] = [],
 ): ChatMessage {
   return {
     id,
     role,
     content,
-    attachment: attachmentName ? { name: attachmentName } : null,
+    attachments,
     status: role === "assistant" ? "streaming" : "completed",
     createdAt: new Date().toISOString(),
   };
@@ -61,7 +67,8 @@ export function applyEvent(messages: ChatMessage[], event: ChatEvent): ChatMessa
   switch (event.type) {
     case "message_started":
       return messages.map((message) => {
-        if (message.id === PENDING_USER_ID && event.userMessage) return event.userMessage;
+        if (message.id === PENDING_USER_ID && event.userMessage)
+          return normalizeMessage(event.userMessage);
         if (message.id === PENDING_ASSISTANT_ID)
           return { ...message, id: event.assistantMessageId };
         return message;
@@ -74,7 +81,7 @@ export function applyEvent(messages: ChatMessage[], event: ChatEvent): ChatMessa
       );
     case "completed":
       return messages.map((message) =>
-        message.status === "streaming" ? event.assistantMessage : message,
+        message.status === "streaming" ? normalizeMessage(event.assistantMessage) : message,
       );
     case "error":
       return messages.map((message) =>

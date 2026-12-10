@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { stopChat, streamMessage, streamRegenerate } from "@/api/chat";
-import type { Chat, ChatEvent, ChatMessage, SendMessageRequest } from "@/api/chat/models";
+import type { Attachment, Chat, ChatEvent, ChatMessage, SendMessageRequest } from "@/api/chat/models";
 import { ApiError } from "@/lib/http";
 import { chatKey, LIST_KEY } from "@/queries/chat/service";
 import {
@@ -15,7 +15,7 @@ import {
 
 export interface SendInput extends SendMessageRequest {
   /** Shown at once, before the server confirms the message. */
-  attachmentName?: string;
+  attachments?: Attachment[];
 }
 
 const STOP_GRACE_MS = 3000;
@@ -57,7 +57,11 @@ export function useChatStream(openChatId: string | undefined) {
     if (event.type === "title") {
       queryClient.setQueryData<Chat>(
         chatKey(chatId),
-        (chat) => chat && { ...chat, title: event.title },
+        (chat) => {
+          if (chat) return { ...chat, title: event.title };
+          // Cache entry doesn't exist yet (useChat hasn't fetched); create minimal chat
+          return { id: chatId, title: event.title, messages: [] };
+        },
       );
       void queryClient.invalidateQueries({ queryKey: LIST_KEY });
     } else if (event.type === "error") {
@@ -94,12 +98,12 @@ export function useChatStream(openChatId: string | undefined) {
     void queryClient.invalidateQueries({ queryKey: LIST_KEY });
   };
 
-  const send = (chatId: string, { attachmentName, ...body }: SendInput) =>
+  const send = (chatId: string, { attachments, ...body }: SendInput) =>
     run(
       chatId,
       (messages) => [
         ...(body.editMessageId ? messagesBefore(messages, body.editMessageId) : messages),
-        pendingMessage(PENDING_USER_ID, "user", body.content, attachmentName),
+        pendingMessage(PENDING_USER_ID, "user", body.content, attachments),
         pendingMessage(PENDING_ASSISTANT_ID, "assistant", ""),
       ],
       (signal) => streamMessage(chatId, body, signal),

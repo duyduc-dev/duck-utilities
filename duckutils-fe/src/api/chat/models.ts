@@ -20,7 +20,7 @@ export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
-  attachment: { name: string } | null;
+  attachments: Attachment[];
   status: MessageStatus;
   createdAt: string;
 }
@@ -34,12 +34,15 @@ export interface Chat {
 export interface Attachment {
   id: string;
   fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  kind: "image" | "file";
 }
 
 export interface SendMessageRequest {
   content: string;
   modelId: string;
-  attachmentId?: string;
+  attachmentIds?: string[];
   editMessageId?: string;
 }
 

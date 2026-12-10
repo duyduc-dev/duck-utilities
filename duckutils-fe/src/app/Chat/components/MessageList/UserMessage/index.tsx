@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { CheckIcon, CopyIcon, FileTextIcon, PencilSimpleIcon } from "@phosphor-icons/react";
+import { CheckIcon, CopyIcon, PencilSimpleIcon } from "@phosphor-icons/react";
 import type { ChatMessage } from "@/api/chat/models";
 import { Button } from "@/components/Button";
 import { useCopy } from "@/hooks/useCopy";
+import { AttachmentGrid } from "./AttachmentGrid";
 
 interface UserMessageProps {
   message: ChatMessage;
@@ -13,6 +14,7 @@ interface UserMessageProps {
 export function UserMessage({ message, busy, onEdit }: UserMessageProps) {
   const [draft, setDraft] = useState<string | null>(null);
   const { copied, copy } = useCopy();
+  const attachments = message.attachments ?? [];
 
   const handleSave = () => {
     const text = draft?.trim();
@@ -46,12 +48,7 @@ export function UserMessage({ message, busy, onEdit }: UserMessageProps) {
 
   return (
     <div className="flex flex-col items-end gap-1">
-      {message.attachment ? (
-        <span className="inline-flex max-w-[85%] items-center gap-2 rounded-lg bg-muted px-2 py-1">
-          <FileTextIcon aria-hidden className="size-3.5 shrink-0" />
-          <span className="truncate">{message.attachment.name}</span>
-        </span>
-      ) : null}
+      {attachments.length > 0 ? <AttachmentGrid attachments={attachments} /> : null}
       <div className="max-w-[85%] rounded-2xl bg-muted px-3.5 py-2.5 leading-relaxed wrap-anywhere whitespace-pre-wrap">
         {message.content}
       </div>

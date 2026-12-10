@@ -10,7 +10,6 @@ import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { useChat } from "@/queries/chat/detail";
 import { useCreateChat } from "@/queries/chat/create";
 import { useModels } from "@/queries/chat/models";
-import { useUploadAttachment } from "@/queries/chat/attachment";
 
 interface ChatPageProps {
   /** The open chat; none means a new one, created with the first message. */
@@ -22,7 +21,6 @@ interface ChatPageProps {
 export function ChatPage({ chatId, onOpen, onNew }: ChatPageProps) {
   const stream = useChatStream(chatId);
   const createChat = useCreateChat();
-  const uploadAttachment = useUploadAttachment();
   const chat = useChat(chatId);
   const models = useModels();
   const [storedModel, setStoredModel] = useLocalStorage<string | null>(MODEL_STORAGE_KEY, null);
@@ -35,7 +33,7 @@ export function ChatPage({ chatId, onOpen, onNew }: ChatPageProps) {
     onPick: setStoredModel,
   };
 
-  const handleSend = async ({ text, file, editMessageId }: SendInput) => {
+  const handleSend = async ({ text, attachments, editMessageId }: SendInput) => {
     if (!choice.selected) return;
     const selected = choice.selected;
     setSendError("");
@@ -46,14 +44,11 @@ export function ChatPage({ chatId, onOpen, onNew }: ChatPageProps) {
           id = (await createChat.mutateAsync()).id;
           onOpen(id);
         }
-        const attachment = file
-          ? await uploadAttachment.mutateAsync({ chatId: id, file })
-          : undefined;
         void stream.send(id, {
           content: text,
           modelId: selected.id,
-          attachmentId: attachment?.id,
-          attachmentName: attachment?.fileName,
+          attachmentIds: attachments?.map((attachment) => attachment.id),
+          attachments,
           editMessageId,
         });
       }),
