@@ -1,0 +1,121 @@
+import type { ChatEvent, ChatMessage, ChatSummary } from "@/api/chat/models";
+
+export const GROUP_ORDER = ["Today", "Yesterday", "Previous 7 days", "Older"] as const;
+export type ChatGroup = (typeof GROUP_ORDER)[number];
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function groupOf(iso: string, now = new Date()): ChatGroup {
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const time = new Date(iso).getTime();
+  if (time >= startOfToday) return "Today";
+  if (time >= startOfToday - DAY_MS) return "Yesterday";
+  if (time >= startOfToday - 7 * DAY_MS) return "Previous 7 days";
+  return "Older";
+}
+
+export interface ChatSection {
+  label: ChatGroup;
+  chats: ChatSummary[];
+}
+
+/** The server's newest-first list, split into dated sections (empty ones left out). */
+export function groupChats(chats: ChatSummary[], now = new Date()): ChatSection[] {
+  return GROUP_ORDER.map((label) => ({
+    label,
+    chats: chats.filter((chat) => groupOf(chat.updatedAt, now) === label),
+  })).filter((section) => section.chats.length > 0);
+}
+
+/** A reply is still being written, here or (after a reload) on the server. */
+export const isWriting = (message: ChatMessage) =>
+  message.status === "streaming" || message.status === "running";
+
+export const PENDING_USER_ID = "pending-user";
+export const PENDING_ASSISTANT_ID = "pending-assistant";
+
+export function pendingMessage(
+  id: string,
+  role: ChatMessage["role"],
+  content: string,
+  attachmentName?: string,
+): ChatMessage {
+  return {
+    id,
+    role,
+    content,
+    attachment: attachmentName ? { name: attachmentName } : null,
+    status: role === "assistant" ? "streaming" : "completed",
+    createdAt: new Date().toISOString(),
+  };
+}
+
+/** Messages before the one with this id (all of them if it is not found). */
+export function messagesBefore(messages: ChatMessage[], id: string): ChatMessage[] {
+  const at = messages.findIndex((message) => message.id === id);
+  return at === -1 ? messages : messages.slice(0, at);
+}
+
+/** The messages after one stream event. */
+export function applyEvent(messages: ChatMessage[], event: ChatEvent): ChatMessage[] {
+  switch (event.type) {
+    case "message_started":
+      return messages.map((message) => {
+        if (message.id === PENDING_USER_ID && event.userMessage) return event.userMessage;
+        if (message.id === PENDING_ASSISTANT_ID)
+          return { ...message, id: event.assistantMessageId };
+        return message;
+      });
+    case "delta":
+      return messages.map((message) =>
+        message.status === "streaming"
+          ? { ...message, content: message.content + event.text }
+          : message,
+      );
+    case "completed":
+      return messages.map((message) =>
+        message.status === "streaming" ? event.assistantMessage : message,
+      );
+    case "error":
+      return messages.map((message) =>
+        message.status === "streaming" ? { ...message, status: "failed" } : message,
+      );
+    default:
+      return messages;
+  }
+}
+
+/** Whatever is still streaming stops where it is. */
+export function settle(messages: ChatMessage[], status: "stopped" | "failed"): ChatMessage[] {
+  return messages.map((message) => (isWriting(message) ? { ...message, status } : message));
+}
+
+/** Fenced code blocks with a file-like name for the side panel. */
+export function codeFileName(language: string | undefined, index: number): string {
+  const extensions: Record<string, string> = {
+    python: "py",
+    py: "py",
+    javascript: "js",
+    js: "js",
+    typescript: "ts",
+    ts: "ts",
+    tsx: "tsx",
+    json: "json",
+    bash: "sh",
+    sh: "sh",
+    html: "html",
+    css: "css",
+    sql: "sql",
+    java: "java",
+    go: "go",
+    rust: "rs",
+    yaml: "yml",
+    markdown: "md",
+  };
+  const ext = (language && extensions[language.toLowerCase()]) || "txt";
+  return `snippet${index > 0 ? index + 1 : ""}.${ext}`;
+}
+
+/** `?id=` of the open chat. */
+export const validateChatSearch = ({ id }: Record<string, unknown>): { id?: string } =>
+  typeof id === "string" || typeof id === "number" ? { id: String(id) } : {};

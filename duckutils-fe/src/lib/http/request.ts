@@ -7,8 +7,9 @@ interface Envelope<T> {
   data?: T;
 }
 
-export const createHttp = () =>
-  axios.create({ baseURL: import.meta.env.VITE_API_URL ?? "http://localhost:8080/api" });
+export const API_URL: string = import.meta.env.VITE_API_URL ?? "http://localhost:8080/api";
+
+export const createHttp = () => axios.create({ baseURL: API_URL });
 
 export async function toApiError({ response }: AxiosError): Promise<ApiError> {
   if (!response) return new ApiError(0, "", "Cannot reach the server. Try again.");

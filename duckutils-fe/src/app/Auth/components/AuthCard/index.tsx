@@ -32,7 +32,10 @@ export function AuthCard({
         </div>
         <form onSubmit={onSubmit} noValidate className="flex flex-col gap-3.5">
           {serverError ? (
-            <div role="alert" className="rounded-lg border border-destructive px-2.5 py-2 text-destructive">
+            <div
+              role="alert"
+              className="rounded-lg border border-destructive px-2.5 py-2 text-destructive"
+            >
               {serverError}
             </div>
           ) : null}

@@ -1,0 +1,82 @@
+import { useState } from "react";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { MagnifyingGlassIcon, PlusIcon } from "@phosphor-icons/react";
+import {
+  SidebarGroup,
+  SidebarGroupLabel,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+} from "@/components/Sidebar";
+import { Skeleton } from "@/components/Skeleton";
+import { ChatListItem } from "@/containers/ChatList/ChatListItem";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useChats } from "@/queries/chat/list";
+import { groupChats } from "@/utilities/chat";
+
+/** The chats of the signed-in user, searchable and grouped by day. Hidden when the sidebar is icons only. */
+export function ChatList() {
+  const [query, setQuery] = useState("");
+  const search = useDebouncedValue(query.trim(), 300);
+  const { data: chats, error, isPending } = useChats(search);
+  const openId = useSearch({ strict: false, select: (s) => (s as { id?: string }).id });
+  const navigate = useNavigate();
+
+  const handleDeleted = (id: string) => {
+    if (id === openId) void navigate({ to: "/chat", search: {} });
+  };
+
+  const sections = chats ? groupChats(chats) : [];
+
+  return (
+    <SidebarGroup className="min-h-0 flex-1 group-data-[collapsible=icon]:hidden">
+      <SidebarMenu>
+        <SidebarMenuItem>
+          <SidebarMenuButton render={<Link to="/chat" search={{}} />}>
+            <PlusIcon />
+            <span>New chat</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      </SidebarMenu>
+      <label className="mt-2 flex h-8 items-center gap-2 rounded-lg border bg-background px-2">
+        <MagnifyingGlassIcon aria-hidden className="size-3.5 shrink-0" />
+        <input
+          type="search"
+          aria-label="Search chats"
+          placeholder="Search chats"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          className="min-w-0 flex-1 bg-transparent text-xs outline-none"
+        />
+      </label>
+      <div className="mt-1 min-h-0 flex-1 overflow-y-auto">
+        {isPending ? <Skeleton className="mt-2 h-16 w-full" aria-label="Loading chats" /> : null}
+        {error ? (
+          <p role="alert" className="px-2 py-3 text-destructive">
+            {error.message}
+          </p>
+        ) : null}
+        {chats?.length === 0 ? (
+          <p className="mt-2 rounded-xl border border-dashed px-3 py-6 text-center text-muted-foreground">
+            {search ? "No chats match your search." : "Your chats will appear here."}
+          </p>
+        ) : null}
+        {sections.map((section) => (
+          <div key={section.label}>
+            <SidebarGroupLabel>{section.label}</SidebarGroupLabel>
+            <SidebarMenu>
+              {section.chats.map((chat) => (
+                <ChatListItem
+                  key={chat.id}
+                  chat={chat}
+                  selected={chat.id === openId}
+                  onDeleted={handleDeleted}
+                />
+              ))}
+            </SidebarMenu>
+          </div>
+        ))}
+      </div>
+    </SidebarGroup>
+  );
+}

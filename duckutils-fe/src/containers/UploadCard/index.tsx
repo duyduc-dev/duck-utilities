@@ -42,7 +42,10 @@ export function UploadCard({
       <CardContent className="flex flex-col gap-4">
         <FileDropZone fileName={file?.name} readyHint={readyHint} onPick={handlePick} />
         {error ? (
-          <div role="alert" className="rounded-lg border border-destructive px-2.5 py-2 text-destructive">
+          <div
+            role="alert"
+            className="rounded-lg border border-destructive px-2.5 py-2 text-destructive"
+          >
             {error}
           </div>
         ) : null}

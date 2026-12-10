@@ -14,6 +14,7 @@ import { Route as MainRouteImport } from './routes/_main'
 import { Route as AuthLoginRouteImport } from './routes/_auth/login'
 import { Route as AuthRegisterRouteImport } from './routes/_auth/register'
 import { Route as MainIndexRouteImport } from './routes/_main/index'
+import { Route as MainChatRouteImport } from './routes/_main/chat'
 import { Route as MainToolsPdfToWordRouteImport } from './routes/_main/tools/pdf-to-word'
 import { Route as MainToolsTranslatePdfRouteImport } from './routes/_main/tools/translate-pdf'
 
@@ -40,6 +41,11 @@ const MainIndexRoute = MainIndexRouteImport.update({
   path: '/',
   getParentRoute: () => MainRoute,
 } as any)
+const MainChatRoute = MainChatRouteImport.update({
+  id: '/chat',
+  path: '/chat',
+  getParentRoute: () => MainRoute,
+} as any)
 const MainToolsPdfToWordRoute = MainToolsPdfToWordRouteImport.update({
   id: '/tools/pdf-to-word',
   path: '/tools/pdf-to-word',
@@ -55,6 +61,7 @@ export interface FileRoutesByFullPath {
   '/': typeof MainIndexRoute
   '/login': typeof AuthLoginRoute
   '/register': typeof AuthRegisterRoute
+  '/chat': typeof MainChatRoute
   '/tools/pdf-to-word': typeof MainToolsPdfToWordRoute
   '/tools/translate-pdf': typeof MainToolsTranslatePdfRoute
 }
@@ -62,6 +69,7 @@ export interface FileRoutesByTo {
   '/': typeof MainIndexRoute
   '/login': typeof AuthLoginRoute
   '/register': typeof AuthRegisterRoute
+  '/chat': typeof MainChatRoute
   '/tools/pdf-to-word': typeof MainToolsPdfToWordRoute
   '/tools/translate-pdf': typeof MainToolsTranslatePdfRoute
 }
@@ -71,6 +79,7 @@ export interface FileRoutesById {
   '/_main': typeof MainRouteWithChildren
   '/_auth/login': typeof AuthLoginRoute
   '/_auth/register': typeof AuthRegisterRoute
+  '/_main/chat': typeof MainChatRoute
   '/_main/': typeof MainIndexRoute
   '/_main/tools/pdf-to-word': typeof MainToolsPdfToWordRoute
   '/_main/tools/translate-pdf': typeof MainToolsTranslatePdfRoute
@@ -78,16 +87,27 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/login' | '/register' | '/tools/pdf-to-word' | '/tools/translate-pdf'
+    | '/'
+    | '/login'
+    | '/register'
+    | '/chat'
+    | '/tools/pdf-to-word'
+    | '/tools/translate-pdf'
   fileRoutesByTo: FileRoutesByTo
   to:
-    '/' | '/login' | '/register' | '/tools/pdf-to-word' | '/tools/translate-pdf'
+    | '/'
+    | '/login'
+    | '/register'
+    | '/chat'
+    | '/tools/pdf-to-word'
+    | '/tools/translate-pdf'
   id:
     | '__root__'
     | '/_auth'
     | '/_main'
     | '/_auth/login'
     | '/_auth/register'
+    | '/_main/chat'
     | '/_main/'
     | '/_main/tools/pdf-to-word'
     | '/_main/tools/translate-pdf'
@@ -135,6 +155,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MainIndexRouteImport
       parentRoute: typeof MainRoute
     }
+    '/_main/chat': {
+      id: '/_main/chat'
+      path: '/chat'
+      fullPath: '/chat'
+      preLoaderRoute: typeof MainChatRouteImport
+      parentRoute: typeof MainRoute
+    }
     '/_main/tools/pdf-to-word': {
       id: '/_main/tools/pdf-to-word'
       path: '/tools/pdf-to-word'
@@ -165,12 +192,14 @@ const AuthRouteChildren: AuthRouteChildren = {
 const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
 
 interface MainRouteChildren {
+  MainChatRoute: typeof MainChatRoute
   MainIndexRoute: typeof MainIndexRoute
   MainToolsPdfToWordRoute: typeof MainToolsPdfToWordRoute
   MainToolsTranslatePdfRoute: typeof MainToolsTranslatePdfRoute
 }
 
 const MainRouteChildren: MainRouteChildren = {
+  MainChatRoute: MainChatRoute,
   MainIndexRoute: MainIndexRoute,
   MainToolsPdfToWordRoute: MainToolsPdfToWordRoute,
   MainToolsTranslatePdfRoute: MainToolsTranslatePdfRoute,

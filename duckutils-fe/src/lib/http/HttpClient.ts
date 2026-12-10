@@ -35,7 +35,7 @@ async function rotateTokens(staleAccessToken: string): Promise<string> {
 }
 
 /** One refresh at a time, shared by every caller in this tab and locked across tabs. */
-function refreshAccessToken(staleAccessToken: string): Promise<string> {
+export function refreshAccessToken(staleAccessToken: string): Promise<string> {
   refreshing ??= (
     navigator.locks
       ? navigator.locks.request("duckutils-auth-refresh", () => rotateTokens(staleAccessToken))
