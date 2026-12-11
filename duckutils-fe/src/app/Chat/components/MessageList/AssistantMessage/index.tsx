@@ -2,7 +2,9 @@ import { ArrowClockwiseIcon, CheckIcon, CopyIcon } from "@phosphor-icons/react";
 import type { ChatMessage } from "@/api/chat/models";
 import type { PanelFile } from "@/app/Chat/models";
 import { Markdown } from "@/app/Chat/components/Markdown";
+import { FileChip } from "@/app/Chat/components/MessageList/UserMessage/AttachmentGrid";
 import { Button } from "@/components/Button";
+import { ToolCalls } from "@/app/Chat/components/MessageList/AssistantMessage/ToolCalls";
 import { useCopy } from "@/hooks/useCopy";
 import { isWriting } from "@/utilities/chat";
 
@@ -31,7 +33,15 @@ export function AssistantMessage({
   return (
     <div className="flex items-start">
       <div className="flex min-w-0 flex-1 flex-col gap-3">
+        {message.toolCalls?.length ? <ToolCalls calls={message.toolCalls} /> : null}
         {message.content ? <Markdown onOpenFile={onOpenFile}>{message.content}</Markdown> : null}
+        {message.attachments.length > 0 ? (
+          <div className="flex flex-wrap gap-1.5">
+            {message.attachments.map((file) => (
+              <FileChip key={file.id} file={file} />
+            ))}
+          </div>
+        ) : null}
         {streaming ? (
           <span
             aria-label="Writing"

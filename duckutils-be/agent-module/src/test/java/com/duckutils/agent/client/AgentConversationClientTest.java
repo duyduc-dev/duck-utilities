@@ -114,6 +114,28 @@ class AgentConversationClientTest {
     }
 
     @Test
+    void streamReplyPassesToolEventsOn() {
+        String body = sse(
+                event("tool_call", "{\"tool\":\"calculator\",\"args\":{\"expression\":\"6*7\"}}"),
+                event("tool_result", "{\"tool\":\"calculator\",\"ok\":true,\"result\":\"42\"}"),
+                event("delta", "{\"text\":\"42\"}"),
+                event("completed", "{\"run_id\":\"r\",\"finish_reason\":\"stop\"}"));
+        List<String> deltas = new ArrayList<>();
+        List<String> toolEvents = new ArrayList<>();
+        List<java.util.Map<String, Object>> toolData = new ArrayList<>();
+
+        client(HttpStatus.OK, MediaType.TEXT_EVENT_STREAM, body).streamReply(reply(null), deltas::add, (name, data) -> {
+            toolEvents.add(name);
+            toolData.add(data);
+        });
+
+        assertThat(toolEvents).containsExactly("tool_call", "tool_result");
+        assertThat(toolData.get(0)).containsEntry("tool", "calculator");
+        assertThat(toolData.get(1)).containsEntry("ok", true).containsEntry("result", "42");
+        assertThat(deltas).containsExactly("42");
+    }
+
+    @Test
     void theRequestBodyHasRunIdMessagesAndOnlyAKnownModel() {
         AgentReplyRequest withModel = reply("m");
         var body = AgentConversationClient.replyBody(withModel);

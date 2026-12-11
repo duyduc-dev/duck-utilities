@@ -5,8 +5,10 @@ import com.duckutils.agent.dto.ModelResponse;
 import com.duckutils.agent.exception.AgentCallException;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 /** What the conversation feature needs from the agent service. */
@@ -21,7 +23,17 @@ public interface ConversationAgent {
      *
      * @throws AgentCallException when the agent fails or cannot be reached
      */
-    void streamReply(AgentReplyRequest request, Consumer<String> onDelta);
+    default void streamReply(AgentReplyRequest request, Consumer<String> onDelta) {
+        streamReply(request, onDelta, (event, data) -> {
+        });
+    }
+
+    /**
+     * Like {@link #streamReply(AgentReplyRequest, Consumer)}, and also calls {@code onToolEvent}
+     * with the name ({@code tool_call}, {@code tool_result} or {@code file}, a file made for the user)
+     * and the fields of each event.
+     */
+    void streamReply(AgentReplyRequest request, Consumer<String> onDelta, BiConsumer<String, Map<String, Object>> onToolEvent);
 
     /** A short title for a conversation that starts with {@code firstMessage}; empty when unavailable. */
     Optional<String> suggestTitle(UUID userId, String firstMessage, String modelId);

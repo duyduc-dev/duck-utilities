@@ -139,6 +139,35 @@ class ConversationAttachmentServiceImplTest {
     }
 
     @Test
+    void addGeneratedAttachesAFileOfTheAgentToTheReply() {
+        UUID messageId = UUID.randomUUID();
+        String path = "df722dd207a94e70b05743fc72782f9f_76b36f35-4331-4746-b1b2-46bd959c5d96.pdf"; // the agent adds the run id
+        when(storage.getObject(bucketId, path))
+                .thenReturn(com.duckutils.storage.dto.ObjectResponse.builder().sizeBytes(2048L).build());
+
+        AttachmentResponse made = service.addGenerated(
+                userId, messageId, "paper (vi).pdf", path, "application/pdf").info();
+
+        var saved = ArgumentCaptor.forClass(AgentConversationAttachment.class);
+        verify(attachments).saveAndFlush(saved.capture());
+        assertThat(saved.getValue().getMessageId()).isEqualTo(messageId);
+        assertThat(saved.getValue().getUserId()).isEqualTo(userId);
+        assertThat(saved.getValue().getStoragePath()).isEqualTo(path);
+        assertThat(made.fileName()).isEqualTo("paper (vi).pdf");
+        assertThat(made.sizeBytes()).isEqualTo(2048L);
+    }
+
+    @Test
+    void addGeneratedRefusesAPathThatIsNotAPlainFileName() {
+        for (String path : new String[]{"../secret.pdf", "folder/a.pdf", "", "a.pdf/../b", null}) {
+            assertThatThrownBy(() -> service.addGenerated(userId, UUID.randomUUID(), "a.pdf", path, "application/pdf"))
+                    .isInstanceOf(ApiException.class);
+        }
+
+        verify(attachments, never()).saveAndFlush(any(AgentConversationAttachment.class));
+    }
+
+    @Test
     void uploadAcceptsAFileOfExactlyTheLimit() throws Exception {
         byte[] exact = new byte[(int) ConversationAttachmentService.MAX_BYTES];
         java.util.Arrays.fill(exact, (byte) 'a');

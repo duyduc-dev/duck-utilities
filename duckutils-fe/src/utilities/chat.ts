@@ -79,6 +79,37 @@ export function applyEvent(messages: ChatMessage[], event: ChatEvent): ChatMessa
           ? { ...message, content: message.content + event.text }
           : message,
       );
+    case "tool_call":
+      return messages.map((message) =>
+        message.status === "streaming"
+          ? {
+              ...message,
+              toolCalls: [
+                ...(message.toolCalls ?? []),
+                {
+                  id: `${message.id}-tool-${(message.toolCalls ?? []).length}`,
+                  tool: event.tool,
+                  args: event.args,
+                  status: "running",
+                },
+              ],
+            }
+          : message,
+      );
+    case "tool_result":
+      return messages.map((message) => {
+        if (message.status !== "streaming") return message;
+        // Tools run one after another: the result belongs to the first one still running.
+        const calls = message.toolCalls ?? [];
+        const at = calls.findIndex((call) => call.tool === event.tool && call.status === "running");
+        if (at === -1) return message;
+        return {
+          ...message,
+          toolCalls: calls.map((call, index) =>
+            index === at ? { ...call, status: event.ok ? "done" : "failed" } : call,
+          ),
+        };
+      });
     case "completed":
       return messages.map((message) =>
         message.status === "streaming" ? normalizeMessage(event.assistantMessage) : message,

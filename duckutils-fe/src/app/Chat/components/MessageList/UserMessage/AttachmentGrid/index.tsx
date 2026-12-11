@@ -60,7 +60,7 @@ function Thumbnail({ image }: { image: Attachment }) {
   );
 }
 
-function FileChip({ file }: { file: Attachment }) {
+export function FileChip({ file }: { file: Attachment }) {
   const [problem, setProblem] = useState(false);
 
   const download = async () => {

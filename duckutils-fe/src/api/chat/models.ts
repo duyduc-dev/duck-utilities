@@ -16,6 +16,14 @@ export interface ChatSummary {
  */
 export type MessageStatus = "completed" | "stopped" | "failed" | "running" | "streaming";
 
+export interface ToolCall {
+  id: string;
+  tool: string;
+  args: Record<string, unknown>;
+  /** "running" until the result arrives. Shown while the reply is written; the server does not save it. */
+  status: "running" | "done" | "failed";
+}
+
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
@@ -23,6 +31,7 @@ export interface ChatMessage {
   attachments: Attachment[];
   status: MessageStatus;
   createdAt: string;
+  toolCalls?: ToolCall[];
 }
 
 export interface Chat {
@@ -50,6 +59,8 @@ export interface SendMessageRequest {
 export type ChatEvent =
   | { type: "message_started"; userMessage?: ChatMessage; assistantMessageId: string }
   | { type: "delta"; text: string }
+  | { type: "tool_call"; tool: string; args: Record<string, unknown> }
+  | { type: "tool_result"; tool: string; ok: boolean; result: string }
   | { type: "completed"; assistantMessage: ChatMessage }
   | { type: "title"; title: string }
   | { type: "error"; message: string };

@@ -6,6 +6,7 @@ import com.duckutils.agent.dto.AttachmentDownload;
 import com.duckutils.agent.dto.AttachmentResponse;
 import com.duckutils.agent.dto.AttachmentView;
 import com.duckutils.agent.entities.AgentConversationAttachment;
+import com.duckutils.agent.enums.AttachmentKind;
 import com.duckutils.agent.repositories.AgentConversationAttachmentRepository;
 import com.duckutils.agent.services.ConversationAttachmentService;
 import com.duckutils.common.dto.response.ResponseStatus;
@@ -32,6 +33,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * The attachment rows hold the metadata of each file; the storage module only keeps the bytes, in the
@@ -46,6 +48,9 @@ public class ConversationAttachmentServiceImpl implements ConversationAttachment
     private final StorageService storage;
     private final TransactionTemplate transaction;
     private final ConversationProperties properties;
+
+    /** {name}.{ext}: what the agent names the files it makes, e.g. {run id}_{uuid}.pdf. */
+    private static final Pattern GENERATED_PATH = Pattern.compile("[A-Za-z0-9_-]{1,100}\\.[a-z0-9]{1,10}");
 
     private volatile UUID bucketId;
 
@@ -130,6 +135,28 @@ public class ConversationAttachmentServiceImpl implements ConversationAttachment
             }
         }
         return ofMessages(List.of(messageId)).getOrDefault(messageId, List.of());
+    }
+
+    @Override
+    public AttachmentView addGenerated(
+            UUID userId, UUID messageId, String fileName, String storagePath, String contentType) {
+        // the name comes from the agent, but it is checked all the same: no folders, nothing but a name
+        if (storagePath == null || !GENERATED_PATH.matcher(storagePath).matches()) {
+            throw badRequest("storagePath: not a plain file name");
+        }
+        long size = storage.getObject(bucketId(), storagePath).getSizeBytes();
+
+        AgentConversationAttachment attachment = new AgentConversationAttachment();
+        attachment.setId(UUID.randomUUID());
+        attachment.setUserId(userId);
+        attachment.setMessageId(messageId);
+        attachment.setFileName(AttachmentContent.cleanName(fileName));
+        attachment.setContentType(contentType == null || contentType.isBlank() ? "application/octet-stream" : contentType);
+        attachment.setSizeBytes(size);
+        attachment.setStoragePath(storagePath);
+        attachment.setKind(AttachmentKind.FILE);
+        attachment.setPosition(attachments.findByMessageIdInOrderByMessageIdAscPositionAsc(List.of(messageId)).size());
+        return view(attachments.saveAndFlush(attachment));
     }
 
     @Override

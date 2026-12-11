@@ -2,25 +2,113 @@
 
 from typing import AsyncGenerator
 
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
+from langchain_core.runnables import RunnableConfig
+
 from src.agents.chat.prompts.system import SYSTEM_PROMPT
 from src.agents.chat.prompts.title import TITLE_PROMPT
+from src.agents.common.llm import get_llm
+from src.agents.common.progress import get_emit
+from src.agents.common.tool_loop import run_tool_loop
+from src.core.config import Settings
+from src.core.events import EventType
 from src.llm import LLMFactory
-from src.llm.types import ChatCompletionRequest, ChatMessage
+from src.llm.types import ChatCompletionRequest, ChatMessage, ImagePart
 from src.services.chat.attachment_reader import ChatAttachmentReader
+from src.tools.pdf.chat_translate_pdf import ChatTranslatePdfTool
+from src.tools.registry import get_tools
 
 _TITLE_MAX_CHARACTERS = 80
 _TITLE_INPUT_MAX_CHARACTERS = 2000
 _REPLY_MAX_TOKENS = 8000
 # room for a reasoning model to think before it writes the few words of the title
 _TITLE_MAX_TOKENS = 1000
+# a tool that needs the attachments of the conversation: it is built for each run
+_ATTACHMENT_TOOL = "translate_pdf"
 
 
 class ChatReplyService:
-    """Call from outside: stream, title, models. Nothing is stored here."""
+    """Call from outside: stream, answer_with_tools, title, models. Nothing is stored here."""
 
-    def __init__(self, llm: LLMFactory, attachments: ChatAttachmentReader | None = None):
+    def __init__(
+        self,
+        llm: LLMFactory,
+        attachments: ChatAttachmentReader | None = None,
+        settings: Settings | None = None,
+    ):
         self.llm = llm
         self.attachments = attachments
+        self.settings = settings
+        self.tool_names = settings.chat_tool_names if settings else []
+
+    async def answer_with_tools(
+        self,
+        turns: list[dict],
+        model_id: str | None,
+        *,
+        config: RunnableConfig,
+        step_id: str,
+    ) -> str | None:
+        """Let the model call tools while it answers; returns the final text.
+
+        The text and the tool calls reach the client as events through `config`. Returns None
+        when this model or this request has no tools: the caller then uses `stream`.
+        """
+        info = await self.llm.catalog.resolve(model_id)
+        can_call_tools = info.provider == "free_claude_code" and info.supports_tools
+
+        # PDFs the user attached to the conversation: the only files translate_pdf may read
+        pdfs = {
+            attachment["file_name"]: attachment
+            for turn in turns
+            for attachment in turn.get("attachments") or []
+            if attachment["file_name"].lower().endswith(".pdf")
+        }
+        tools = get_tools([name for name in self.tool_names if name != _ATTACHMENT_TOOL])
+        if pdfs and _ATTACHMENT_TOOL in self.tool_names:
+            emit = get_emit(config)
+            tools.append(
+                ChatTranslatePdfTool(
+                    settings=self.settings,
+                    pdfs=pdfs,
+                    on_file=lambda file: emit(EventType.FILE_READY, step_id=step_id, **file),
+                )
+            )
+
+        if not can_call_tools or not tools:
+            return None
+
+        # the same messages as `stream`, in the format of LangChain
+        messages: list[BaseMessage] = []
+        for message in await self._messages(turns):
+            if isinstance(message.content, str):
+                content = message.content
+            else:
+                content = [
+                    {
+                        "type": "image",
+                        "source": {
+                            "type": "base64",
+                            "media_type": part.media_type,
+                            "data": part.data,
+                        },
+                    }
+                    if isinstance(part, ImagePart)
+                    else {"type": "text", "text": part.text}
+                    for part in message.content
+                ]
+            message_class = {"system": SystemMessage, "assistant": AIMessage}.get(
+                message.role, HumanMessage
+            )
+            messages.append(message_class(content=content))
+
+        return await run_tool_loop(
+            get_llm(self.settings, model=info.name),
+            messages,
+            tools,
+            config=config,
+            step_id=step_id,
+        )
 
     async def stream(
         self, messages: list[dict], model_id: str | None

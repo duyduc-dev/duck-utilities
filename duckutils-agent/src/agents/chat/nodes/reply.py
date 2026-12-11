@@ -14,6 +14,19 @@ def reply(replies: ChatReplyService):
         reply_characters = 0
         finish_reason = "stop"
 
+        # with tools the loop sends the text and the tool events itself
+        answer = await replies.answer_with_tools(
+            state["messages"],
+            state.get("model_id"),
+            config=config,
+            step_id=Node.REPLY.step.id,
+        )
+        if answer is not None:
+            return {
+                "finish_reason": finish_reason,
+                "reply_characters": len(answer),
+            }
+
         async for item in replies.stream(state["messages"], state.get("model_id")):
             if "text" in item:
                 reply_characters += len(item["text"])

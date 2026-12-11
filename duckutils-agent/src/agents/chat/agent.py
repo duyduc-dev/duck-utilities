@@ -18,7 +18,11 @@ def build_graph(deps: AppDeps):
         ChatState,
         {
             Node.REPLY: reply(
-                ChatReplyService(deps.llm, ChatAttachmentReader(FileContentService(deps.settings)))
+                ChatReplyService(
+                    deps.llm,
+                    ChatAttachmentReader(FileContentService(deps.settings)),
+                    deps.settings,
+                )
             ),
         },
     ).compile()

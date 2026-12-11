@@ -8,7 +8,6 @@ import com.duckutils.agent.dto.AttachmentView;
 import com.duckutils.agent.dto.ModelResponse;
 import com.duckutils.agent.entities.AgentConversation;
 import com.duckutils.agent.entities.AgentConversationMessage;
-import com.duckutils.agent.enums.MessageRole;
 import com.duckutils.agent.repositories.AgentConversationMessageRepository;
 import com.duckutils.agent.repositories.AgentConversationRepository;
 import com.duckutils.agent.services.ConversationAttachmentService;
@@ -59,7 +58,6 @@ public class ConversationServiceImpl implements ConversationService {
         AgentConversation conversation = find(userId, id);
         List<AgentConversationMessage> saved = messages.findByAgentConversationIdOrderBySeqAsc(id);
         Map<UUID, List<AttachmentView>> files = attachments.ofMessages(saved.stream()
-                .filter(message -> message.getRole() == MessageRole.USER)
                 .map(AgentConversationMessage::getId)
                 .toList());
         List<ConversationMessageResponse> thread = saved.stream()

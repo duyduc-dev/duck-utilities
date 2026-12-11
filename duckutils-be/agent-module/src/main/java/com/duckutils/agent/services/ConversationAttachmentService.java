@@ -37,6 +37,14 @@ public interface ConversationAttachmentService {
      */
     List<AttachmentView> link(UUID userId, UUID messageId, List<UUID> attachmentIds);
 
+    /**
+     * Attaches a file the assistant made to its own reply. The agent has already stored the bytes in
+     * {@link #BUCKET} at {@code storagePath}, a plain name without folders. Runs in the caller's
+     * transaction, if any: the message must be saved already. Fails with 400 for another kind of path
+     * and with 404 when there is no such file.
+     */
+    AttachmentView addGenerated(UUID userId, UUID messageId, String fileName, String storagePath, String contentType);
+
     /** The attachments of these messages, in message order; messages without any are left out. */
     Map<UUID, List<AttachmentView>> ofMessages(Collection<UUID> messageIds);
 

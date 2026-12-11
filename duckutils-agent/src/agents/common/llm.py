@@ -6,11 +6,11 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from src.core.config import Settings
 
 
-def get_llm(settings: Settings) -> BaseChatModel:
-    """DEFAULT_MODEL through the free-claude-code proxy, which speaks the Anthropic API."""
+def get_llm(settings: Settings, model: str | None = None) -> BaseChatModel:
+    """`model` or DEFAULT_MODEL through the free-claude-code proxy, which speaks the Anthropic API."""
     # No temperature: some models behind the proxy refuse it
     return ChatAnthropic(
-        model=settings.default_model,
+        model=model or settings.default_model,
         base_url=settings.free_claude_code_base_url,
         api_key=settings.free_claude_code_api_key,
         default_headers={"Authorization": f"Bearer {settings.free_claude_code_api_key}"},

@@ -116,6 +116,12 @@ class Settings(BaseSettings):
 
     # Tools
     tool_timeout_seconds: int = 30
+    # Tools the chat model may call, comma separated; empty = chat without tools
+    chat_tools: str = "current_time,calculator,translate_pdf"
+
+    @property
+    def chat_tool_names(self) -> List[str]:
+        return [name.strip() for name in self.chat_tools.split(",") if name.strip()]
 
     # Embedding
     embedding_provider: str = "openai"

@@ -96,8 +96,11 @@ def make_service(monkeypatch, provider, recorder):
         return recorder
 
     monkeypatch.setattr(run_module.JobRecorder, "start", start)
-    deps = AppDeps(settings=SimpleNamespace(), llm=FakeLLM(provider))
-    return ChatRunService(deps, SimpleNamespace())
+    deps = AppDeps(
+        settings=SimpleNamespace(chat_tool_names=[], tool_timeout_seconds=30),
+        llm=FakeLLM(provider),
+    )
+    return ChatRunService(deps, SimpleNamespace(tool_timeout_seconds=30))
 
 
 async def read(service, run_id, payload, user_id="alice"):

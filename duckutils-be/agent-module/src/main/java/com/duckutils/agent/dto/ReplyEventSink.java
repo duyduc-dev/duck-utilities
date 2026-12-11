@@ -7,6 +7,8 @@ public interface ReplyEventSink {
 
     String MESSAGE_STARTED = "message_started";
     String DELTA = "delta";
+    String TOOL_CALL = "tool_call";
+    String TOOL_RESULT = "tool_result";
     String COMPLETED = "completed";
     String TITLE = "title";
     String ERROR = "error";

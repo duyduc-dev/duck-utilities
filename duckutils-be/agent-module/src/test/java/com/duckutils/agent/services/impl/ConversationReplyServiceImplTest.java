@@ -198,7 +198,7 @@ class ConversationReplyServiceImplTest {
 
         assertThatThrownBy(() -> service.prepare(userId, conversationId, "look", null, List.of(a)))
                 .isInstanceOf(ResourceNotFoundException.class);
-        verify(agent, never()).streamReply(any(), any());
+        verify(agent, never()).streamReply(any(), any(), any());
     }
 
     @Test
@@ -270,7 +270,7 @@ class ConversationReplyServiceImplTest {
             onDelta.accept("Hel");
             onDelta.accept("lo");
             return null;
-        }).when(agent).streamReply(any(), any());
+        }).when(agent).streamReply(any(), any(), any());
         PreparedReply reply = service.prepare(userId, conversationId, "hi", null);
         RecordingSink sink = new RecordingSink();
 
@@ -285,6 +285,73 @@ class ConversationReplyServiceImplTest {
     }
 
     @Test
+    void streamForwardsToolEventsToTheClientWithoutSavingThem() {
+        ownConversationWith(List.of());
+        finishReturnsTheRow();
+        org.mockito.Mockito.doAnswer(call -> {
+            java.util.function.BiConsumer<String, Map<String, Object>> onToolEvent = call.getArgument(2);
+            onToolEvent.accept("tool_call", Map.of("tool", "calculator"));
+            onToolEvent.accept("tool_result", Map.of("tool", "calculator", "ok", true));
+            java.util.function.Consumer<String> onDelta = call.getArgument(1);
+            onDelta.accept("42");
+            return null;
+        }).when(agent).streamReply(any(), any(), any());
+        PreparedReply reply = service.prepare(userId, conversationId, "6*7?", null);
+        RecordingSink sink = new RecordingSink();
+
+        service.start(reply, sink);
+
+        assertThat(sink.events).containsSubsequence("message_started", "tool_call", "tool_result", "delta", "completed");
+        verify(messages).finish(eq(reply.assistantMessageId()), eq("42"), eq(MessageStatus.COMPLETED), any(), any());
+    }
+
+    @Test
+    void streamAttachesAFileTheAgentMadeToTheCompletedReply() {
+        ownConversationWith(List.of());
+        finishReturnsTheRow();
+        var made = new com.duckutils.agent.dto.AttachmentView(
+                new com.duckutils.agent.dto.AttachmentResponse(
+                        UUID.randomUUID(), "paper (vi).pdf", "application/pdf", 2048L,
+                        com.duckutils.agent.enums.AttachmentKind.FILE),
+                null);
+        when(attachments.addGenerated(eq(userId), any(), eq("paper (vi).pdf"), eq("abc.pdf"), eq("application/pdf")))
+                .thenReturn(made);
+        org.mockito.Mockito.doAnswer(call -> {
+            java.util.function.BiConsumer<String, Map<String, Object>> onToolEvent = call.getArgument(2);
+            onToolEvent.accept("file", Map.of(
+                    "file_name", "paper (vi).pdf", "path", "abc.pdf", "content_type", "application/pdf"));
+            return null;
+        }).when(agent).streamReply(any(), any(), any());
+        PreparedReply reply = service.prepare(userId, conversationId, "translate", null);
+        RecordingSink sink = new RecordingSink();
+
+        service.start(reply, sink);
+
+        assertThat(sink.events).containsExactly("message_started", "completed");
+        var completed = (Map<?, ?>) sink.data.get(sink.data.size() - 1);
+        var message = (com.duckutils.agent.dto.ConversationMessageResponse) completed.get("assistantMessage");
+        assertThat(message.attachments()).containsExactly(made.info());
+    }
+
+    @Test
+    void aFileThatCannotBeAttachedDoesNotFailTheReply() {
+        ownConversationWith(List.of());
+        finishReturnsTheRow();
+        when(attachments.addGenerated(any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("gone"));
+        org.mockito.Mockito.doAnswer(call -> {
+            java.util.function.BiConsumer<String, Map<String, Object>> onToolEvent = call.getArgument(2);
+            onToolEvent.accept("file", Map.of("file_name", "a.pdf", "path", "a.pdf", "content_type", "application/pdf"));
+            return null;
+        }).when(agent).streamReply(any(), any(), any());
+        PreparedReply reply = service.prepare(userId, conversationId, "hi", null);
+        RecordingSink sink = new RecordingSink();
+
+        service.start(reply, sink);
+
+        assertThat(sink.events).contains("completed").doesNotContain("error");
+    }
+
+    @Test
     void streamFlushesTheTextSoFarWhenTheIntervalPasses() {
         properties.setFlushInterval(Duration.ZERO);
         ownConversationWith(List.of(message(MessageRole.USER, MessageStatus.COMPLETED, "q"),
@@ -295,7 +362,7 @@ class ConversationReplyServiceImplTest {
             onDelta.accept("ab");
             onDelta.accept("cd");
             return null;
-        }).when(agent).streamReply(any(), any());
+        }).when(agent).streamReply(any(), any(), any());
         PreparedReply reply = service.prepare(userId, conversationId, "hi", null);
 
         service.start(reply, new RecordingSink());
@@ -376,7 +443,7 @@ class ConversationReplyServiceImplTest {
             java.util.function.Consumer<String> onDelta = call.getArgument(1);
             onDelta.accept("par");
             throw new AgentCallException("boom", false, null);
-        }).when(agent).streamReply(any(), any());
+        }).when(agent).streamReply(any(), any(), any());
         PreparedReply reply = service.prepare(userId, conversationId, "hi", null);
         RecordingSink sink = new RecordingSink();
 
@@ -397,7 +464,7 @@ class ConversationReplyServiceImplTest {
             java.util.function.Consumer<String> onDelta = call.getArgument(1);
             onDelta.accept("kept");
             return null;
-        }).when(agent).streamReply(any(), any());
+        }).when(agent).streamReply(any(), any(), any());
         PreparedReply reply = service.prepare(userId, conversationId, "hi", null);
         RecordingSink sink = new RecordingSink();
         sink.broken = true;
@@ -446,7 +513,7 @@ class ConversationReplyServiceImplTest {
             // while the reply streams, the scheduler runs
             assertThat(service.failOrphans()).isZero();
             return null;
-        }).when(agent).streamReply(any(), any());
+        }).when(agent).streamReply(any(), any(), any());
 
         service.start(reply, new RecordingSink());
 

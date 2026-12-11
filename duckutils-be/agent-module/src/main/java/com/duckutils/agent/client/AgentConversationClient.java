@@ -5,6 +5,7 @@ import com.duckutils.agent.dto.AgentChatMessage;
 import com.duckutils.agent.dto.AgentReplyRequest;
 import com.duckutils.agent.dto.ModelResponse;
 import com.duckutils.agent.exception.AgentCallException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
@@ -23,6 +24,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 /**
@@ -95,7 +97,11 @@ public class AgentConversationClient implements ConversationAgent {
     }
 
     @Override
-    public void streamReply(AgentReplyRequest request, Consumer<String> onDelta) {
+    public void streamReply(
+            AgentReplyRequest request,
+            Consumer<String> onDelta,
+            BiConsumer<String, Map<String, Object>> onToolEvent
+    ) {
         AtomicBoolean completed = new AtomicBoolean();
         try {
             agentWebClient.post()
@@ -106,7 +112,7 @@ public class AgentConversationClient implements ConversationAgent {
                     .retrieve()
                     .bodyToFlux(SSE)
                     // An exception here cancels the call, which makes the agent cancel the LLM run
-                    .doOnNext(event -> handle(event, onDelta, completed))
+                    .doOnNext(event -> handle(event, onDelta, onToolEvent, completed))
                     .blockLast();
         } catch (AgentCallException e) {
             throw e;
@@ -118,7 +124,12 @@ public class AgentConversationClient implements ConversationAgent {
         }
     }
 
-    private void handle(ServerSentEvent<String> event, Consumer<String> onDelta, AtomicBoolean completed) {
+    private void handle(
+            ServerSentEvent<String> event,
+            Consumer<String> onDelta,
+            BiConsumer<String, Map<String, Object>> onToolEvent,
+            AtomicBoolean completed
+    ) {
         String name = event.event();
         if (name == null || event.data() == null) {
             return; // a keepalive comment
@@ -130,6 +141,9 @@ public class AgentConversationClient implements ConversationAgent {
                     onDelta.accept(text);
                 }
             }
+            case "tool_call", "tool_result", "file" -> onToolEvent.accept(
+                    name, json.convertValue(parse(event.data()), new TypeReference<Map<String, Object>>() {
+                    }));
             case "completed" -> completed.set(true);
             case "error" -> {
                 String message = text(parse(event.data()), "message");

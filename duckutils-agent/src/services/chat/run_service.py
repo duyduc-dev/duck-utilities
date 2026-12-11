@@ -130,11 +130,44 @@ class ChatRunService:
             # the pieces of the reply are the user's text: they are sent, never logged
             if type_ == EventType.TOKEN:
                 events.put_nowait(("delta", {"text": fields["text"]}))
+            elif type_ == EventType.TOOL_CALL:
+                events.put_nowait(
+                    (
+                        "tool_call",
+                        {
+                            "tool": fields["tool"],
+                            "args": fields["args"],
+                        },
+                    )
+                )
+            elif type_ == EventType.FILE_READY:
+                events.put_nowait(
+                    (
+                        "file",
+                        {
+                            "file_name": fields["file_name"],
+                            "path": fields["path"],
+                            "content_type": fields["content_type"],
+                        },
+                    )
+                )
+            elif type_ == EventType.TOOL_RESULT:
+                events.put_nowait(
+                    (
+                        "tool_result",
+                        {
+                            "tool": fields["tool"],
+                            "ok": fields["ok"],
+                            "result": fields["result"],
+                        },
+                    )
+                )
 
         config = {
             "configurable": {
                 "emit": emit,
                 "recorder": recorder,
+                "tool_timeout": self.settings.tool_timeout_seconds,
             }
         }
         state = {

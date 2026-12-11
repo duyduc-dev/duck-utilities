@@ -3,6 +3,7 @@ package com.duckutils.agent.services.impl;
 import com.duckutils.agent.client.ConversationAgent;
 import com.duckutils.agent.config.ConversationProperties;
 import com.duckutils.agent.dto.AgentChatMessage;
+import com.duckutils.agent.dto.AttachmentResponse;
 import com.duckutils.agent.dto.AttachmentView;
 import com.duckutils.agent.dto.AgentReplyRequest;
 import com.duckutils.agent.dto.ConversationMessageResponse;
@@ -151,6 +152,7 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
         UUID id = reply.assistantMessageId();
         Emitter emitter = new Emitter(sink);
         StringBuilder text = new StringBuilder();
+        List<AttachmentResponse> madeFiles = new ArrayList<>(); // files the assistant made for this reply
         try {
             emitter.send(ReplyEventSink.MESSAGE_STARTED,
                     Map.of("userMessage", reply.userMessage(), "assistantMessageId", id));
@@ -170,6 +172,24 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
                         transaction.executeWithoutResult(
                                 s -> messages.saveProgress(id, text.toString(), Instant.now()));
                     }
+                }, (event, data) -> {
+                    if (!"file".equals(event)) {
+                        emitter.send(event, data); // tool activity is only shown live; it is not saved
+                        return;
+                    }
+
+                    // a file the assistant made: it becomes an attachment of this reply
+                    try {
+                        AttachmentView made = attachments.addGenerated(
+                                reply.userId(),
+                                id,
+                                String.valueOf(data.get("file_name")),
+                                String.valueOf(data.get("path")),
+                                String.valueOf(data.get("content_type")));
+                        madeFiles.add(made.info());
+                    } catch (RuntimeException e) {
+                        log.warn("The file made for the reply {} was not attached: {}", id, e.getMessage());
+                    }
                 });
             } catch (RuntimeException e) {
                 log.warn("The reply {} failed: {}", id, e.getMessage());
@@ -182,7 +202,7 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
                 return; // the conversation was deleted meanwhile
             }
             emitter.send(ReplyEventSink.COMPLETED,
-                    Map.of("assistantMessage", ConversationMessageResponse.from(done.get())));
+                    Map.of("assistantMessage", ConversationMessageResponse.from(done.get(), madeFiles)));
         } catch (RuntimeException e) {
             log.error("The reply {} broke", id, e);
             finish(id, text.toString(), MessageStatus.FAILED, FAILED_MESSAGE);

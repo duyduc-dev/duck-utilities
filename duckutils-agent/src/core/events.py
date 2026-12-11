@@ -29,6 +29,7 @@ class EventType(StrEnum):
     TOKEN = "token"  # step_id, text
     TOOL_CALL = "tool_call"  # step_id, tool, args
     TOOL_RESULT = "tool_result"  # step_id, tool, result (truncated), ok
+    FILE_READY = "file_ready"  # step_id, file_name, path, content_type: a file made for the user, in the chat-attachments bucket
     RUN_COMPLETED = "run_completed"  # workflow, outcome, results (compact)
     RUN_FAILED = "run_failed"  # error, error_type
     RUN_CANCELLED = "run_cancelled"  # the run was stopped by the user (or by shutdown)
