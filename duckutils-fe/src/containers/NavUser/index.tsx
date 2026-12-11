@@ -1,4 +1,4 @@
-import { Avatar, AvatarFallback } from "@/components/Avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/Avatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -26,7 +26,7 @@ export function NavUser() {
   const { data: user } = useCurrentUser();
   const logout = useLogout();
 
-  const { name, email, initials } = displayNameOf(user);
+  const { name, email, initials, avatarUrl } = displayNameOf(user);
 
   return (
     <SidebarMenu>
@@ -36,6 +36,7 @@ export function NavUser() {
             render={<SidebarMenuButton size="lg" className="aria-expanded:bg-muted" />}
           >
             <Avatar>
+              {avatarUrl && <AvatarImage src={avatarUrl} alt={name} referrerPolicy="no-referrer" />}
               <AvatarFallback>{initials}</AvatarFallback>
             </Avatar>
             <div className="grid flex-1 text-left text-sm leading-tight">
@@ -54,6 +55,9 @@ export function NavUser() {
               <DropdownMenuLabel className="p-0 font-normal">
                 <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
                   <Avatar>
+                    {avatarUrl && (
+                      <AvatarImage src={avatarUrl} alt={name} referrerPolicy="no-referrer" />
+                    )}
                     <AvatarFallback>{initials}</AvatarFallback>
                   </Avatar>
                   <div className="grid flex-1 text-left text-sm leading-tight">

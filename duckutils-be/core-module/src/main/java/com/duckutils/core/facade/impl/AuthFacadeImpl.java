@@ -224,6 +224,7 @@ public class AuthFacadeImpl implements AuthFacade {
                 .email(user.getEmail())
                 .firstName(user.getFirstName())
                 .lastName(user.getLastName())
+                .avatarUrl(user.getAvatarUrl())
                 .roles(user.getRoles().stream().map(Role::getName).sorted().toList())
                 .build();
     }

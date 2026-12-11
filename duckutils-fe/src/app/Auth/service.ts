@@ -42,7 +42,7 @@ export function displayNameOf(user: User | undefined): UserDisplay {
           .join("")
       : name[0]
   ).toUpperCase();
-  return { name, email: user?.email ?? "", initials };
+  return { name, email: user?.email ?? "", initials, avatarUrl: user?.avatarUrl || undefined };
 }
 
 const email = z
