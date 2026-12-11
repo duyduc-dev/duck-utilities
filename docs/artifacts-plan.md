@@ -1,6 +1,6 @@
 # Artifacts (claude.ai-like): plan
 
-Status: plan, waiting for approval. Nothing is implemented yet. Agreed in conversation on 2026-12-11.
+Status: Phases 0 to 4 are built (0 to 3 pushed, 4 not yet committed); see Phases below. Agreed in conversation on 2026-12-11.
 
 Scope for now: **documents (`DOC`) only**, with the editor built on **Plate** (`platejs`). Sheets,
 slides and designs are kept in the type list so the design does not block them, but they are not
@@ -225,7 +225,7 @@ Decisions:
 
 - **Agent:** no new tables. The backend is the only owner of artifacts.
 - **Size:** `content_text` and `content_json` at most 200 KB each (checked in the service).
-- **Images in docs (Tier 2):** a later migration `V9` adds `agent_artifact_assets` (a file row per
+- **Images in docs (Tier 2, built):** `V9__artifact_assets.sql` adds `agent_artifact_assets` (a file row per
   image, bytes in storage bucket `artifact-assets`), the way `agent_conversation_attachments` works.
 - **Search:** title with `ILIKE`. Full-text search over content later.
 - **Delete:** deleting a conversation keeps the artifact: `origin_conversation_id` becomes `NULL` and
@@ -508,17 +508,116 @@ Each phase is its own commit (or several), with tests. **Documents only.**
    Firefox, a real OS input method, mobile keyboards, blocks pasted from other apps. **Left out on
    purpose:** the autoformat text substitutions, block selection, column resize in tables, and merging an
    assistant edit into an open editor (5c).
-4. **Library.** `/artifacts` grid, thumbnails, search, pin, rename, delete, sidebar entry, "Used in N
+4. **Library (built 2026-12-11, not yet committed).** `/artifacts` grid, search, pin, rename, delete, sidebar entry, "Used in N
    chats".
+   **Built, backend:** `GET /v1/artifacts?query=&type=&pinned=` (title substring with `%` and `_` taken literally, type in
+   any case, newest opened first, then newest change; the list reads only the first 300 characters of the text, never
+   the content), each item with `preview` and `conversationCount`; `PATCH /v1/artifacts/{id}` `{title?, pinned?}`
+   (answers the summary; does not change the version, the content or `updated_at`, so an open editor keeps saving);
+   `DELETE /v1/artifacts/{id}` (versions and links go with it); `GET /v1/artifacts/{id}/conversations`. No pagination
+   yet (the `page` parameter is left for when a library gets long) and no migration. Checked on a real PostgreSQL over
+   HTTP: filters, escaping, order, pin and rename leaving the version, `updated_at` and content alone, a save after
+   them still working, the other user getting 404 on every call, the delete cascade and the conversation list.
+   **Built, frontend:** `/artifacts` page (`app/Artifacts`): search (debounced, sent to the server), a Pinned group and a
+   Recent group, cards with the start of the text (Markdown marks removed), "Opened 5 minutes ago", pin, a menu with
+   Rename (inline) and Delete (inline confirm), "Used in N chats", "New document" (makes a blank `Untitled` and opens it),
+   empty, loading and error states; a Library entry in the sidebar; "Used in N chats" popover in the page header of an
+   artifact; the list is refreshed after save, rename, pin, delete, create and when the chat makes a document. The list
+   and the chat list refetch on mount (`staleTime: 0`). Checked in a browser against the real backend. **Left out:** type
+   tabs (only documents exist), thumbnails beyond the text start, and "Used in N chats" in the side panel header.
 5. **Chat editing, across conversations.**
-   - 5a: the focus chip, flush before send, `read_artifact` and `update_artifact`, in-place update,
-     the Undo bar, the apply-or-keep banner.
-   - 5b: reuse in other chats: pasted links (`LINK`), the panel's "Choose an artifact" list
-     (`PICKER`), `@` mentions (`MENTION`), the allowed list from `agent_conversation_artifacts`.
+   - 5a (built 2026-12-11, not yet committed): the focus chip, flush before send, `read_artifact` and `update_artifact`,
+     in-place update, the Undo bar, the apply-or-keep banner.
+     **Contract.** `POST /v1/conversations/{id}/messages` takes `artifactContext {artifactId, selection?}`; the backend
+     checks the user owns it (404 if not), links it to the conversation as `PICKER`, keeps it on the user message
+     (`artifact_context`), and sends the agent `artifacts {items[{id,title,version,updated_at,content?}], focused_id?,
+     selection?}` for **every** reply of a conversation that has documents (`content` only for the focused one), so a
+     later message without the panel open can still edit them. The agent builds `read_artifact(id, heading?)` and
+     `update_artifact(id, based_on_version, edits[{find,replace}] | content)` for those ids only; the system prompt gets
+     the list and the open document as untrusted data (a long one as an outline). `PUT /api/v1/internal/artifacts/{id}`
+     `{contentText, basedOnVersion}` (agent key + `X-Run-Id`, only while the reply runs and the artifact is linked): 409 when
+     the version moved on, the version the user had is snapshotted first, the new one is an `ASSISTANT` snapshot, the
+     editor's JSON is left stale, and the reply's `agent_conversation_message_artifacts` row records `version_before` and
+     `version_after` (a second edit in the same reply keeps the first `version_before`). `POST /v1/artifacts/{id}/restore`
+     `{version, expectedVersion}` is Undo. The `artifact` event and `ArtifactRef` gain `versionBefore`.
+     **Frontend.** "Editing: *title*" chip above the box (x takes it off until another document is opened); what is typed is
+     saved before the message goes out (`flushArtifact`, a small registry in `utilities/artifactSessions.ts`); on an
+     `updated` event the open copy is refetched and an open editor reloads at once, or, if something typed is not saved,
+     shows "The assistant changed this document while you were typing: Use the assistant's version / Keep mine"; an
+     "Updated by the assistant · Undo" bar while the document is still at the assistant's version. Not done:
+     Retry restoring the baseline, the block-by-block merge, Ask AI (5c); links, the picker and `@` (5b).
+     **Checked** on a real PostgreSQL with the real agent and the free-claude-code model: it edits through
+     `update_artifact`, reads first when it has not seen the text, a second message without focus still edits the
+     document, Undo and its 409 and 404, the flush (save at 126 ms, send at 192 ms), the live editor update, the banner
+     and Keep mine, and the typed text surviving an assistant edit. Found and fixed: the native queries in
+     `AgentConversationArtifactRepository.link` and `AgentArtifactVersionRepository.trim` had no schema, so they failed
+     unless the connection's `search_path` included `workspace`; they now use `{h-schema}`. **Not fixed (not part of this):**
+     the native query in `AgentConversationAttachmentRepository.findUnreferencedPaths` has the same problem.
+   - 5b (built 2026-12-11, not yet committed): reuse in other chats: pasted links (`LINK`), the panel's "Choose a document"
+     list (`PICKER`), `@` mentions (`MENTION`), the allowed list from `agent_conversation_artifacts`.
      Done when the Day 1, 2 and 3 example works end to end.
-   - 5c: Ask AI on a selection, the block-by-block merge, Retry restoring the baseline, version
-     history with the chat each change came from.
-6. **Doc Tier 2 blocks** (callout, toggle, columns, colours, images with `V9`).
+     **Built.** `artifactContext` is now `{artifactId?, selection?, mentionedIds?[≤10]}`. On send the backend links the open
+     one as `PICKER`, the mentioned ones as `MENTION`, and every id found in the message text (`/artifacts/{uuid}` or
+     `artifact={uuid}`, any case) as `LINK`; the first way a document was linked is kept; ids that are not the user's are
+     ignored silently (a pasted link to someone else's artifact does nothing). `GET /v1/conversations/{id}/artifacts`
+     ("In this chat"; 404 for another user's chat). Frontend: a "Documents" button in the chat header opens the list in
+     the side panel (this chat's documents first, then the library, with search; choosing opens it, nothing is stored until
+     a message is sent); typing `@` in the box lists the library (arrows, Enter or Tab to pick, Escape to close), the name
+     is put in the text and the id goes in `mentionedIds` if the name is still there when sending.
+     **Checked** with the real model on a real PostgreSQL: Day 1 (chat A makes the note: `CREATED`), Day 2 (new chat B,
+     link pasted with a foreign link next to it: `LINK`, the model reads then edits, the foreign one is not linked), Day 3
+     (new chat C, Documents list, pick, edit: `PICKER`; new chat D, `@wat` + Enter, edit: `MENTION`). One version line
+     (1 by chat A, 2 by B, 3 by D), each with its chat, and `artifact_context` kept on the messages.
+     **Left out:** the "In this chat" list is not shown in the artifact header; `@` only searches by the first word typed
+     after it.
+   - 5c (partly built 2026-12-11, not yet committed): Ask AI on a selection and the version history. **Not built, on
+     purpose:** the block-by-block merge (today every block the editor has comes back unchanged from the Markdown, there are
+     no node ids and no colours or callouts, so there is nothing for a merge to keep; do it with Phase 6, with the
+     colour-heavy test) and Retry restoring the baseline (the backend has no regenerate endpoint yet, so Retry does not
+     work at all; build regenerate first).
+     **Built.** `GET /v1/artifacts/{id}/versions` (newest first: `version`, `author` "user" or "assistant", `createdAt`, and
+     for the assistant's the chat it came from; 404 for another user). Frontend: a **History** popover in the artifact
+     header (page and panel) listing them with a link to the chat, "Current", and **Restore** (it saves what is typed first,
+     and restoring keeps the version it replaces); **Ask AI** in the editor's floating toolbar (only beside a chat): the
+     selection goes to the box as a quote chip (taken off with x), the box is focused, and on send it travels as
+     `artifactContext.selection` while its document is the one the message is about. The selection is read as Markdown
+     (the serializer's `&#x20;` for an edge space is turned back into a space).
+     **Checked** with the real model on a real PostgreSQL: a phrase selected with the keyboard, Ask AI, "rewrite in simpler
+     words": only that phrase changed; History showed the assistant's version with its chat and a working link, and Restore
+     put the first version back as version 3 with version 2 still listed.
+6. **Doc Tier 2 blocks (partly built 2026-12-11, not yet committed):** callout, toggle and toggle headings, text and highlight
+   colours, images (`V9`), and the block-by-block merge. **Not built:** columns, page break, bookmark.
+   **Markdown forms** (so the model reads and writes them; `markdownRules.ts` and the `remarkDetails` plugin):
+   - callout: `> [!NOTE]` (also TIP, IMPORTANT, WARNING, CAUTION, GitHub's alerts); the icon of the block cycles the kind;
+   - toggle: `<details open>` `<summary>Title</summary>` blank line, content, blank line, `</details>` (top level, nested
+     toggles work; `open` means expanded, as in HTML); a toggle heading is `<summary><h2>Title</h2></summary>`. The editor
+     models it as a `toggle` whose first child is a `toggle_summary` (with an optional `level`), the content hidden by CSS
+     when closed. `@platejs/toggle` is indent-based and was not used;
+   - colours are marks (`color`, `backgroundColor`, set from a colour row in the floating toolbar) and are **not** written in
+     Markdown (it would take MDX or HTML, and MDX breaks on a `<` or `{` in ordinary text): the text comes out plain;
+   - images: `![name](asset:{uuid})`; only `asset:` images are loaded, with the session token; an address on another
+     site is shown as its alt text, never fetched.
+   **The merge** (`mergeIntoDocument` in `ArtifactEditor/service.ts`): when the editor opens a document whose JSON is older
+   than its text (the assistant edited it), each block whose Markdown equals that of an old block, in order, keeps the old
+   block; only changed blocks come from the text. So colours, callout kinds, toggle open states survive an assistant edit
+   elsewhere in the document.
+   **Images, backend:** `V9__artifact_assets.sql` (`agent_artifact_assets`, cascade with the artifact), bucket
+   `artifact-assets`, `POST /v1/artifacts/{id}/assets` (multipart `file`; png, jpg, webp, gif by their bytes, 5 MB, 50 per
+   document; SVG and everything else refused), `GET /v1/artifact-assets/{id}` (inline, `nosniff`, `no-store`, owner only),
+   and the files are deleted with the artifact (`ArtifactFacadeImpl.delete`). Frontend: slash "Image" (file picker), paste
+   and drop; the image goes after the block the cursor is in.
+   **Dependencies:** `@platejs/callout` and `@platejs/basic-styles` 53.0.0. `pnpm add` was blocked by the 1-day minimum release
+   age on `acorn@8.19.2`, already in the lockfile (a dependency of something else), so the user approved adding only
+   `acorn@8.19.2` to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`; remove that line once it is a day old.
+   **Checked** in a browser on a real stack: a document written with `> [!WARNING]` and `<details>` (one closed, one open
+   heading toggle, a `<` and `{braces}` in the text) renders as blocks, saves back as the same Markdown, and the closed state
+   works; colours applied and saved; after the real model rewrote only the last paragraph, the red highlight, the Caution
+   callout and the closed toggles were all still there; a pasted PNG was uploaded, shown, saved, shown again after a reload
+   and in Viewing; another user gets 404, and a text file, a lying PNG, an SVG and an upload into another user's document are
+   refused (400, 400, 400, 404). Backend 113 tests in `agent-module` and 41 in `core-module`.
+   **Not built, and why:** *bookmark* needs the server to fetch a page for its title and picture (a request forgery risk),
+   so it wants a design first; *columns* need `@platejs/layout` and have no Markdown form (the merge would keep them);
+   *page break* does nothing until there is a print or export.
 7. **Later, not planned now:** sheets, slides, designs (discussed later), diagrams and charts. Any
    artifact that runs model-written HTML needs its own security review first.
 
