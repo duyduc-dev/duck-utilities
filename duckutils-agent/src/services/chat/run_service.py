@@ -151,6 +151,7 @@ class ChatRunService:
                                 "type": fields["type"],
                                 "title": fields["title"],
                                 "version": fields["version"],
+                                "versionBefore": fields.get("version_before"),
                                 "action": fields["action"],
                             },
                         },

@@ -30,6 +30,26 @@ class ChatTurn(BaseModel):
     )
 
 
+class ChatArtifact(BaseModel):
+    """A document the assistant may read and edit in this reply. `content` is only set for the focused one."""
+
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(min_length=1, max_length=64)
+    title: str = Field(max_length=255)
+    version: int = Field(ge=1)
+    updated_at: str | None = Field(default=None, max_length=64)
+    content: str | None = Field(default=None, max_length=210_000)
+
+
+class ChatArtifacts(BaseModel):
+    """The documents of the conversation, and the one the user's message is about."""
+
+    model_config = ConfigDict(extra="forbid")
+    items: list[ChatArtifact] = Field(max_length=50)
+    focused_id: str | None = Field(default=None, max_length=64)
+    selection: str | None = Field(default=None, max_length=20_000)
+
+
 class ChatPayload(BaseModel):
     """The conversation so far. The last turn is the user message to answer."""
 
@@ -42,6 +62,10 @@ class ChatPayload(BaseModel):
         default=None,
         max_length=64,
         description="A model id from GET /chat/models; empty = the agent's default",
+    )
+    artifacts: ChatArtifacts | None = Field(
+        default=None,
+        description="The documents of the conversation: the only ones the assistant may read or edit",
     )
 
     @model_validator(mode="after")

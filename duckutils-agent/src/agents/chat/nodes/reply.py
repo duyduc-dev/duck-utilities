@@ -29,6 +29,7 @@ def reply(replies: ChatReplyService):
                 config=config,
                 step_id=Node.REPLY.step.id,
                 run_id=state.get("run_id"),
+                artifacts=state.get("artifacts"),
             )
         if answer is not None:
             return {

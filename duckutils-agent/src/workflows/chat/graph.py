@@ -20,6 +20,7 @@ def _chat_input(state: WorkflowState) -> dict:
         "run_id": state["run_id"],
         "messages": payload["messages"],
         "model_id": payload.get("model_id"),
+        "artifacts": payload.get("artifacts"),
     }
 
 

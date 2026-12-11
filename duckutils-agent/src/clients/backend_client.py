@@ -14,7 +14,7 @@ _ARTIFACT_TIMEOUT_SECONDS = 20
 
 
 class BackendClient:
-    """Call from outside: download_file, upload_file, create_artifact, send_webhook."""
+    """Call from outside: download_file, upload_file, create_artifact, get_artifact, update_artifact, send_webhook."""
 
     def __init__(self, settings: Settings, transport: httpx.AsyncBaseTransport | None = None):
         self._settings = settings
@@ -83,6 +83,39 @@ class BackendClient:
                     "type": artifact_type,
                     "title": title,
                     "contentText": content_text,
+                },
+            )
+            return self._artifact_data(response)
+
+    async def get_artifact(self, run_id: str, artifact_id: str) -> dict:
+        """Read an artifact of the conversation of the reply `run_id`."""
+        async with self._client(
+            base_url=self._settings.file_storage_api_url,
+            timeout=_ARTIFACT_TIMEOUT_SECONDS,
+            run_id=run_id,
+        ) as client:
+            response = await client.get(f"/api/v1/internal/artifacts/{quote(artifact_id, safe='')}")
+            return self._artifact_data(response)
+
+    async def update_artifact(
+        self,
+        run_id: str,
+        artifact_id: str,
+        *,
+        content_text: str,
+        based_on_version: int,
+    ) -> dict:
+        """Write new text for an artifact. The backend refuses it when the version moved on."""
+        async with self._client(
+            base_url=self._settings.file_storage_api_url,
+            timeout=_ARTIFACT_TIMEOUT_SECONDS,
+            run_id=run_id,
+        ) as client:
+            response = await client.put(
+                f"/api/v1/internal/artifacts/{quote(artifact_id, safe='')}",
+                json={
+                    "contentText": content_text,
+                    "basedOnVersion": based_on_version,
                 },
             )
             return self._artifact_data(response)

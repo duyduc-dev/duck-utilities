@@ -8,6 +8,7 @@ from typing import AsyncGenerator
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 
+from src.agents.chat.prompts.artifacts import build_artifact_context
 from src.agents.chat.prompts.system import SYSTEM_PROMPT
 from src.agents.chat.prompts.title import TITLE_PROMPT
 from src.agents.common.llm import get_llm
@@ -23,6 +24,8 @@ from src.services.chat.easter_egg import girlfriend_answer
 from src.services.file_content_service import APP_ROOT, FileContentService
 from src.clients.backend_client import BackendClient
 from src.tools.artifact.chat_create_artifact import ChatCreateArtifactTool
+from src.tools.artifact.chat_read_artifact import ChatReadArtifactTool
+from src.tools.artifact.chat_update_artifact import ChatUpdateArtifactTool
 from src.tools.file.chat_create_file import ChatCreateFileTool
 from src.tools.file.chat_read_attachment import ChatReadAttachmentTool
 from src.tools.image.chat_generate_image import ChatGenerateImageTool
@@ -43,6 +46,8 @@ _PER_RUN_TOOLS = (
     "create_file",
     "read_attachment",
     "create_artifact",
+    "read_artifact",
+    "update_artifact",
 )
 
 
@@ -114,11 +119,13 @@ class ChatReplyService:
         config: RunnableConfig,
         step_id: str,
         run_id: str | None = None,
+        artifacts: dict | None = None,
     ) -> str | None:
         """Let the model call tools while it answers; returns the final text.
 
         The text and the tool calls reach the client as events through `config`. Returns None
         when this model or this request has no tools: the caller then uses `stream`.
+        `artifacts` are the documents of the conversation: the model may read and edit them.
         """
         info = await self.llm.catalog.resolve(model_id)
         can_call_tools = info.provider == "free_claude_code" and info.supports_tools
@@ -179,6 +186,33 @@ class ChatReplyService:
                     ),
                 )
             )
+
+        # the documents of the conversation: the model may read and edit only these
+        system_prompt = SYSTEM_PROMPT
+        if run_id and artifacts and artifacts["items"]:
+            allowed_ids = {item["id"] for item in artifacts["items"]}
+            if "read_artifact" in self.tool_names:
+                tools.append(
+                    ChatReadArtifactTool(
+                        client=BackendClient(self.settings),
+                        run_id=run_id,
+                        allowed_ids=allowed_ids,
+                    )
+                )
+            if "update_artifact" in self.tool_names:
+                tools.append(
+                    ChatUpdateArtifactTool(
+                        client=BackendClient(self.settings),
+                        run_id=run_id,
+                        allowed_ids=allowed_ids,
+                        on_artifact=lambda artifact: emit(
+                            EventType.ARTIFACT,
+                            step_id=step_id,
+                            **artifact,
+                        ),
+                    )
+                )
+            system_prompt = f"{SYSTEM_PROMPT}\n\n{build_artifact_context(artifacts)}"
         if "create_file" in self.tool_names:
             tools.append(
                 ChatCreateFileTool(
@@ -201,7 +235,7 @@ class ChatReplyService:
         # the same messages as `stream`, in the format of LangChain
         messages: list[BaseMessage] = []
         can_read_more = any(tool.name == "read_attachment" for tool in tools)
-        for message in await self._messages(turns, can_read_more):
+        for message in await self._messages(turns, can_read_more, system_prompt):
             if isinstance(message.content, str):
                 content = message.content
             else:
@@ -250,11 +284,16 @@ class ChatReplyService:
         async for item in provider.stream_text(request):
             yield item
 
-    async def _messages(self, turns: list[dict], can_read_more: bool = False) -> list[ChatMessage]:
+    async def _messages(
+        self,
+        turns: list[dict],
+        can_read_more: bool = False,
+        system_prompt: str = SYSTEM_PROMPT,
+    ) -> list[ChatMessage]:
         if self.attachments:  # reads the attached files; without it they are left out
-            return await self.attachments.messages(turns, SYSTEM_PROMPT, can_read_more)
+            return await self.attachments.messages(turns, system_prompt, can_read_more)
         return [
-            ChatMessage(role="system", content=SYSTEM_PROMPT),
+            ChatMessage(role="system", content=system_prompt),
             *(ChatMessage(role=m["role"], content=m["content"]) for m in turns),
         ]
 
