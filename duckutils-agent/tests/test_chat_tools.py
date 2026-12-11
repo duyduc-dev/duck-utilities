@@ -60,13 +60,15 @@ def test_current_time_knows_the_zone_and_reports_a_wrong_one():
 def test_translate_pdf_only_reads_a_pdf_attached_to_the_conversation(monkeypatch):
     calls = []
     files = []
+    progress = []
 
     class Translator:
-        def __init__(self, settings):
-            pass
+        def __init__(self, settings, emit):
+            self.emit = emit
 
         async def ainvoke(self, arguments):
             calls.append(arguments)
+            self.emit("step_started", step_id="pdf_translation.download_pdf", label="Download PDF")
             return {
                 "status": "completed",
                 "target_path": arguments["target_path"],
@@ -74,7 +76,12 @@ def test_translate_pdf_only_reads_a_pdf_attached_to_the_conversation(monkeypatch
             }
 
     monkeypatch.setattr(translate_module, "TranslatePdfTool", Translator)
-    tool = ChatTranslatePdfTool(settings=SETTINGS, pdfs={"paper.pdf": PDF}, on_file=files.append)
+    tool = ChatTranslatePdfTool(
+        settings=SETTINGS,
+        pdfs={"paper.pdf": PDF},
+        on_file=files.append,
+        on_progress=lambda kind, fields: progress.append((kind, fields)),
+    )
 
     refused = asyncio.run(tool.ainvoke({"file_name": "../other.pdf", "target_language": "vi"}))
     assert "No attached PDF" in refused and calls == []
@@ -94,6 +101,17 @@ def test_translate_pdf_only_reads_a_pdf_attached_to_the_conversation(monkeypatch
         }
     ]
     assert answer["status"] == "completed" and "download_url" not in answer
+
+    # the chat gets the steps up front, then the events of the translation
+    assert progress[0][0] == "steps_planned"
+    assert [step["label"] for step in progress[0][1]["steps"]] == [
+        "Download PDF",
+        "Extract Content",
+        "Translate Content",
+        "Rebuild PDF",
+        "Upload PDF",
+    ]
+    assert progress[1] == ("step_started", {"step_id": "pdf_translation.download_pdf", "label": "Download PDF"})
 
 
 class FakeModel:
@@ -190,10 +208,16 @@ def test_translate_pdf_is_offered_only_when_a_pdf_is_attached(monkeypatch):
 
 def test_a_translated_pdf_reaches_the_client_as_a_file_event(monkeypatch):
     class Translator:
-        def __init__(self, settings):
-            pass
+        def __init__(self, settings, emit):
+            self.emit = emit
 
         async def ainvoke(self, arguments):
+            self.emit("step_started", step_id="pdf_translation.translate_content", label="Translate Content")
+            self.emit(
+                "step_progress",
+                step_id="pdf_translation.translate_content",
+                progress={"total": 4, "completed": 1, "failed": 0, "pending": 3},
+            )
             return {"status": "completed", "target_path": arguments["target_path"]}
 
     monkeypatch.setattr(translate_module, "TranslatePdfTool", Translator)
@@ -218,12 +242,21 @@ def test_a_translated_pdf_reaches_the_client_as_a_file_event(monkeypatch):
     assert names(chunks) == [
         "message_started",
         "tool_call",
+        "tool_step",
+        "tool_step",
+        "tool_step",
         "file",
         "tool_result",
         "delta",
         "completed",
     ]
-    file = json.loads(chunks[2].split("data: ")[1])
+    planned = json.loads(chunks[2].split("data: ")[1])
+    assert planned["tool"] == "translate_pdf" and planned["kind"] == "steps_planned"
+    assert len(planned["steps"]) == 5
+    progress = json.loads(chunks[4].split("data: ")[1])
+    assert progress["kind"] == "step_progress"
+    assert progress["progress"] == {"total": 4, "completed": 1, "failed": 0, "pending": 3}
+    file = json.loads(chunks[5].split("data: ")[1])
     assert file["file_name"] == "paper (vi).pdf"
     assert file["content_type"] == "application/pdf"
     assert file["path"].endswith(".pdf") and "/" not in file["path"]

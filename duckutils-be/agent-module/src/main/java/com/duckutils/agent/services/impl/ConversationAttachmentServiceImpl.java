@@ -144,7 +144,10 @@ public class ConversationAttachmentServiceImpl implements ConversationAttachment
         if (storagePath == null || !GENERATED_PATH.matcher(storagePath).matches()) {
             throw badRequest("storagePath: not a plain file name");
         }
-        long size = storage.getObject(bucketId(), storagePath).getSizeBytes();
+        UUID bucket = bucketId(); // outside the transaction, like in upload
+
+        // the storage lookup reads a lazy relation, so it needs a transaction of its own here
+        Long size = transaction.execute(status -> storage.getObject(bucket, storagePath).getSizeBytes());
 
         AgentConversationAttachment attachment = new AgentConversationAttachment();
         attachment.setId(UUID.randomUUID());

@@ -118,6 +118,7 @@ class AgentConversationClientTest {
         String body = sse(
                 event("tool_call", "{\"tool\":\"calculator\",\"args\":{\"expression\":\"6*7\"}}"),
                 event("tool_result", "{\"tool\":\"calculator\",\"ok\":true,\"result\":\"42\"}"),
+                event("tool_step", "{\"tool\":\"translate_pdf\",\"kind\":\"step_progress\",\"progress\":{\"total\":4,\"completed\":1}}"),
                 event("delta", "{\"text\":\"42\"}"),
                 event("completed", "{\"run_id\":\"r\",\"finish_reason\":\"stop\"}"));
         List<String> deltas = new ArrayList<>();
@@ -129,9 +130,10 @@ class AgentConversationClientTest {
             toolData.add(data);
         });
 
-        assertThat(toolEvents).containsExactly("tool_call", "tool_result");
+        assertThat(toolEvents).containsExactly("tool_call", "tool_result", "tool_step");
         assertThat(toolData.get(0)).containsEntry("tool", "calculator");
         assertThat(toolData.get(1)).containsEntry("ok", true).containsEntry("result", "42");
+        assertThat(toolData.get(2)).containsEntry("kind", "step_progress").containsKey("progress");
         assertThat(deltas).containsExactly("42");
     }
 

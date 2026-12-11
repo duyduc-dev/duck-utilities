@@ -11,6 +11,7 @@ from typing import Callable
 from langchain_core.tools import BaseTool
 from pydantic import BaseModel, Field
 
+from src.agents.pdf_translation.agent import PDF_TRANSLATION_AGENT
 from src.core.config import Settings
 from src.tools.pdf.translate_pdf import TranslatePdfTool
 
@@ -47,6 +48,7 @@ class ChatTranslatePdfTool(BaseTool):
     settings: Settings
     pdfs: dict[str, dict]  # file name -> attachment of this conversation
     on_file: Callable[[dict], None]  # called with the file made for the user
+    on_progress: Callable[[str, dict], None]  # called with the kind and fields of each step event
 
     async def _arun(
         self,
@@ -58,9 +60,18 @@ class ChatTranslatePdfTool(BaseTool):
         if pdf is None:
             return f"No attached PDF named '{file_name}'. Attached PDFs: {sorted(self.pdfs)}"
 
+        # the steps first, so the chat can show the ones still waiting
+        self.on_progress(
+            "steps_planned",
+            {"steps": [{"id": step.id, "label": step.label} for step in PDF_TRANSLATION_AGENT.sub_steps]},
+        )
+
         # no folders in the name: the backend upload refuses "/"
         path = f"{uuid.uuid4()}.pdf"
-        result = await TranslatePdfTool(settings=self.settings).ainvoke(
+        result = await TranslatePdfTool(
+            settings=self.settings,
+            emit=lambda kind, **fields: self.on_progress(str(kind), fields),
+        ).ainvoke(
             {
                 "source_path": pdf["path"],
                 "source_bucket": pdf["bucket"],

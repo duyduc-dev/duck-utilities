@@ -30,8 +30,8 @@ public interface ConversationAgent {
 
     /**
      * Like {@link #streamReply(AgentReplyRequest, Consumer)}, and also calls {@code onToolEvent}
-     * with the name ({@code tool_call}, {@code tool_result} or {@code file}, a file made for the user)
-     * and the fields of each event.
+     * with the name ({@code tool_call}, {@code tool_result}, {@code tool_step} for the steps of a tool, or
+     * {@code file}, a file made for the user) and the fields of each event.
      */
     void streamReply(AgentReplyRequest request, Consumer<String> onDelta, BiConsumer<String, Map<String, Object>> onToolEvent);
 

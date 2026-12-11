@@ -140,6 +140,22 @@ class ChatRunService:
                         },
                     )
                 )
+            elif type_ == EventType.TOOL_STEP:
+                events.put_nowait(
+                    (
+                        "tool_step",
+                        {
+                            "tool": fields["tool"],
+                            "kind": fields["kind"],
+                            "steps": fields.get("steps"),
+                            "step_id": fields.get("step_id"),
+                            "label": fields.get("label"),
+                            "progress": fields.get("progress"),
+                            "outcome": fields.get("outcome"),
+                            "error": fields.get("error"),
+                        },
+                    )
+                )
             elif type_ == EventType.FILE_READY:
                 events.put_nowait(
                     (

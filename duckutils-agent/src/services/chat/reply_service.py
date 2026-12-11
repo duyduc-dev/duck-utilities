@@ -72,6 +72,12 @@ class ChatReplyService:
                     settings=self.settings,
                     pdfs=pdfs,
                     on_file=lambda file: emit(EventType.FILE_READY, step_id=step_id, **file),
+                    on_progress=lambda kind, fields: emit(
+                        EventType.TOOL_STEP,
+                        tool=_ATTACHMENT_TOOL,
+                        kind=kind,
+                        **fields,
+                    ),
                 )
             )
 

@@ -1,4 +1,4 @@
-import type { Attachment, ChatEvent, ChatMessage, ChatSummary } from "@/api/chat/models";
+import type { Attachment, ChatEvent, ChatMessage, ChatSummary, ToolCall } from "@/api/chat/models";
 
 export const GROUP_ORDER = ["Today", "Yesterday", "Previous 7 days", "Older"] as const;
 export type ChatGroup = (typeof GROUP_ORDER)[number];
@@ -108,6 +108,53 @@ export function applyEvent(messages: ChatMessage[], event: ChatEvent): ChatMessa
           toolCalls: calls.map((call, index) =>
             index === at ? { ...call, status: event.ok ? "done" : "failed" } : call,
           ),
+        };
+      });
+    case "tool_step":
+      return messages.map((message) => {
+        if (message.status !== "streaming") return message;
+        // Tools run one after another: the steps belong to the first call of this tool still running.
+        const calls = message.toolCalls ?? [];
+        const at = calls.findIndex((call) => call.tool === event.tool && call.status === "running");
+        if (at === -1) return message;
+
+        const call = calls[at];
+        let updated: ToolCall = call;
+        if (event.kind === "steps_planned") {
+          updated = {
+            ...call,
+            steps: (event.steps ?? []).map((step) => ({ ...step, status: "waiting" })),
+          };
+        } else {
+          const steps = call.steps ?? [];
+          const index = steps.findIndex((step) => step.id === event.step_id);
+          if (index === -1) return message;
+
+          if (event.kind === "step_progress" && event.progress) {
+            updated = {
+              ...call,
+              pages: {
+                stepIndex: index,
+                completed: event.progress.completed,
+                total: event.progress.total,
+              },
+            };
+          } else {
+            const status =
+              event.kind === "step_started"
+                ? "running"
+                : event.kind === "step_failed" || event.outcome === "failed"
+                  ? "failed"
+                  : "completed";
+            updated = {
+              ...call,
+              steps: steps.map((step, i) => (i === index ? { ...step, status } : step)),
+            };
+          }
+        }
+        return {
+          ...message,
+          toolCalls: calls.map((item, i) => (i === at ? updated : item)),
         };
       });
     case "completed":

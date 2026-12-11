@@ -1,3 +1,5 @@
+import type { JobStep, StepPages } from "@/api/jobs/models";
+
 export interface ChatModel {
   id: string;
   name: string;
@@ -22,6 +24,9 @@ export interface ToolCall {
   args: Record<string, unknown>;
   /** "running" until the result arrives. Shown while the reply is written; the server does not save it. */
   status: "running" | "done" | "failed";
+  /** For a tool that works in steps (translate_pdf): the same steps the Translate PDF screen shows. */
+  steps?: JobStep[];
+  pages?: StepPages;
 }
 
 export interface ChatMessage {
@@ -61,6 +66,15 @@ export type ChatEvent =
   | { type: "delta"; text: string }
   | { type: "tool_call"; tool: string; args: Record<string, unknown> }
   | { type: "tool_result"; tool: string; ok: boolean; result: string }
+  | {
+      type: "tool_step";
+      tool: string;
+      kind: "steps_planned" | "step_started" | "step_progress" | "step_completed" | "step_failed";
+      steps?: { id: string; label: string }[] | null;
+      step_id?: string | null;
+      progress?: { total: number; completed: number; failed: number; pending: number } | null;
+      outcome?: string | null;
+    }
   | { type: "completed"; assistantMessage: ChatMessage }
   | { type: "title"; title: string }
   | { type: "error"; message: string };

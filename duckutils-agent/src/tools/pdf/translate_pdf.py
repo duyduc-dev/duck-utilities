@@ -1,6 +1,7 @@
 """The tool a model calls to translate a PDF."""
 
 import uuid
+from typing import Callable
 
 from langchain_core.tools import BaseTool
 from pydantic import BaseModel, Field
@@ -52,14 +53,18 @@ class TranslatePdfTool(BaseTool):
     # run_tool_loop reads this: a long paper takes far more than the usual tool timeout
     metadata: dict = {"timeout_seconds": 1800}
     settings: Settings | None = None
+    # gets the step events of the translation (step_started, step_progress, ...); the chat shows them
+    emit: Callable[..., None] | None = None
 
     async def _arun(self, **arguments) -> dict:
         graph = PDF_TRANSLATION_AGENT.build_graph(AppDeps(settings=self.settings or get_settings()))
+        config = {"configurable": {"emit": self.emit}} if self.emit else None
         result = await graph.ainvoke(
             {
                 **arguments,
                 "run_id": uuid.uuid4().hex,
-            }
+            },
+            config=config,
         )
         return {
             key: result.get(key)
