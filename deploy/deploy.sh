@@ -7,7 +7,7 @@ read -r token
 echo "$token" | docker login ghcr.io -u "$1" --password-stdin >/dev/null
 trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
 
-docker compose pull --quiet
-docker compose up -d --remove-orphans --wait --wait-timeout 300
+timeout 300 docker compose pull --quiet
+timeout 420 docker compose up -d --remove-orphans --wait --wait-timeout 300
 docker image prune -f >/dev/null
 docker compose ps
