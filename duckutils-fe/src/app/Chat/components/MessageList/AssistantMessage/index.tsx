@@ -6,6 +6,7 @@ import { isWriting } from "@/utilities/chat";
 import { ArtifactCard } from "./ArtifactCard";
 import { GeneratedImage } from "./GeneratedImage";
 import { MessageActions } from "./MessageActions";
+import { QuestionCard } from "./QuestionCard";
 import { Thinking } from "./Thinking";
 
 interface AssistantMessageProps {
@@ -16,6 +17,11 @@ interface AssistantMessageProps {
   /** The document open in the side panel. */
   artifactId: string | undefined;
   onOpenArtifact: (id: string) => void;
+  /** The user's reply to this message's question: undefined while it is not answered. */
+  answer: string | undefined;
+  /** No choice can be sent while a reply is being written. */
+  busy: boolean;
+  onAnswer: (text: string) => void;
 }
 
 const NOTES: Partial<Record<ChatMessage["status"], string>> = {
@@ -30,6 +36,9 @@ export function AssistantMessage({
   onOpenFile,
   artifactId,
   onOpenArtifact,
+  answer,
+  busy,
+  onAnswer,
 }: AssistantMessageProps) {
   const streaming = isWriting(message);
   const note = NOTES[message.status];
@@ -50,6 +59,14 @@ export function AssistantMessage({
           <Thinking calls={calls} active={streaming} hasContent={hasContent} />
         ) : null}
         {hasContent ? <Markdown onOpenFile={onOpenFile}>{message.content}</Markdown> : null}
+        {message.question && !streaming ? (
+          <QuestionCard
+            options={message.question.options}
+            answer={answer}
+            disabled={busy}
+            onAnswer={onAnswer}
+          />
+        ) : null}
         {artifacts.map((artifact) => (
           <ArtifactCard
             key={artifact.id}

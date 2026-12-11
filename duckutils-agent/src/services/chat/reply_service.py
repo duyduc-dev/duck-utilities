@@ -26,6 +26,7 @@ from src.clients.backend_client import BackendClient
 from src.tools.artifact.chat_create_artifact import ChatCreateArtifactTool
 from src.tools.artifact.chat_read_artifact import ChatReadArtifactTool
 from src.tools.artifact.chat_update_artifact import ChatUpdateArtifactTool
+from src.tools.user.chat_ask_user import ChatAskUserTool
 from src.tools.file.chat_create_file import ChatCreateFileTool
 from src.tools.file.chat_read_attachment import ChatReadAttachmentTool
 from src.tools.image.chat_generate_image import ChatGenerateImageTool
@@ -48,6 +49,7 @@ _PER_RUN_TOOLS = (
     "create_artifact",
     "read_artifact",
     "update_artifact",
+    "ask_user",
 )
 
 
@@ -213,6 +215,14 @@ class ChatReplyService:
                     )
                 )
             system_prompt = f"{SYSTEM_PROMPT}\n\n{build_artifact_context(artifacts)}"
+        if "ask_user" in self.tool_names:
+
+            def on_question(question: str, options: list[str]) -> None:
+                # the question is also the text of the reply, so the conversation history keeps it
+                emit(EventType.TOKEN, step_id=step_id, text=question)
+                emit(EventType.QUESTION, step_id=step_id, question=question, options=options)
+
+            tools.append(ChatAskUserTool(on_question=on_question))
         if "create_file" in self.tool_names:
             tools.append(
                 ChatCreateFileTool(

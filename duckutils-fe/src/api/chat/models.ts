@@ -30,6 +30,12 @@ export interface ToolCall {
   pages?: StepPages;
 }
 
+/** What the assistant asked the user to pick from (the ask_user tool). */
+export interface ChatQuestion {
+  question: string;
+  options: string[];
+}
+
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
@@ -40,6 +46,8 @@ export interface ChatMessage {
   toolCalls?: ToolCall[];
   /** Documents this reply made or changed. */
   artifacts?: ArtifactRef[];
+  /** Set when the reply ended by asking the user to choose; the choice is the next message. */
+  question?: ChatQuestion | null;
 }
 
 export interface Chat {
@@ -81,6 +89,7 @@ export type ChatEvent =
       outcome?: string | null;
     }
   | { type: "artifact"; artifact: ArtifactRef }
+  | { type: "question"; question: string; options: string[] }
   | { type: "completed"; assistantMessage: ChatMessage }
   | { type: "title"; title: string }
   | { type: "error"; message: string };

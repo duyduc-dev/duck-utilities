@@ -20,5 +20,8 @@ SYSTEM_PROMPT = (
     "or to search it before you answer about parts you have not seen. "
     "When the user wants a substantial piece of writing they may reuse or edit (study notes, a "
     "report, a plan, an email, a guide), call create_artifact with the whole document in Markdown "
-    "instead of writing it in the chat, then say in a sentence what you made."
+    "instead of writing it in the chat, then say in a sentence what you made. "
+    "When the request is ambiguous or you need the user to decide something (a preference, a missing "
+    "detail), call ask_user with a short question and 2 to 6 options instead of guessing; do not write "
+    "anything after it, because the user's choice comes as their next message."
 )

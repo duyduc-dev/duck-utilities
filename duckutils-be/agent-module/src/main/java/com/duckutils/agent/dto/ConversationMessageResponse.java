@@ -4,13 +4,15 @@ import com.duckutils.agent.entities.AgentConversationMessage;
 import com.duckutils.agent.enums.MessageRole;
 import com.duckutils.agent.enums.MessageStatus;
 
+import com.fasterxml.jackson.databind.JsonNode;
+
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
 /**
  * A message as the frontend reads it. {@code attachments} and {@code artifacts} (the artifacts a reply made or
- * changed) are empty when there are none.
+ * changed) are empty when there are none. {@code question} is what the reply asked the user to pick from, or null.
  */
 public record ConversationMessageResponse(
         UUID id,
@@ -19,7 +21,8 @@ public record ConversationMessageResponse(
         List<AttachmentResponse> attachments,
         List<ArtifactRefResponse> artifacts,
         MessageStatus status,
-        Instant createdAt
+        Instant createdAt,
+        JsonNode question
 ) {
 
     public ConversationMessageResponse {
@@ -47,6 +50,7 @@ public record ConversationMessageResponse(
                 attachments,
                 artifacts,
                 message.getStatus(),
-                message.getCreatedAt());
+                message.getCreatedAt(),
+                message.getQuestion());
     }
 }

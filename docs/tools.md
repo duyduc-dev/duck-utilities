@@ -21,6 +21,7 @@ under `src/tools/`:
 | `file/` | `create_file`, `read_attachment` (built for each chat run) |
 | `artifact/` | `create_artifact`, `read_artifact`, `update_artifact` (built for each chat run; the backend saves the document; the last two only when the conversation has documents) |
 | `image/` | `generate_image` (built for each chat run; free Pollinations API) |
+| `user/` | `ask_user` (built for each run; asks the user to pick an option and ends the reply; the choice comes back as the next message; a tool with `metadata = {"ends_turn": True}` ends the loop) |
 | `utility/` | `calculator`, `current_time` |
 
 A new tool goes in the folder that fits it, or in a new folder with its own `__init__.py`.

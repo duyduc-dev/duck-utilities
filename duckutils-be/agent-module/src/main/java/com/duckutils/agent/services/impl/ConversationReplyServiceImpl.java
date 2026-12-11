@@ -24,6 +24,7 @@ import com.duckutils.agent.services.ConversationReplyService;
 import com.duckutils.common.dto.response.ResponseStatus;
 import com.duckutils.common.exceptions.ApiException;
 import com.duckutils.common.exceptions.ResourceNotFoundException;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.extern.slf4j.Slf4j;
@@ -191,6 +192,7 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
         Emitter emitter = new Emitter(sink);
         StringBuilder text = new StringBuilder();
         List<AttachmentResponse> madeFiles = new ArrayList<>(); // files the assistant made for this reply
+        ObjectNode[] asked = {null}; // the question the reply ended with, if any
         try {
             emitter.send(ReplyEventSink.MESSAGE_STARTED,
                     Map.of("userMessage", reply.userMessage(), "assistantMessageId", id));
@@ -211,6 +213,15 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
                                 s -> messages.saveProgress(id, text.toString(), Instant.now()));
                     }
                 }, (event, data) -> {
+                    if ("question".equals(event)) {
+                        ObjectNode question = JsonNodeFactory.instance.objectNode();
+                        question.put("question", String.valueOf(data.get("question")));
+                        ArrayNode options = question.putArray("options");
+                        if (data.get("options") instanceof List<?> items) {
+                            items.forEach(item -> options.add(String.valueOf(item)));
+                        }
+                        asked[0] = question;
+                    }
                     if (!"file".equals(event)) {
                         emitter.send(event, data); // tool activity is only shown live; it is not saved
                         return;
@@ -238,6 +249,10 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
             Optional<AgentConversationMessage> done = finish(id, text.toString(), MessageStatus.COMPLETED, null);
             if (done.isEmpty()) {
                 return; // the conversation was deleted meanwhile
+            }
+            if (asked[0] != null) {
+                done.get().setQuestion(asked[0]);
+                transaction.executeWithoutResult(s -> messages.findById(id).ifPresent(m -> m.setQuestion(asked[0])));
             }
             List<ArtifactRefResponse> madeArtifacts = artifacts.ofMessages(List.of(id)).getOrDefault(id, List.of());
             emitter.send(ReplyEventSink.COMPLETED,

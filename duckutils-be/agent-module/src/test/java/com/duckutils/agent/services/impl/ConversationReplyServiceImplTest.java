@@ -372,6 +372,29 @@ class ConversationReplyServiceImplTest {
     }
 
     @Test
+    void aQuestionTheReplyEndedWithIsSavedAndSentWithTheCompletedReply() {
+        ownConversationWith(List.of());
+        finishReturnsTheRow();
+        org.mockito.Mockito.doAnswer(call -> {
+            java.util.function.BiConsumer<String, Map<String, Object>> onToolEvent = call.getArgument(2);
+            onToolEvent.accept("question", Map.of("question", "Which tone?", "options", List.of("Formal", "Casual")));
+            java.util.function.Consumer<String> onDelta = call.getArgument(1);
+            onDelta.accept("Which tone?");
+            return null;
+        }).when(agent).streamReply(any(), any(), any());
+        PreparedReply reply = service.prepare(userId, conversationId, "write an email", null);
+        RecordingSink sink = new RecordingSink();
+
+        service.start(reply, sink);
+
+        assertThat(sink.events).containsSubsequence("message_started", "question", "delta", "completed");
+        var completed = (Map<?, ?>) sink.data.get(sink.data.size() - 1);
+        var message = (com.duckutils.agent.dto.ConversationMessageResponse) completed.get("assistantMessage");
+        assertThat(message.question().toString())
+                .isEqualTo("{\"question\":\"Which tone?\",\"options\":[\"Formal\",\"Casual\"]}");
+    }
+
+    @Test
     void aFileThatCannotBeAttachedDoesNotFailTheReply() {
         ownConversationWith(List.of());
         finishReturnsTheRow();

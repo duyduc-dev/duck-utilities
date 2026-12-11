@@ -95,6 +95,11 @@ async def run_tool_loop(
                     name=call["name"],
                 )
             )
+
+            # a tool that waits for the user (ask_user) ends the reply: the answer comes next turn
+            tool = tool_map.get(call["name"])
+            if ok and tool and (tool.metadata or {}).get("ends_turn"):
+                return ""
     messages.append(
         HumanMessage(
             "Stop calling tools. Synthesize the final answer from the information collected."

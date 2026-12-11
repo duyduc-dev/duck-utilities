@@ -57,4 +57,9 @@ public class AgentConversationMessage extends BaseEntity {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "artifact_context", columnDefinition = "jsonb")
     private JsonNode artifactContext;
+
+    /** Assistant messages only: {"question": "...", "options": [...]}, set when the reply ended by asking the user. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "question", columnDefinition = "jsonb")
+    private JsonNode question;
 }

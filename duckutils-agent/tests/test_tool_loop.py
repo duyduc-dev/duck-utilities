@@ -102,3 +102,45 @@ def test_a_slow_tool_may_set_its_own_timeout():
         )
     )
     assert model.seen[-1].content == "done"
+
+
+def test_ask_user_shows_the_question_and_ends_the_reply_without_another_model_call():
+    from src.tools.user.chat_ask_user import ChatAskUserTool
+
+    asked = []
+    model = Model(call("ask_user", question="Which tone?", options=["Formal", "Casual", "Formal"]))
+    answer = asyncio.run(
+        run_tool_loop(
+            model,
+            [HumanMessage("write an email")],
+            [ChatAskUserTool(on_question=lambda question, options: asked.append((question, options)))],
+            config={"configurable": {"emit": lambda type_, **fields: None}},
+            step_id="s",
+        )
+    )
+
+    assert answer == ""
+    assert asked == [("Which tone?", ["Formal", "Casual"])]  # the same option twice is shown once
+    assert model.replies == []  # no second call: the Model would have raised on an empty list
+
+
+def test_ask_user_with_one_real_option_fails_and_the_reply_goes_on():
+    from src.tools.user.chat_ask_user import ChatAskUserTool
+
+    asked = []
+    model = Model(
+        call("ask_user", question="Which?", options=["Same", "Same"]),
+        AIMessageChunk(content="I will decide."),
+    )
+    answer = asyncio.run(
+        run_tool_loop(
+            model,
+            [HumanMessage("hi")],
+            [ChatAskUserTool(on_question=lambda question, options: asked.append(question))],
+            config={"configurable": {"emit": lambda type_, **fields: None}},
+            step_id="s",
+        )
+    )
+
+    assert asked == []
+    assert answer == "I will decide."

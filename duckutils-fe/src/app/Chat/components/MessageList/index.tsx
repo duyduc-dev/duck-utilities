@@ -12,6 +12,7 @@ interface MessageListProps {
   onOpenFile: (file: PanelFile) => void;
   artifactId: string | undefined;
   onOpenArtifact: (id: string) => void;
+  onAnswer: (text: string) => void;
 }
 
 const NEAR_BOTTOM_PX = 160;
@@ -24,6 +25,7 @@ export function MessageList({
   onOpenFile,
   artifactId,
   onOpenArtifact,
+  onAnswer,
 }: MessageListProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const openedChat = useRef<string | undefined>(undefined);
@@ -65,6 +67,9 @@ export function MessageList({
               onOpenFile={onOpenFile}
               artifactId={artifactId}
               onOpenArtifact={onOpenArtifact}
+              answer={messages[index + 1]?.content}
+              busy={busy}
+              onAnswer={onAnswer}
             />
           ),
         )}

@@ -174,6 +174,12 @@ export function applyEvent(messages: ChatMessage[], event: ChatEvent): ChatMessa
             }
           : message,
       );
+    case "question":
+      return messages.map((message) =>
+        message.status === "streaming"
+          ? { ...message, question: { question: event.question, options: event.options } }
+          : message,
+      );
     case "completed":
       return messages.map((message) =>
         message.status === "streaming" ? normalizeMessage(event.assistantMessage) : message,

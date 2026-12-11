@@ -157,6 +157,16 @@ class ChatRunService:
                         },
                     )
                 )
+            elif type_ == EventType.QUESTION:
+                events.put_nowait(
+                    (
+                        "question",
+                        {
+                            "question": fields["question"],
+                            "options": fields["options"],
+                        },
+                    )
+                )
             elif type_ == EventType.TOOL_STEP:
                 events.put_nowait(
                     (

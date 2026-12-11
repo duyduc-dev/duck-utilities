@@ -160,6 +160,7 @@ export function ChatView({
                 onOpenFile={handleOpenFile}
                 artifactId={artifactId}
                 onOpenArtifact={handleOpenArtifact}
+                onAnswer={(text) => onSend({ text })}
               />
             )}
             {loadError ? null : (
