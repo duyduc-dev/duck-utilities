@@ -18,6 +18,12 @@ Decided:
   right panel. Table `agent_conversation_artifacts` is the allowed list of a conversation (linked via
   CREATED, LINK, PICKER or MENTION when a message is sent). `origin_conversation_id` is only for
   "Show chat". Versions of an artifact are one line across all chats.
+- An artifact joins a conversation when a **message is sent** with it, not when only opened. The share
+  link is the frontend full-page URL **`/artifacts/{id}`** (header has a "Copy link" button).
+- **Agent to backend trust:** internal calls under `/api/v1/internal/artifacts` use the shared
+  `X-API-Key` (the filter's path list must be extended) plus `X-Run-Id`. The backend only accepts them
+  while that assistant message is `RUNNING`, takes the user from its conversation, and requires the
+  artifact to be linked to that conversation. No user id is trusted from the agent.
 - Opens in a **resizable right panel** in chat (`/chat?id=..&artifact=..`), on a full page
   `/artifacts/{id}`, and in a library `/artifacts`.
 - Editor: **Plate (`platejs`)**, which is built on **Slate and `slate-react`**, plus `slate-history`.

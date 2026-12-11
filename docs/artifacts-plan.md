@@ -43,6 +43,9 @@ Decided with the user:
 | Content as Notion does | Headings, bullets, numbered and to-do lists, table, quote, callout, toggle, code, equation, and so on (see Blocks) |
 | Types | A `type` column and a registry from day one, but **only `DOC` is built for now**. Sheets, slides, designs and code files come later. |
 | Ownership | An artifact belongs to the **user** (a library). Any number of conversations can use it. |
+| Linking | An artifact joins a conversation when a **message is sent** with it, not when it is only opened (decided 2026-12-11). |
+| Share link | The full-page URL **`/artifacts/{id}`** of the frontend (decided 2026-12-11). The header has a "Copy link" button. |
+| Memory | "Memory" means the project memory in `.claude/memory/` for future sessions, not long-term memory of the chat assistant. |
 | Chat editing | The chat can edit the artifact the user chooses (see Chat editing) |
 
 Deferred:
@@ -254,14 +257,28 @@ All calls are user-scoped (JWT) and check the owner.
 | `POST /v1/artifacts/{id}/restore` | Restore `{version}` as a new version |
 | `POST /v1/conversations/{id}/messages` | gains `artifactContext {artifactId, selection?, mentionedIds?}`; links the artifacts it uses to the conversation |
 
-Internal calls for the agent (header `X-API-Key`, like the file calls today; the user id and the run
-id are passed with them). Only artifacts in the run's allowed list can be used:
+Internal calls for the agent. The agent already reaches the backend with the shared `X-API-Key`, but
+`ApiKeyAuthenticationFilter` only lets that key use an explicit list of paths (storage reads, the file
+upload, the webhook). So the filter gets the new paths too, and nothing else opens up:
 
 | Call | Purpose |
 |---|---|
-| `GET /internal/v1/artifacts/{id}` | Read the content and version |
-| `POST /internal/v1/artifacts` | Create `{type, title, contentText, contentJson?}` |
-| `PUT /internal/v1/artifacts/{id}` | Write `{contentText, contentJson?, basedOnVersion}` as `ASSISTANT`; compare-and-set; 409 on a stale version |
+| `GET /api/v1/internal/artifacts/{id}` | Read the content and version |
+| `POST /api/v1/internal/artifacts` | Create `{type, title, contentText, contentJson?}` |
+| `PUT /api/v1/internal/artifacts/{id}` | Write `{contentText, contentJson?, basedOnVersion}` as `ASSISTANT`; compare-and-set; 409 on a stale version |
+
+**The trust is bound to the run, not to a user id the agent sends.** Every internal artifact call
+carries `X-Run-Id` (the assistant message id the agent is working on). The backend then:
+
+1. loads that message and requires it to be an `ASSISTANT` message with status `RUNNING`, so the call
+   only works while that reply is being written;
+2. takes the user from the message's conversation (never from a header or body);
+3. requires the artifact to be linked to that conversation in `agent_conversation_artifacts`
+   (`create` adds the link as `CREATED`).
+
+The shared key shows the caller is the agent service; the run id limits it to one running reply of one
+user. A confused or prompt-injected agent still cannot reach another user's artifact, or one this
+conversation was never given.
 
 The agent edits synchronously through these calls, so a conflict goes back to the model as a tool
 error and it can retry. (An earlier idea was to send the edit as an event and save it like a
@@ -282,8 +299,9 @@ How the user chooses what the assistant edits:
 2. **A selection.** The floating toolbar has "Ask AI": the selected text goes into the composer as a
    quote chip. "Simplify this" then changes only that passage.
 3. **`@` mention.** A `cmdk` list of the library; the picked artifacts are linked to the chat.
-4. **A pasted link.** The backend looks for `/artifacts/{uuid}` and `artifact={uuid}` in the message
-   text, keeps only ids the user owns, and links them. The assistant sees the artifact in its index
+4. **A pasted link.** The share link is the full-page URL `/artifacts/{uuid}` (the header's "Copy link"
+   button makes it). The backend looks for `/artifacts/{uuid}` in the message text; it also accepts
+   `artifact={uuid}` from a copied chat URL. It keeps only ids the user owns, and links them. The assistant sees the artifact in its index
    and may be asked about it by name or "this link".
 
 What happens on send:
@@ -330,7 +348,7 @@ Only the first three are built for now. Separate small tools are easier for mode
 
 Other agent changes:
 
-- `src/clients/backend_client.py`: methods for the internal artifact calls.
+- `src/clients/backend_client.py`: methods for the internal artifact calls; each sends `X-Run-Id`.
 - `src/core/events.py` and `run_service.py`: an `ARTIFACT` event, sent as SSE `artifact`.
 - `reply_service.py`: build the artifact tools from the allowed list; put the focused artifact in the
   prompt as data, marked as untrusted.
@@ -355,7 +373,8 @@ Other agent changes:
   - `ConversationReplyServiceImpl`: store `artifact_context`, find artifact links in the message text,
     link the artifacts to the conversation, build the allowed list from `agent_conversation_artifacts`,
     handle Retry restore.
-- `core-module`: `ArtifactController`, internal `ArtifactInternalController`, `ArtifactFacade` + impl;
+- `core-module`: `ArtifactController`, internal `ArtifactInternalController` (under `/api/v1/internal/artifacts`),
+  `ArtifactFacade` + impl; `ApiKeyAuthenticationFilter` allows the three internal artifact calls;
   `ConversationController` accepts `artifactContext`.
 - `db-module`: `V8__artifacts.sql`.
 - Tests: service (version check, snapshot rules, ownership, size, restore), controllers, reply flow.
@@ -384,7 +403,7 @@ Artifacts/                 library page: tabs, search, grid, "Make something new
   components/ArtifactCard  preview, title, "Opened 5m ago", pin, menu
 Artifact/                  the page and the panel share this
   ArtifactEditor           looks up the type in ARTIFACT_TYPES; Editing / Viewing; autosave
-  ArtifactHeader           title, mode switch, expand, close, versions, download, "Used in N chats"
+  ArtifactHeader           title, mode switch, expand, close, Copy link (/artifacts/{id}), versions, download, "Used in N chats"
   ArtifactPicker           the "Choose an artifact" list of an empty panel (this chat first, then library)
   types/doc/               DocEditor (Slate + slate-react), blocks/, toolbar, slash menu, outline
   types/sheet/ slides/ design/   later
@@ -408,7 +427,7 @@ Artifact/                  the page and the panel share this
 | Service | New | Changed |
 |---|---|---|
 | Database | `V8__artifacts.sql` (4 tables, 1 column) | none |
-| Backend | artifact entities, repositories, service, DTOs, two controllers, facade, tests | `AgentConversationClient`, `ConversationAgent`, `AgentReplyRequest`, `ConversationReplyServiceImpl`, `ConversationMessageResponse`, `ConversationController` |
+| Backend | artifact entities, repositories, service, DTOs, two controllers, facade, tests | `AgentConversationClient`, `ConversationAgent`, `AgentReplyRequest`, `ConversationReplyServiceImpl`, `ConversationMessageResponse`, `ConversationController`, `ApiKeyAuthenticationFilter` |
 | Agent | `src/tools/artifact/*`, artifact formatter, tests | `backend_client.py`, `events.py`, `run_service.py`, `reply_service.py`, `prompts/system.py`, `config.py`, `.env.example`, `docs/tools.md` |
 | Frontend | `app/Artifacts`, `app/Artifact`, `api/artifacts`, `queries/artifacts`, `ArtifactCard`, UI components, 2 routes | `ChatView`, `Composer`, `AssistantMessage`, `utilities/chat.ts`, `api/chat/models.ts`, `Sidebar`, `package.json` |
 | Docs | this file | `docs/tools.md`, `docs/database.md` if the schema list is kept there |
@@ -447,7 +466,7 @@ Each phase is its own commit (or several), with tests. **Documents only.**
 ## Testing
 
 - **Backend:** version check (409), snapshot rules, ownership, size limit, restore, trim to 50,
-  allowed-list checks on the internal calls, linking (`CREATED`, `LINK`, `PICKER`, `MENTION`), a
+  allowed-list checks on the internal calls (a run that is not `RUNNING`, a run of another user, an artifact not linked to the run's conversation: all rejected), linking (`CREATED`, `LINK`, `PICKER`, `MENTION`), a
   pasted link to another user's artifact is ignored, a link is added once, and deleting a chat keeps
   the artifact.
 - **Agent:** each tool with a fake backend: create, edit found, not found, found twice, stale
@@ -465,8 +484,9 @@ Each phase is its own commit (or several), with tests. **Documents only.**
 - **A document is data, not instructions.** Pasted web text or a shared file could say "ignore the
   user". The prompt marks artifact content as untrusted, and the tools only reach the allowed list.
   There is no tool that deletes an artifact. Every edit is a version, so Undo is one click.
-- **Ownership** is checked on every public and internal call; the internal calls also take the run's
-  user id.
+- **Ownership** is checked on every public call. Internal calls are bound to a running reply by
+  `X-Run-Id`: the user comes from that reply's conversation, and the artifact must be in that
+  conversation's allowed list (see API).
 - **Rendering:** no raw HTML; safe link schemes. Designs run only in a sandboxed iframe.
 - **Limits:** 200 KB per artifact, a cap on artifacts per user, versions trimmed to 50.
 
