@@ -1,6 +1,6 @@
 import type { Attachment } from "@/api/chat/models";
 
-export const MAX_ATTACHMENTS = 5;
+export const MAX_ATTACHMENTS = 10;
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
 const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "webp", "gif"];

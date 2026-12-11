@@ -26,7 +26,7 @@ class ChatTurn(BaseModel):
     )
     attachments: list[ChatAttachment] = Field(
         default_factory=list,
-        max_length=5,
+        max_length=10,
     )
 
 

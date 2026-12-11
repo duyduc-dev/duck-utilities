@@ -56,14 +56,14 @@ def pdf_bytes(text):
 # schema
 
 
-def test_a_turn_takes_up_to_five_attachments():
+def test_a_turn_takes_up_to_ten_attachments():
     def payload(count):
         item = {"id": "1", "file_name": "a.txt", "kind": "file", "bucket": "b", "path": "p"}
         return {"messages": [{"role": "user", "content": "hi", "attachments": [item] * count}]}
 
-    assert len(ChatPayload(**payload(5)).messages[0].attachments) == 5
+    assert len(ChatPayload(**payload(10)).messages[0].attachments) == 10
     with pytest.raises(ValidationError):
-        ChatPayload(**payload(6))
+        ChatPayload(**payload(11))
 
 
 def test_the_attachments_key_is_optional_and_strict():
