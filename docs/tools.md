@@ -18,6 +18,8 @@ under `src/tools/`:
 |---|---|
 | `pdf/` | `translate_pdf` (and `chat_translate_pdf`, built for each chat run) |
 | `web/` | `web_search`, `fetch_url` |
+| `file/` | `create_file` (built for each chat run; text and code files for download) |
+| `image/` | `generate_image` (built for each chat run; free Pollinations API) |
 | `utility/` | `calculator`, `current_time` |
 
 A new tool goes in the folder that fits it, or in a new folder with its own `__init__.py`.

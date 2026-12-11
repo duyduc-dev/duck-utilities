@@ -11,5 +11,9 @@ SYSTEM_PROMPT = (
     "When you have web tools: search the web for recent facts, news, prices, or anything you are not "
     "sure about; then read the best pages with fetch_url instead of trusting snippets. "
     "For a research question, search more than once with different keywords and compare sources. "
-    "Cite the URLs you used."
+    "Cite the URLs you used. "
+    "When the user asks you to draw, create or generate a picture, call generate_image with a "
+    "detailed English prompt, then say in a sentence what you made. "
+    "When the user asks you to create, generate or save a file (code, text, data), call "
+    "create_file so they can download it; do not only show the content in the chat."
 )

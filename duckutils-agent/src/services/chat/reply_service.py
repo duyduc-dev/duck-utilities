@@ -15,6 +15,9 @@ from src.core.events import EventType
 from src.llm import LLMFactory
 from src.llm.types import ChatCompletionRequest, ChatMessage, ImagePart
 from src.services.chat.attachment_reader import ChatAttachmentReader
+from src.services.file_content_service import FileContentService
+from src.tools.file.chat_create_file import ChatCreateFileTool
+from src.tools.image.chat_generate_image import ChatGenerateImageTool
 from src.tools.pdf.chat_translate_pdf import ChatTranslatePdfTool
 from src.tools.registry import get_tools
 
@@ -23,8 +26,8 @@ _TITLE_INPUT_MAX_CHARACTERS = 2000
 _REPLY_MAX_TOKENS = 8000
 # room for a reasoning model to think before it writes the few words of the title
 _TITLE_MAX_TOKENS = 1000
-# a tool that needs the attachments of the conversation: it is built for each run
-_ATTACHMENT_TOOL = "translate_pdf"
+# tools built for each run, so they are not in the registry
+_PER_RUN_TOOLS = ("translate_pdf", "generate_image", "create_file")
 
 
 class ChatReplyService:
@@ -64,20 +67,41 @@ class ChatReplyService:
             for attachment in turn.get("attachments") or []
             if attachment["file_name"].lower().endswith(".pdf")
         }
-        tools = get_tools([name for name in self.tool_names if name != _ATTACHMENT_TOOL])
-        if pdfs and _ATTACHMENT_TOOL in self.tool_names:
-            emit = get_emit(config)
+        tools = get_tools([name for name in self.tool_names if name not in _PER_RUN_TOOLS])
+
+        # tools made for each run, because they deliver a file to this reply
+        emit = get_emit(config)
+
+        def on_file(file: dict) -> None:
+            emit(EventType.FILE_READY, step_id=step_id, **file)
+
+        if pdfs and "translate_pdf" in self.tool_names:
             tools.append(
                 ChatTranslatePdfTool(
                     settings=self.settings,
                     pdfs=pdfs,
-                    on_file=lambda file: emit(EventType.FILE_READY, step_id=step_id, **file),
+                    on_file=on_file,
                     on_progress=lambda kind, fields: emit(
                         EventType.TOOL_STEP,
-                        tool=_ATTACHMENT_TOOL,
+                        tool="translate_pdf",
                         kind=kind,
                         **fields,
                     ),
+                )
+            )
+        if "create_file" in self.tool_names:
+            tools.append(
+                ChatCreateFileTool(
+                    files=FileContentService(self.settings),
+                    on_file=on_file,
+                )
+            )
+        if "generate_image" in self.tool_names:
+            tools.append(
+                ChatGenerateImageTool(
+                    settings=self.settings,
+                    files=FileContentService(self.settings),
+                    on_file=on_file,
                 )
             )
 
@@ -159,7 +183,12 @@ class ChatReplyService:
         response = await provider.chat_completion(request)
         message = response.choices[0].get("message") or {} if response.choices else {}
         # a reasoning model can leave the content empty: use its reasoning if the provider shows it
-        text = message.get("content") or message.get("reasoning_content") or message.get("reasoning") or ""
+        text = (
+            message.get("content")
+            or message.get("reasoning_content")
+            or message.get("reasoning")
+            or ""
+        )
 
         # the first line only, without the quotes some models add
         lines = text.strip().splitlines()

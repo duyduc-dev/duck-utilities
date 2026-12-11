@@ -5,6 +5,7 @@ import json
 import uuid
 from types import SimpleNamespace
 
+import httpx
 import pytest
 from langchain_core.messages import AIMessageChunk
 from pydantic import SecretStr
@@ -15,6 +16,10 @@ from src.llm.catalog import ModelCatalog, ModelInfo
 from src.services.chat import reply_service as reply_module
 from src.services.chat import run_service as run_module
 from src.services.chat.run_service import ChatRunService
+from src.services.file_content_service import FileContentService
+from src.tools.file.chat_create_file import ChatCreateFileTool
+from src.tools.image import chat_generate_image as image_module
+from src.tools.image.chat_generate_image import ChatGenerateImageTool
 from src.tools.pdf import chat_translate_pdf as translate_module
 from src.tools.pdf.chat_translate_pdf import ChatTranslatePdfTool
 from src.tools.utility.calculator import CalculatorTool
@@ -46,7 +51,10 @@ def calculate(expression):
         ("-7 // 2", "-4"),
         ("1 / 0", "Error: division by zero."),
         ("2 ** 100000", "Error: the exponent must be at most 1000"),
-        ("__import__('os').system('id')", "Error: only numbers and + - * / // % ** ( ) are allowed"),
+        (
+            "__import__('os').system('id')",
+            "Error: only numbers and + - * / // % ** ( ) are allowed",
+        ),
         ("1 +", "Error: invalid syntax (<unknown>, line 1)"),
     ],
 )
@@ -114,7 +122,10 @@ def test_translate_pdf_only_reads_a_pdf_attached_to_the_conversation(monkeypatch
         "Rebuild PDF",
         "Upload PDF",
     ]
-    assert progress[1] == ("step_started", {"step_id": "pdf_translation.download_pdf", "label": "Download PDF"})
+    assert progress[1] == (
+        "step_started",
+        {"step_id": "pdf_translation.download_pdf", "label": "Download PDF"},
+    )
 
 
 class FakeModel:
@@ -215,7 +226,11 @@ def test_a_translated_pdf_reaches_the_client_as_a_file_event(monkeypatch):
             self.emit = emit
 
         async def ainvoke(self, arguments):
-            self.emit("step_started", step_id="pdf_translation.translate_content", label="Translate Content")
+            self.emit(
+                "step_started",
+                step_id="pdf_translation.translate_content",
+                label="Translate Content",
+            )
             self.emit(
                 "step_progress",
                 step_id="pdf_translation.translate_content",
@@ -323,3 +338,144 @@ def test_web_search_tries_the_next_engine_and_drops_links_it_cannot_open(monkeyp
 
     assert calls == ["bing", "yahoo"]
     assert result == "1. Python\n   https://python.org/\n   The language"
+
+
+def make_image_tool(monkeypatch, body, status=200, retry_body=None):
+    # retry_body: the picture the service sends after it answered the free limit once
+    real_client = httpx.AsyncClient
+    requests, uploads, delivered, waited = [], [], [], []
+
+    async def fake_sleep(seconds):
+        waited.append(seconds)
+
+    monkeypatch.setattr(image_module.asyncio, "sleep", fake_sleep)
+
+    def handler(request):
+        requests.append(request)
+        if len(requests) == 1 and status in (402, 429) and retry_body is not None:
+            return httpx.Response(status, headers={"retry-after": "7"}, content=b"{}")
+        return httpx.Response(200 if retry_body is not None else status, content=retry_body or body)
+
+    monkeypatch.setattr(
+        image_module.httpx,
+        "AsyncClient",
+        lambda **options: real_client(transport=httpx.MockTransport(handler), **options),
+    )
+
+    class Files(FileContentService):
+        async def upload(self, content, **fields):
+            uploads.append({"size": len(content), **fields})
+
+    tool = ChatGenerateImageTool(
+        settings=SETTINGS,
+        files=Files(SETTINGS),
+        on_file=delivered.append,
+    )
+    return tool, requests, uploads, delivered, waited
+
+
+def test_generate_image_saves_the_picture_and_hands_it_to_the_reply(monkeypatch):
+    jpeg = b"\xff\xd8\xff\xe0" + b"0" * 100
+    tool, requests, uploads, delivered, _ = make_image_tool(monkeypatch, jpeg)
+
+    result = asyncio.run(tool.ainvoke({"prompt": "A red duck, watercolor", "shape": "landscape"}))
+
+    assert result["status"] == "completed"
+    assert requests[0].url.raw_path.startswith(b"/prompt/A%20red%20duck%2C%20watercolor?")
+    assert requests[0].url.params["width"] == "1024"
+    assert uploads[0]["bucket"] == "chat-attachments"
+    assert uploads[0]["content_type"] == "image/jpeg"
+    assert uploads[0]["name"].endswith(".jpg")
+    assert delivered == [
+        {
+            "file_name": "a-red-duck-watercolor.jpg",
+            "path": uploads[0]["name"],
+            "content_type": "image/jpeg",
+        }
+    ]
+
+
+@pytest.mark.parametrize(
+    ("body", "status"),
+    [
+        (b"<html>rate limited</html>", 200),
+        (b"", 429),
+    ],
+)
+def test_generate_image_keeps_what_is_not_a_picture_from_the_reply(monkeypatch, body, status):
+    tool, _, uploads, delivered, _ = make_image_tool(monkeypatch, body, status)
+
+    result = asyncio.run(tool.ainvoke({"prompt": "a red duck"}))
+
+    assert isinstance(result, str)
+    assert uploads == []
+    assert delivered == []
+
+
+def test_generate_image_waits_for_the_free_limit_once_and_tries_again(monkeypatch):
+    png = b"\x89PNG\r\n\x1a\n" + b"0" * 50
+    tool, requests, _, delivered, waited = make_image_tool(
+        monkeypatch, b"", status=402, retry_body=png
+    )
+
+    result = asyncio.run(tool.ainvoke({"prompt": "a red duck"}))
+
+    assert result["status"] == "completed"
+    assert waited == [8]
+    assert len(requests) == 2
+    assert delivered[0]["content_type"] == "image/png"
+
+
+def make_file_tool():
+    uploads, delivered = [], []
+
+    class Files(FileContentService):
+        async def upload(self, content, **fields):
+            uploads.append({"content": content, **fields})
+
+    tool = ChatCreateFileTool(
+        files=Files(SETTINGS),
+        on_file=delivered.append,
+    )
+    return tool, uploads, delivered
+
+
+def test_create_file_saves_the_text_and_hands_it_to_the_reply():
+    tool, uploads, delivered = make_file_tool()
+
+    result = asyncio.run(tool.ainvoke({"file_name": "index.ts", "content": "console.log(5);\n"}))
+
+    assert result["status"] == "completed"
+    assert uploads[0]["content"] == b"console.log(5);\n"
+    assert uploads[0]["bucket"] == "chat-attachments"
+    assert uploads[0]["name"].endswith(".ts")
+    assert delivered == [
+        {
+            "file_name": "index.ts",
+            "path": uploads[0]["name"],
+            "content_type": "text/plain",
+        }
+    ]
+
+
+@pytest.mark.parametrize(
+    "file_name",
+    ["../secret.ts", "folder/a.ts", "run.exe", "noextension", "x.PY/../y"],
+)
+def test_create_file_refuses_a_path_or_a_type_that_is_not_text(file_name):
+    tool, uploads, delivered = make_file_tool()
+
+    result = asyncio.run(tool.ainvoke({"file_name": file_name, "content": "x"}))
+
+    assert isinstance(result, str)
+    assert uploads == []
+    assert delivered == []
+
+
+def test_create_file_refuses_a_file_that_is_too_large():
+    tool, uploads, _ = make_file_tool()
+
+    result = asyncio.run(tool.ainvoke({"file_name": "big.txt", "content": "a" * 500_001}))
+
+    assert "too large" in result
+    assert uploads == []

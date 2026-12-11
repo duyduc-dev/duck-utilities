@@ -117,10 +117,20 @@ class Settings(BaseSettings):
     # Tools
     tool_timeout_seconds: int = 30
     # Tools the chat model may call, comma separated; empty = chat without tools
-    chat_tools: str = "current_time,calculator,translate_pdf,web_search,fetch_url"
+    chat_tools: str = "current_time,calculator,translate_pdf,web_search,fetch_url,generate_image,create_file"
     # Most tool calls one answer may use: a research needs a search and several pages
     chat_max_tool_rounds: int = Field(
         default=12,
+        ge=1,
+    )
+
+    # Image generation (generate_image): the free Pollinations API, no key
+    image_generation_url: str = "https://image.pollinations.ai/prompt"
+    image_generation_model: str = "flux"
+    # Optional key from enter.pollinations.ai: without it, one picture every 45 seconds per IP
+    image_generation_api_key: str = ""
+    image_generation_timeout_seconds: int = Field(
+        default=120,
         ge=1,
     )
 
