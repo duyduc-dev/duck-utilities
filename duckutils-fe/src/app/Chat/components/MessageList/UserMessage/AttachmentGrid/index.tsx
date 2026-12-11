@@ -6,7 +6,7 @@ import { Button } from "@/components/Button";
 import { useAttachmentUrl } from "@/hooks/useAttachmentUrl";
 import { formatSize } from "@/utilities/attachments";
 
-function Lightbox({ image, url, onClose }: { image: Attachment; url: string; onClose: () => void }) {
+export function Lightbox({ image, url, onClose }: { image: Attachment; url: string; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     dialog.current?.showModal();

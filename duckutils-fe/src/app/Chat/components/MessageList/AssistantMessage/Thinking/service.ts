@@ -11,8 +11,8 @@ export function labelOf(call: ToolCall, running: boolean): string {
 }
 
 export function detailOf(call: ToolCall): string {
-  const { expression, file_name: fileName, timezone, query, url } = call.args;
-  const value = [expression, fileName, timezone, query, url].find(
+  const { expression, file_name: fileName, timezone, query, url, prompt } = call.args;
+  const value = [expression, fileName, timezone, query, url, prompt].find(
     (item) => typeof item === "string",
   );
   return typeof value === "string" ? value : "";

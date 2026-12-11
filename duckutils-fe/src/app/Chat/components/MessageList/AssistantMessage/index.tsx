@@ -2,6 +2,7 @@ import type { ChatMessage } from "@/api/chat/models";
 import type { PanelFile } from "@/app/Chat/models";
 import { FileChip } from "@/app/Chat/components/MessageList/UserMessage/AttachmentGrid";
 import { isWriting } from "@/utilities/chat";
+import { GeneratedImage } from "./GeneratedImage";
 import { Markdown } from "./Markdown";
 import { MessageActions } from "./MessageActions";
 import { Thinking } from "./Thinking";
@@ -28,6 +29,8 @@ export function AssistantMessage({
   const note = NOTES[message.status];
   const calls = message.toolCalls ?? [];
   const hasContent = message.content.length > 0;
+  const images = message.attachments.filter((attachment) => attachment.kind === "image");
+  const files = message.attachments.filter((attachment) => attachment.kind === "file");
 
   function handleRetry() {
     onRetry(message.id);
@@ -40,9 +43,12 @@ export function AssistantMessage({
           <Thinking calls={calls} active={streaming} hasContent={hasContent} />
         ) : null}
         {hasContent ? <Markdown onOpenFile={onOpenFile}>{message.content}</Markdown> : null}
-        {message.attachments.length > 0 ? (
+        {images.map((image) => (
+          <GeneratedImage key={image.id} image={image} />
+        ))}
+        {files.length > 0 ? (
           <div className="flex flex-wrap gap-1.5">
-            {message.attachments.map((file) => (
+            {files.map((file) => (
               <FileChip key={file.id} file={file} />
             ))}
           </div>
