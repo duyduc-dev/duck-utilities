@@ -24,6 +24,8 @@ import {
 } from "@platejs/basic-nodes/react";
 import { CodeBlockRules } from "@platejs/code-block";
 import { CodeBlockPlugin, CodeLinePlugin, CodeSyntaxPlugin } from "@platejs/code-block/react";
+import { CalloutPlugin } from "@platejs/callout/react";
+import { FontBackgroundColorPlugin, FontColorPlugin } from "@platejs/basic-styles/react";
 import { DndPlugin } from "@platejs/dnd";
 import { IndentPlugin } from "@platejs/indent/react";
 import { LinkRules } from "@platejs/link";
@@ -42,22 +44,26 @@ import {
 } from "@platejs/table/react";
 import { common, createLowlight } from "lowlight";
 import { ExitBreakPlugin, KEYS, TrailingBlockPlugin, type SlateEditor } from "platejs";
-import { ParagraphPlugin } from "platejs/react";
+import { ParagraphPlugin, createPlatePlugin } from "platejs/react";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { BlockDraggable } from "./BlockDraggable";
 import { BlockList } from "./BlockList";
 import { BlockquoteElement } from "./Blockquote";
+import { CalloutElement } from "./Callout";
 import { CodeBlockElement, CodeLineElement, CodeSyntaxLeaf } from "./CodeBlock";
 import { DividerElement } from "./Divider";
 import { EquationElement, InlineEquationElement } from "./Equation";
 import { H1Element, H2Element, H3Element } from "./Heading";
+import { ImageElement } from "./Image";
 import { InlineCodeLeaf } from "./InlineCode";
 import { LinkElement } from "./Link";
 import { LinkFloatingToolbar } from "./Link/LinkFloatingToolbar";
+import { markdownRules, remarkDetails } from "./markdownRules";
 import { ParagraphElement } from "./Paragraph";
 import { SlashInputElement } from "./SlashInput";
 import { TableCellElement, TableCellHeaderElement, TableElement, TableRowElement } from "./Table";
+import { TogglePlugin, ToggleSummaryPlugin } from "./Toggle/plugin";
 
 const lowlight = createLowlight(common);
 
@@ -133,6 +139,18 @@ export const editorPlugins = [
   TableCellPlugin.withComponent(TableCellElement),
   TableCellHeaderPlugin.withComponent(TableCellHeaderElement),
 
+  CalloutPlugin.withComponent(CalloutElement),
+  TogglePlugin,
+  ToggleSummaryPlugin,
+  // a picture is a block with no text of its own; it is loaded from the artifact's images
+  createPlatePlugin({
+    key: KEYS.img,
+    node: { isElement: true, isVoid: true, component: ImageElement },
+  }),
+  // text and highlight colours are marks: the toolbar sets them
+  FontColorPlugin,
+  FontBackgroundColorPlugin,
+
   InlineEquationPlugin.configure({
     inputRules: [MathRules.markdown({ variant: "$" })],
     node: { component: InlineEquationElement },
@@ -205,5 +223,7 @@ export const editorPlugins = [
   }),
   TrailingBlockPlugin,
 
-  MarkdownPlugin.configure({ options: { remarkPlugins: [remarkMath, remarkGfm] } }),
+  MarkdownPlugin.configure({
+    options: { remarkPlugins: [remarkMath, remarkGfm, remarkDetails], rules: markdownRules },
+  }),
 ];

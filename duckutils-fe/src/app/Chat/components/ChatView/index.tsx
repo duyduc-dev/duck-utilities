@@ -11,11 +11,15 @@ import type { ModelChoice, PanelFile, SendInput } from "@/app/Chat/models";
 import { Button } from "@/components/Button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/Sheet";
 import { Skeleton } from "@/components/Skeleton";
+import { ArtifactPicker } from "@/containers/ArtifactPicker";
 import { ArtifactView } from "@/containers/ArtifactView";
+import type { AssistantEdit } from "@/containers/ArtifactView/models";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 
 interface ChatViewProps {
+  /** The open chat; none for a new one. */
+  chatId: string | undefined;
   title: string;
   messages: ChatMessage[];
   /** Why the chat cannot be shown (not found, network), if so. */
@@ -25,6 +29,12 @@ interface ChatViewProps {
   sendError: string;
   /** The document open in the side panel. */
   artifactId: string | undefined;
+  /** The document the next message is about, shown as a chip above the box; null when none. */
+  focus: { id: string; title: string } | null;
+  onDropFocus: () => void;
+  /** The last change the assistant made to the open document, which Undo can take back. */
+  assistantEdit: AssistantEdit | null;
+  onAssistantEditDone: () => void;
   choice: ModelChoice;
   onSend: (input: SendInput) => void;
   onStop: () => void;
@@ -35,6 +45,7 @@ interface ChatViewProps {
 }
 
 export function ChatView({
+  chatId,
   title,
   messages,
   loadError,
@@ -42,6 +53,10 @@ export function ChatView({
   streaming,
   sendError,
   artifactId,
+  focus,
+  onDropFocus,
+  assistantEdit,
+  onAssistantEditDone,
   choice,
   onSend,
   onStop,
@@ -57,9 +72,11 @@ export function ChatView({
     DEFAULT_PANEL_SIZE,
   );
   const isWide = useMediaQuery("(min-width: 1024px)");
+  // the list to choose a document from, in place of the side panel
+  const [picking, setPicking] = useState(false);
 
-  // one side panel at a time: a document (from the URL) or a code block
-  const hasSidePanel = !!artifactId || !!codeFile;
+  // one side panel at a time: the list of documents, a document (from the URL) or a code block
+  const hasSidePanel = !!artifactId || !!codeFile || picking;
 
   function handleEdit(editMessageId: string, text: string) {
     setCodeFile(null);
@@ -67,16 +84,24 @@ export function ChatView({
   }
 
   function handleOpenFile(file: PanelFile) {
+    setPicking(false);
     if (artifactId) onCloseArtifact();
     setCodeFile(file);
   }
 
   function handleOpenArtifact(id: string) {
+    setPicking(false);
     setCodeFile(null);
     onOpenArtifact(id);
   }
 
+  function handleChooseArtifact() {
+    setCodeFile(null);
+    setPicking(true);
+  }
+
   function handleCloseSidePanel() {
+    setPicking(false);
     setCodeFile(null);
     if (artifactId) onCloseArtifact();
   }
@@ -90,8 +115,16 @@ export function ChatView({
     if (layout.side) setPanelSize(Math.round(layout.side));
   }
 
-  const sidePanel = artifactId ? (
-    <ArtifactView id={artifactId} variant="panel" onClose={handleCloseSidePanel} />
+  const sidePanel = picking ? (
+    <ArtifactPicker chatId={chatId} onPick={handleOpenArtifact} onClose={() => setPicking(false)} />
+  ) : artifactId ? (
+    <ArtifactView
+      id={artifactId}
+      variant="panel"
+      onClose={handleCloseSidePanel}
+      assistantEdit={assistantEdit}
+      onAssistantEditDone={onAssistantEditDone}
+    />
   ) : codeFile ? (
     <FilePanel file={codeFile} onClose={handleCloseSidePanel} />
   ) : null;
@@ -100,12 +133,13 @@ export function ChatView({
     <>
       <Group
         orientation="horizontal"
-        className="h-[calc(100svh-3.5rem)]"
+        // the library's own `height: 100%` would beat a class, and the page has no height to take a percent of
+        style={{ height: "calc(100svh - 3.5rem)" }}
         onLayoutChanged={handleLayoutChanged}
       >
-        <Panel id="chat" minSize="30%">
+        <Panel id="chat" minSize="30%" style={{ overflow: "hidden" }}>
           <div className="flex h-full min-h-0 min-w-0 flex-col">
-            <ChatHeader title={title} />
+            <ChatHeader title={title} onChooseArtifact={handleChooseArtifact} />
             {loadError ? (
               <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
                 <p role="alert">{loadError}</p>
@@ -135,6 +169,8 @@ export function ChatView({
                 streaming={streaming}
                 disabled={loading}
                 error={sendError}
+                focus={focus}
+                onDropFocus={onDropFocus}
                 choice={choice}
                 onSend={onSend}
                 onStop={onStop}
@@ -145,7 +181,13 @@ export function ChatView({
         {hasSidePanel && isWide ? (
           <>
             <Separator className="w-px bg-border transition-colors hover:bg-ring data-[separator=active]:bg-ring" />
-            <Panel id="side" defaultSize={`${panelSize}%`} minSize="25%" maxSize="70%">
+            <Panel
+              id="side"
+              defaultSize={`${panelSize}%`}
+              minSize="25%"
+              maxSize="70%"
+              style={{ overflow: "hidden" }}
+            >
               <div className="flex h-full min-h-0 flex-col bg-sidebar">{sidePanel}</div>
             </Panel>
           </>

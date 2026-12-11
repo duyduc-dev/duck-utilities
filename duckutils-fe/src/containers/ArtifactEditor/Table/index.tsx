@@ -65,7 +65,7 @@ export function TableElement(props: PlateElementProps<TTableElement>) {
           <TableMenu />
         </div>
       )}
-      <table className="w-full table-fixed border-collapse text-sm">
+      <table className="w-full table-fixed border-collapse text-xs">
         <tbody>{props.children}</tbody>
       </table>
     </PlateElement>

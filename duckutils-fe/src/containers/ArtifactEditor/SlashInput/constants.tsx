@@ -1,6 +1,9 @@
 import type { ReactNode } from "react";
 import {
+  CaretRightIcon,
   CodeIcon,
+  ImageIcon,
+  InfoIcon,
   ListBulletsIcon,
   ListChecksIcon,
   ListNumbersIcon,
@@ -52,7 +55,25 @@ export const slashGroups: SlashGroup[] = [
         keywords: ["blockquote", ">"],
       },
       { value: KEYS.codeBlock, label: "Code block", icon: <CodeIcon />, keywords: ["```"] },
+      {
+        value: KEYS.callout,
+        label: "Callout",
+        icon: <InfoIcon />,
+        keywords: ["note", "tip", "warning", "alert", "box"],
+      },
+      {
+        value: KEYS.toggle,
+        label: "Toggle",
+        icon: <CaretRightIcon />,
+        keywords: ["collapse", "details", "expand", "fold"],
+      },
       { value: KEYS.table, label: "Table", icon: <TableIcon /> },
+      {
+        value: KEYS.img,
+        label: "Image",
+        icon: <ImageIcon />,
+        keywords: ["picture", "photo", "upload"],
+      },
       { value: KEYS.hr, label: "Divider", icon: <MinusIcon />, keywords: ["line", "---"] },
     ],
   },

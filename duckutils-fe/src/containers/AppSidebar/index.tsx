@@ -13,7 +13,7 @@ import {
   SidebarHeader,
   SidebarRail,
 } from "@/components/Sidebar";
-import { ChatCircleIcon, HouseIcon, SquaresFourIcon } from "@phosphor-icons/react";
+import { ChatCircleIcon, FilesIcon, HouseIcon, SquaresFourIcon } from "@phosphor-icons/react";
 
 const data = {
   navMain: [
@@ -26,6 +26,11 @@ const data = {
       title: "Chat",
       url: "/chat",
       icon: <ChatCircleIcon />,
+    },
+    {
+      title: "Library",
+      url: "/artifacts",
+      icon: <FilesIcon />,
     },
     {
       title: "Tools",

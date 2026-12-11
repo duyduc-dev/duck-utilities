@@ -10,6 +10,8 @@ export interface ArtifactRef {
   title: string;
   version: number;
   action: ArtifactAction;
+  /** The version the reply started from, which Undo goes back to; null when the reply made the artifact. */
+  versionBefore?: number | null;
 }
 
 /**
@@ -37,4 +39,73 @@ export interface SaveArtifactRequest {
   contentText: string;
   contentJson: unknown[];
   expectedVersion: number;
+}
+
+/** Puts an earlier version back as a new one; `expectedVersion` is the version on screen now. */
+export interface RestoreArtifactRequest {
+  version: number;
+  expectedVersion: number;
+}
+
+/** The artifact the user has open when sending a message; the assistant is told the message is about it. */
+export interface ArtifactContext {
+  /** The document open beside the chat. */
+  artifactId?: string;
+  /** A passage selected in it, if any. */
+  selection?: string;
+  /** Documents picked with @ in the message. */
+  mentionedIds?: string[];
+}
+
+/** An artifact in the library: no content, only the start of its text for the card. */
+export interface ArtifactSummary {
+  id: string;
+  type: ArtifactType;
+  title: string;
+  version: number;
+  pinned: boolean;
+  updatedAt: string;
+  /** When it was last opened; null if never. */
+  lastOpenedAt: string | null;
+  /** The first characters of the Markdown; empty for a blank document. */
+  preview: string;
+  /** How many chats use it. */
+  conversationCount: number;
+}
+
+export interface CreateArtifactRequest {
+  type: ArtifactType;
+  title: string;
+  contentText?: string;
+}
+
+/** A field left out stays as it is. Changing these does not change `version`. */
+export interface UpdateArtifactRequest {
+  title?: string;
+  pinned?: boolean;
+}
+
+/** A chat that uses an artifact. */
+export interface ArtifactChat {
+  id: string;
+  title: string;
+  linkedAt: string;
+}
+
+/** One kept version in the history. Not every save is kept, so version numbers have gaps. */
+export interface ArtifactVersion {
+  version: number;
+  author: "user" | "assistant";
+  createdAt: string;
+  /** For the assistant's versions: the chat it came from; null when that chat was deleted. */
+  conversationId: string | null;
+  conversationTitle: string | null;
+}
+
+/** An image uploaded into a document. The document refers to it as `asset:{id}`. */
+export interface ArtifactAsset {
+  id: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
 }

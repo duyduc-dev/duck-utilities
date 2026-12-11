@@ -2,9 +2,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { filterWords } from "@platejs/combobox";
 import { useComboboxInput, useHTMLInputCursorState } from "@platejs/combobox/react";
 import type { TComboboxInputElement } from "platejs";
+import { KEYS } from "platejs";
 import { PlateElement, type PlateElementProps, useEditorRef } from "platejs/react";
 import { Popover, PopoverContent } from "@/components/Popover";
 import { cn } from "@/lib/utils";
+import { useImageUploader } from "../Image/upload";
 import { slashGroups, type SlashItem } from "./constants";
 import { insertBlock, insertInline } from "./service";
 
@@ -37,15 +39,20 @@ export function SlashInputElement(props: PlateElementProps<TComboboxInputElement
     },
   });
 
+  const uploader = useImageUploader();
+
   const groups = useMemo(
     () =>
       slashGroups
         .map(({ group, items }) => ({
           group,
-          items: items.filter((item) => matches(item, group, search)),
+          items: items.filter(
+            // images can only be added to a document that is saved
+            (item) => (item.value !== KEYS.img || uploader) && matches(item, group, search),
+          ),
         }))
         .filter(({ items }) => items.length > 0),
-    [search],
+    [search, uploader],
   );
   const flat = useMemo(() => groups.flatMap(({ items }) => items), [groups]);
   const activeItem = flat[Math.min(active, flat.length - 1)];
@@ -58,7 +65,8 @@ export function SlashInputElement(props: PlateElementProps<TComboboxInputElement
 
   function handleSelect(item: SlashItem) {
     removeInput(true);
-    if (item.inline) insertInline(editor, item.value);
+    if (item.value === KEYS.img) uploader?.choose();
+    else if (item.inline) insertInline(editor, item.value);
     else insertBlock(editor, item.value);
   }
 

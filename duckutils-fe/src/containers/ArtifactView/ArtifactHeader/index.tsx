@@ -15,6 +15,8 @@ import { saveBlob } from "@/utilities/jobs";
 import type { ArtifactMode, ArtifactViewVariant } from "../models";
 import { MODES } from "../constants";
 import { artifactLink, markdownFileName } from "../service";
+import { ArtifactChats } from "./ArtifactChats";
+import { ArtifactHistory } from "./ArtifactHistory";
 
 interface ArtifactHeaderProps {
   artifact: Artifact;
@@ -22,6 +24,8 @@ interface ArtifactHeaderProps {
   mode: ArtifactMode;
   onModeChange: (mode: ArtifactMode) => void;
   onClose?: () => void;
+  /** The document went back to an earlier version. */
+  onRestored: () => void;
 }
 
 export function ArtifactHeader({
@@ -30,6 +34,7 @@ export function ArtifactHeader({
   mode,
   onModeChange,
   onClose,
+  onRestored,
 }: ArtifactHeaderProps) {
   const text = useCopy();
   const link = useCopy();
@@ -50,8 +55,8 @@ export function ArtifactHeader({
   }
 
   return (
-    <div className="flex min-h-12 shrink-0 items-center justify-between gap-2 border-b pr-2 pl-4">
-      <h2 className="truncate font-medium">{artifact.title}</h2>
+    <div className="@container flex min-h-12 shrink-0 items-center justify-between gap-2 border-b pr-2 pl-4">
+      <h2 className="truncate text-xs font-medium">{artifact.title}</h2>
       <div className="flex shrink-0 gap-0.5">
         <div role="group" aria-label="Mode" className="mr-1 flex rounded-lg bg-muted p-0.5">
           {MODES.map((item) => (
@@ -66,17 +71,19 @@ export function ArtifactHeader({
             </Button>
           ))}
         </div>
+        {variant === "page" ? <ArtifactChats artifactId={artifact.id} /> : null}
+        <ArtifactHistory artifact={artifact} onRestored={onRestored} />
         <Button variant="ghost" size="sm" onClick={handleCopyLink}>
           {link.copied ? <CheckIcon aria-hidden /> : <LinkSimpleIcon aria-hidden />}
-          {link.copied ? "Copied" : "Copy link"}
+          <span className="@max-2xl:sr-only">{link.copied ? "Copied" : "Copy link"}</span>
         </Button>
         <Button variant="ghost" size="sm" onClick={handleCopyText}>
           {text.copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
-          {text.copied ? "Copied" : "Copy"}
+          <span className="@max-2xl:sr-only">{text.copied ? "Copied" : "Copy"}</span>
         </Button>
         <Button variant="ghost" size="sm" onClick={handleDownload}>
           <DownloadSimpleIcon aria-hidden />
-          Download
+          <span className="@max-2xl:sr-only">Download</span>
         </Button>
         {variant === "panel" ? (
           <>

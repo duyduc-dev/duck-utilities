@@ -10,6 +10,12 @@ import type {
   SendMessageRequest,
 } from "@/api/chat/models";
 import { ApiError } from "@/lib/http";
+import {
+  artifactKey,
+  CHAT_ARTIFACTS_KEY,
+  LIST_KEY as ARTIFACT_LIST_KEY,
+} from "@/queries/artifacts/service";
+import { notifyAssistantEdit } from "@/utilities/artifactSessions";
 import { chatKey, LIST_KEY } from "@/queries/chat/service";
 import {
   applyEvent,
@@ -85,8 +91,15 @@ export function useChatStream(
       void queryClient.invalidateQueries({ queryKey: LIST_KEY });
     } else if (event.type === "error") {
       setError(event.message);
-    } else if (event.type === "artifact" && onScreen.current === chatId) {
-      artifactHandler.current?.(event.artifact);
+    } else if (event.type === "artifact") {
+      // a new document belongs in the library, whichever chat made it
+      void queryClient.invalidateQueries({ queryKey: ARTIFACT_LIST_KEY });
+      if (event.artifact.action === "updated") {
+        // the open copy is out of date; an open editor is told so it does not overwrite the change
+        void queryClient.invalidateQueries({ queryKey: artifactKey(event.artifact.id) });
+        notifyAssistantEdit(event.artifact.id);
+      }
+      if (onScreen.current === chatId) artifactHandler.current?.(event.artifact);
     }
     edit(chatId, (messages) => applyEvent(messages, event));
     // The reply is over once `completed` arrives; the title follows a moment later, then the stream closes.
@@ -117,6 +130,8 @@ export function useChatStream(
     // What the server saved is the truth, whether the reply ended, stopped or broke.
     await queryClient.invalidateQueries({ queryKey: chatKey(chatId) });
     void queryClient.invalidateQueries({ queryKey: LIST_KEY });
+    // sending links documents to the chat
+    void queryClient.invalidateQueries({ queryKey: CHAT_ARTIFACTS_KEY });
   };
 
   const send = (chatId: string, { attachments, ...body }: SendInput) =>

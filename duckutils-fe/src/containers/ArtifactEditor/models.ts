@@ -20,3 +20,11 @@ export interface OutlineItem {
   level: 1 | 2 | 3;
   text: string;
 }
+
+/** What the rest of the screen may ask of an open editor. */
+export interface EditorControls {
+  /** Hands over what was typed in the last moments, without waiting for the pause. */
+  flush: () => void;
+  /** True while something typed has not been handed over yet. */
+  isDirty: () => boolean;
+}

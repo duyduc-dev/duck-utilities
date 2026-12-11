@@ -4,9 +4,9 @@ import { cn } from "@/lib/utils";
 type HeadingLevel = "h1" | "h2" | "h3";
 
 const headingClasses: Record<HeadingLevel, string> = {
-  h1: "mt-[1.4em] pb-1 text-3xl font-bold",
-  h2: "mt-[1.2em] pb-px text-2xl font-semibold tracking-tight",
-  h3: "mt-[1em] pb-px text-xl font-semibold tracking-tight",
+  h1: "mt-[1.4em] pb-1 text-base font-bold",
+  h2: "mt-[1.2em] pb-px text-[15px] font-semibold tracking-tight",
+  h3: "mt-[1em] pb-px text-sm font-semibold tracking-tight",
 };
 
 function Heading({ level, ...props }: PlateElementProps & { level: HeadingLevel }) {

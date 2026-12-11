@@ -1,0 +1,54 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { ArrowUUpLeftIcon, XIcon } from "@phosphor-icons/react";
+import type { Artifact } from "@/api/artifacts/models";
+import { Button } from "@/components/Button";
+import { artifactKey } from "@/queries/artifacts/service";
+import { useRestoreArtifact } from "@/queries/artifacts/restore";
+import { flushArtifact } from "@/utilities/artifactSessions";
+import type { AssistantEdit } from "../models";
+
+interface AssistantEditBarProps {
+  artifact: Artifact;
+  edit: AssistantEdit;
+  /** The document went back to the version before the assistant's change. */
+  onUndone: () => void;
+  onDismiss: () => void;
+}
+
+/** "Updated by the assistant · Undo", shown while the document is still the assistant's version. */
+export function AssistantEditBar({ artifact, edit, onUndone, onDismiss }: AssistantEditBarProps) {
+  const queryClient = useQueryClient();
+  const restore = useRestoreArtifact();
+
+  async function handleUndo() {
+    // what is typed is saved first; if that made a newer version, the assistant's change is no longer the last one
+    const saved = await flushArtifact(artifact.id);
+    const latest = queryClient.getQueryData<Artifact>(artifactKey(artifact.id));
+    if (!saved || !latest || latest.version !== edit.versionAfter) {
+      onDismiss();
+      return;
+    }
+
+    restore.mutate(
+      { id: artifact.id, version: edit.versionBefore, expectedVersion: latest.version },
+      { onSuccess: onUndone },
+    );
+  }
+
+  return (
+    <div className="flex shrink-0 items-center justify-between gap-2 border-b bg-muted px-4 py-1.5 text-xs">
+      <span role="status">
+        {restore.error ? `Could not undo. ${restore.error.message}` : "Updated by the assistant"}
+      </span>
+      <div className="flex shrink-0 items-center gap-1">
+        <Button size="xs" variant="outline" disabled={restore.isPending} onClick={() => void handleUndo()}>
+          <ArrowUUpLeftIcon aria-hidden />
+          Undo
+        </Button>
+        <Button size="icon-xs" variant="ghost" aria-label="Dismiss" onClick={onDismiss}>
+          <XIcon aria-hidden />
+        </Button>
+      </div>
+    </div>
+  );
+}

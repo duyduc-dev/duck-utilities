@@ -1,13 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import "katex/dist/katex.min.css";
-import { SlashInputPlugin } from "@platejs/slash-command/react";
 import { Plate, PlateContainer, PlateContent, usePlateEditor } from "platejs/react";
-import { Separator } from "@/components/Separator";
 import { editorPlugins } from "./constants";
 import { FloatingToolbar } from "./FloatingToolbar";
-import type { EditorDocument, EditorSource } from "./models";
+import type { EditorControls, EditorDocument, EditorSource } from "./models";
 import { Outline } from "./Outline";
-import { initialValue, outlineOf, SAVE_DELAY_MS, toDocument } from "./service";
+import { ImageUploadContext, useImageUploads } from "./Image/upload";
+import { initialValue, isSlashOpen, outlineOf, SAVE_DELAY_MS, toDocument } from "./service";
 
 interface ArtifactEditorProps {
   source: EditorSource;
@@ -15,13 +14,27 @@ interface ArtifactEditorProps {
   status?: string;
   /** Called once the user stops typing, and when the editor closes with changes not yet handed over. */
   onChange: (document: EditorDocument) => void;
+  /** Filled while the editor is open, so the screen can save what is typed before something else needs it. */
+  controlsRef?: RefObject<EditorControls | null>;
+  /** Shows "Ask AI" over a selection; called with the selected passage as Markdown. */
+  onAskAi?: (text: string) => void;
+  /** The document being edited: images are uploaded to it. Without it no image can be added. */
+  artifactId?: string;
 }
 
-export function ArtifactEditor({ source, status, onChange }: ArtifactEditorProps) {
+export function ArtifactEditor({
+  source,
+  status,
+  onChange,
+  controlsRef,
+  onAskAi,
+  artifactId,
+}: ArtifactEditorProps) {
   const editor = usePlateEditor({
     plugins: editorPlugins,
     value: (instance) => initialValue(instance, source),
   });
+  const { uploader, message } = useImageUploads(editor, artifactId);
   const [outline, setOutline] = useState(() => outlineOf(editor.children));
 
   const timer = useRef<number | undefined>(undefined);
@@ -31,6 +44,22 @@ export function ArtifactEditor({ source, status, onChange }: ArtifactEditorProps
   useEffect(() => {
     onChangeRef.current = onChange;
   }, [onChange]);
+
+  useEffect(() => {
+    if (!controlsRef) return;
+    controlsRef.current = {
+      flush: () => {
+        if (!dirty.current || isSlashOpen(editor)) return;
+        window.clearTimeout(timer.current);
+        dirty.current = false;
+        onChangeRef.current(toDocument(editor));
+      },
+      isDirty: () => dirty.current,
+    };
+    return () => {
+      controlsRef.current = null;
+    };
+  }, [editor, controlsRef]);
 
   // changes made in the last moments before the editor closes are handed over as well
   useEffect(
@@ -44,36 +73,43 @@ export function ArtifactEditor({ source, status, onChange }: ArtifactEditorProps
   function handleChange() {
     dirty.current = true;
     setOutline(outlineOf(editor.children));
-    // the open block menu is a temporary node of the document: it is saved once it has closed
-    if (editor.api.some({ match: { type: editor.getType(SlashInputPlugin.key) } })) {
-      window.clearTimeout(timer.current);
-      return;
-    }
     window.clearTimeout(timer.current);
+    if (isSlashOpen(editor)) return;
     timer.current = window.setTimeout(() => {
       dirty.current = false;
       onChangeRef.current(toDocument(editor));
     }, SAVE_DELAY_MS);
   }
 
+  // an image pasted or dropped into the document is uploaded and put where it was dropped
+  function handleFiles(event: ClipboardEvent | DragEvent, files: FileList | null) {
+    const images = [...(files ?? [])].filter((file) => file.type.startsWith("image/"));
+    if (images.length === 0 || !uploader) return;
+    event.preventDefault();
+    void uploader.insertFiles(images);
+  }
+
   return (
-    <Plate editor={editor} onValueChange={handleChange}>
-      <div className="flex items-center justify-between px-2 py-1">
-        <Outline items={outline} />
-        <span role="status" className="pr-2 text-xs text-muted-foreground">
-          {status}
-        </span>
-      </div>
-      <Separator />
-      <PlateContainer className="relative w-full cursor-text select-text focus-visible:outline-none">
-        <PlateContent
-          disableDefaultStyles
-          aria-label="Document"
-          placeholder="Type '/' for blocks"
-          className="min-h-80 w-full px-12 pt-4 pb-40 text-sm leading-relaxed break-words whitespace-break-spaces outline-none data-[slate-placeholder]:text-muted-foreground [&_[data-slate-placeholder]]:text-muted-foreground [&_[data-slate-placeholder]]:opacity-100!"
-        />
-        <FloatingToolbar />
-      </PlateContainer>
-    </Plate>
+    <ImageUploadContext value={uploader}>
+      <Plate editor={editor} onValueChange={handleChange}>
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b bg-(--surface) px-2 py-1">
+          <Outline items={outline} />
+          <span role="status" className="pr-2 text-xs text-muted-foreground">
+            {message || status}
+          </span>
+        </div>
+        <PlateContainer className="relative w-full cursor-text select-text focus-visible:outline-none">
+          <PlateContent
+            disableDefaultStyles
+            aria-label="Document"
+            placeholder="Type '/' for blocks"
+            onPaste={(event) => handleFiles(event.nativeEvent, event.clipboardData.files)}
+            onDrop={(event) => handleFiles(event.nativeEvent, event.dataTransfer.files)}
+            className="min-h-80 w-full px-12 pt-4 pb-40 text-[13px] leading-relaxed break-words whitespace-break-spaces outline-none data-[slate-placeholder]:text-muted-foreground [&_[data-slate-placeholder]]:text-muted-foreground [&_[data-slate-placeholder]]:opacity-100!"
+          />
+          <FloatingToolbar onAskAi={onAskAi} />
+        </PlateContainer>
+      </Plate>
+    </ImageUploadContext>
   );
 }

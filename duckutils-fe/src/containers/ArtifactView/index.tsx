@@ -4,20 +4,33 @@ import { Markdown } from "@/containers/Markdown";
 import { Skeleton } from "@/components/Skeleton";
 import { cn } from "@/lib/utils";
 import { useArtifact } from "@/queries/artifacts/detail";
+import { askAboutSelection } from "@/utilities/askAi";
 import { ArtifactEditing } from "./ArtifactEditing";
 import { ArtifactHeader } from "./ArtifactHeader";
-import type { ArtifactMode, ArtifactViewVariant } from "./models";
+import { AssistantEditBar } from "./AssistantEditBar";
+import type { ArtifactMode, ArtifactViewVariant, AssistantEdit } from "./models";
 
 interface ArtifactViewProps {
   id: string;
   variant: ArtifactViewVariant;
   /** For the panel: closes it. */
   onClose?: () => void;
+  /** For the panel: the last change the assistant made, which Undo can take back. */
+  assistantEdit?: AssistantEdit | null;
+  onAssistantEditDone?: () => void;
 }
 
-export function ArtifactView({ id, variant, onClose }: ArtifactViewProps) {
+export function ArtifactView({
+  id,
+  variant,
+  onClose,
+  assistantEdit,
+  onAssistantEditDone,
+}: ArtifactViewProps) {
   const artifact = useArtifact(id);
   const [mode, setMode] = useState<ArtifactMode>("viewing");
+  // the editor starts again from the restored document
+  const [undone, setUndone] = useState(0);
 
   if (artifact.isPending) {
     return (
@@ -44,17 +57,45 @@ export function ArtifactView({ id, variant, onClose }: ArtifactViewProps) {
         mode={mode}
         onModeChange={setMode}
         onClose={onClose}
+        onRestored={() => setUndone((count) => count + 1)}
       />
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      {assistantEdit && assistantEdit.artifactId === id && artifact.data.version === assistantEdit.versionAfter ? (
+        <AssistantEditBar
+          artifact={artifact.data}
+          edit={assistantEdit}
+          onUndone={() => {
+            setUndone((count) => count + 1);
+            onAssistantEditDone?.();
+          }}
+          onDismiss={() => onAssistantEditDone?.()}
+        />
+      ) : null}
+      <div
+        className={cn(
+          "min-h-0 flex-1 overflow-x-hidden overflow-y-auto",
+          variant === "panel" ? "[--surface:var(--sidebar)]" : "[--surface:var(--background)]",
+        )}
+      >
         <article className={cn(variant === "page" ? "mx-auto w-full max-w-3xl py-10" : "")}>
           {variant === "page" ? (
-            <h1 className="mb-6 px-6 text-3xl font-semibold">{artifact.data.title}</h1>
+            <h1 className="mb-6 px-6 text-base font-semibold">{artifact.data.title}</h1>
           ) : null}
           {mode === "editing" ? (
-            <ArtifactEditing artifact={artifact.data} />
+            <ArtifactEditing
+              key={undone}
+              artifact={artifact.data}
+              // only beside a chat is there somewhere to send a selection to
+              onAskAi={
+                variant === "panel"
+                  ? (text) => askAboutSelection({ artifactId: id, text })
+                  : undefined
+              }
+            />
           ) : (
             <div className="px-6 py-2">
-              <Markdown>{artifact.data.contentText}</Markdown>
+              <Markdown className="text-[13px] [&_h1]:text-base [&_h2]:text-[15px] [&_h3]:text-sm">
+                {artifact.data.contentText}
+              </Markdown>
             </div>
           )}
         </article>

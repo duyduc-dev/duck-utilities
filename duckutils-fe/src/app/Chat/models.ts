@@ -9,6 +9,10 @@ export interface SendInput {
   text: string;
   attachments?: Attachment[];
   editMessageId?: string;
+  /** Documents picked with @ in the text. */
+  mentionedIds?: string[];
+  /** A passage of the open document the message is about, as Markdown. */
+  selection?: string;
 }
 
 export interface ModelChoice {

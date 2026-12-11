@@ -62,7 +62,7 @@ export function CodeBlockElement(props: PlateElementProps<TCodeBlockElement>) {
   return (
     <PlateElement className={`py-1 ${codeHighlightClasses}`} {...props}>
       <div className="relative rounded-md bg-muted/50">
-        <pre className="overflow-x-auto p-4 pt-8 font-mono text-sm leading-normal [tab-size:2]">
+        <pre className="overflow-x-auto p-4 pt-8 font-mono text-xs leading-normal [tab-size:2]">
           <code>{props.children}</code>
         </pre>
         <div

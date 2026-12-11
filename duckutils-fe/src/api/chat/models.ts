@@ -1,4 +1,4 @@
-import type { ArtifactRef } from "@/api/artifacts/models";
+import type { ArtifactContext, ArtifactRef } from "@/api/artifacts/models";
 import type { JobStep, StepPages } from "@/api/jobs/models";
 
 export interface ChatModel {
@@ -61,6 +61,8 @@ export interface SendMessageRequest {
   modelId: string;
   attachmentIds?: string[];
   editMessageId?: string;
+  /** The document open beside the chat: the message is about it. */
+  artifactContext?: ArtifactContext;
 }
 
 /** What the reply stream can say. */
