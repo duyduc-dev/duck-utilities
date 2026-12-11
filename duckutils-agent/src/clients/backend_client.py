@@ -10,10 +10,11 @@ from src.core.config import Settings
 from src.core.events import WebhookEventType
 
 _WEBHOOK_TIMEOUT_SECONDS = 10
+_ARTIFACT_TIMEOUT_SECONDS = 20
 
 
 class BackendClient:
-    """Call from outside: download_file, upload_file, send_webhook."""
+    """Call from outside: download_file, upload_file, create_artifact, send_webhook."""
 
     def __init__(self, settings: Settings, transport: httpx.AsyncBaseTransport | None = None):
         self._settings = settings
@@ -62,6 +63,30 @@ class BackendClient:
         base_url = self._settings.file_storage_api_url.rstrip("/")
         return base_url + self._download_route(bucket_id, name)
 
+    async def create_artifact(
+        self,
+        run_id: str,
+        *,
+        artifact_type: str,
+        title: str,
+        content_text: str,
+    ) -> dict:
+        """Make an artifact for the reply `run_id`. The backend takes the user from that reply."""
+        async with self._client(
+            base_url=self._settings.file_storage_api_url,
+            timeout=_ARTIFACT_TIMEOUT_SECONDS,
+            run_id=run_id,
+        ) as client:
+            response = await client.post(
+                "/api/v1/internal/artifacts",
+                json={
+                    "type": artifact_type,
+                    "title": title,
+                    "contentText": content_text,
+                },
+            )
+            return self._artifact_data(response)
+
     async def send_webhook(self, event_type: WebhookEventType, payload: dict) -> None:
         """Tell the backend that something changed. Raises when it was not accepted."""
         event = {
@@ -72,10 +97,18 @@ class BackendClient:
             response = await client.post(self._settings.run_webhook_url, json=event)
             self._check(response)
 
-    def _client(self, *, timeout: float, base_url: str = "") -> httpx.AsyncClient:
+    def _client(
+        self,
+        *,
+        timeout: float,
+        base_url: str = "",
+        run_id: str | None = None,
+    ) -> httpx.AsyncClient:
         headers = {}
         if self._settings.internal_api_key:
             headers["X-API-Key"] = self._settings.internal_api_key
+        if run_id:
+            headers["X-Run-Id"] = run_id
         return httpx.AsyncClient(
             base_url=base_url,
             headers=headers,
@@ -99,6 +132,25 @@ class BackendClient:
         if response.status_code in (401, 403):
             raise PermissionError("Backend refused the request: check INTERNAL_API_KEY")
         response.raise_for_status()
+
+    @staticmethod
+    def _artifact_data(response: httpx.Response) -> dict:
+        """Unwrap an artifact answer. A refusal says why, so the model can be told."""
+        if response.status_code == 401:
+            raise PermissionError("Backend refused the request: check INTERNAL_API_KEY")
+
+        if response.status_code >= 400:
+            try:
+                message = response.json().get("message") or ""
+            except ValueError:
+                message = ""
+            raise ValueError(message or f"the backend answered HTTP {response.status_code}")
+
+        data = response.json().get("data")
+        if not data:
+            raise ValueError("the backend returned no artifact")
+
+        return data
 
     def _data(self, response: httpx.Response) -> dict:
         """Check a backend answer and unwrap its {status, message, data} envelope."""

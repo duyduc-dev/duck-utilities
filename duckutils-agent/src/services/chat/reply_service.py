@@ -21,6 +21,8 @@ from src.core.logging import get_logger
 from src.services.chat.attachment_reader import ChatAttachmentReader
 from src.services.chat.easter_egg import girlfriend_answer
 from src.services.file_content_service import APP_ROOT, FileContentService
+from src.clients.backend_client import BackendClient
+from src.tools.artifact.chat_create_artifact import ChatCreateArtifactTool
 from src.tools.file.chat_create_file import ChatCreateFileTool
 from src.tools.file.chat_read_attachment import ChatReadAttachmentTool
 from src.tools.image.chat_generate_image import ChatGenerateImageTool
@@ -35,7 +37,13 @@ _REPLY_MAX_TOKENS = 8000
 # room for a reasoning model to think before it writes the few words of the title
 _TITLE_MAX_TOKENS = 1000
 # tools built for each run, so they are not in the registry
-_PER_RUN_TOOLS = ("translate_pdf", "generate_image", "create_file", "read_attachment")
+_PER_RUN_TOOLS = (
+    "translate_pdf",
+    "generate_image",
+    "create_file",
+    "read_attachment",
+    "create_artifact",
+)
 
 
 class ChatReplyService:
@@ -105,6 +113,7 @@ class ChatReplyService:
         *,
         config: RunnableConfig,
         step_id: str,
+        run_id: str | None = None,
     ) -> str | None:
         """Let the model call tools while it answers; returns the final text.
 
@@ -156,6 +165,18 @@ class ChatReplyService:
                     files=self.attachments.files,
                     ocr_languages=self.settings.chat_ocr_languages,
                     attachments=documents,
+                )
+            )
+        if run_id and "create_artifact" in self.tool_names:
+            tools.append(
+                ChatCreateArtifactTool(
+                    client=BackendClient(self.settings),
+                    run_id=run_id,
+                    on_artifact=lambda artifact: emit(
+                        EventType.ARTIFACT,
+                        step_id=step_id,
+                        **artifact,
+                    ),
                 )
             )
         if "create_file" in self.tool_names:

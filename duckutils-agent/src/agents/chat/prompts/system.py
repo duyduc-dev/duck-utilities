@@ -17,5 +17,8 @@ SYSTEM_PROMPT = (
     "When the user asks you to create, generate or save a file (code, text, data), call "
     "create_file so they can download it; do not only show the content in the chat. "
     "A long attached file is shown to you as a preview: call read_attachment to read its pages "
-    "or to search it before you answer about parts you have not seen."
+    "or to search it before you answer about parts you have not seen. "
+    "When the user wants a substantial piece of writing they may reuse or edit (study notes, a "
+    "report, a plan, an email, a guide), call create_artifact with the whole document in Markdown "
+    "instead of writing it in the chat, then say in a sentence what you made."
 )

@@ -17,6 +17,8 @@ from src.services.chat import reply_service as reply_module
 from src.services.chat import run_service as run_module
 from src.services.chat.run_service import ChatRunService
 from src.services.file_content_service import FileContentService
+from src.clients.backend_client import BackendClient
+from src.tools.artifact.chat_create_artifact import ChatCreateArtifactTool
 from src.tools.file.chat_create_file import ChatCreateFileTool
 from src.tools.image import chat_generate_image as image_module
 from src.tools.image.chat_generate_image import ChatGenerateImageTool
@@ -533,3 +535,138 @@ def test_the_easter_egg_answers_through_the_whole_reply_without_calling_the_mode
     assert json.loads(chunks[1].split("data: ", 1)[1])["text"] == "Trầm Tuệ San"
     assert uploads[0] in chunks[2]
     assert not hasattr(model, "tools")
+
+
+ARTIFACT_ID = "59762321-3a1e-45af-a9ee-c4537a153ba0"
+RUN_ID = "b9ceac5e-3b1f-45fb-81e2-1cbccdfe138f"
+ARTIFACT_SETTINGS = Settings(
+    chat_tools="create_artifact",
+    internal_api_key="agent-key",
+    file_storage_api_url="http://backend",
+)
+
+
+def fake_backend(status=200, message="Success"):
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        if status != 200:
+            return httpx.Response(status, json={"status": f"{status}000", "message": message})
+        body = json.loads(request.content)
+        return httpx.Response(
+            200,
+            json={
+                "status": "200000",
+                "message": "Success",
+                "data": {
+                    "id": ARTIFACT_ID,
+                    "type": body["type"],
+                    "title": body["title"],
+                    "contentText": body["contentText"],
+                    "version": 1,
+                },
+            },
+        )
+
+    return BackendClient(ARTIFACT_SETTINGS, transport=httpx.MockTransport(handler)), requests
+
+
+def test_create_artifact_saves_through_the_backend_for_the_run_and_reports_it():
+    client, requests = fake_backend()
+    made = []
+    tool = ChatCreateArtifactTool(client=client, run_id=RUN_ID, on_artifact=made.append)
+
+    result = asyncio.run(tool.ainvoke({"title": "Study notes", "content": "# Notes\n\nTiếng Việt"}))
+
+    request = requests[0]
+    assert request.url == "http://backend/api/v1/internal/artifacts"
+    assert request.headers["X-API-Key"] == "agent-key"
+    assert (
+        request.headers["X-Run-Id"] == RUN_ID
+    )  # the backend finds the user from the run, not from us
+    assert json.loads(request.content) == {
+        "type": "doc",
+        "title": "Study notes",
+        "contentText": "# Notes\n\nTiếng Việt",
+    }
+    assert made == [
+        {
+            "id": ARTIFACT_ID,
+            "type": "doc",
+            "title": "Study notes",
+            "version": 1,
+            "action": "created",
+        }
+    ]
+    assert result["status"] == "completed"
+    assert "Do not write its text again" in result["note"]
+
+
+@pytest.mark.parametrize(
+    ("status", "message"),
+    [
+        (403, "This run is not writing a reply"),
+        (400, "type: only documents can be made for now"),
+        (500, ""),
+    ],
+)
+def test_create_artifact_tells_the_model_why_and_reports_nothing(status, message):
+    client, _ = fake_backend(status, message)
+    made = []
+    tool = ChatCreateArtifactTool(client=client, run_id=RUN_ID, on_artifact=made.append)
+
+    result = asyncio.run(tool.ainvoke({"title": "T", "content": "x"}))
+
+    assert result.startswith("The document could not be saved: ")
+    assert (message or f"HTTP {status}") in result
+    assert made == []
+
+
+def test_the_model_makes_a_document_and_the_client_gets_an_artifact_event(monkeypatch):
+    client, requests = fake_backend()
+    monkeypatch.setattr(reply_module, "BackendClient", lambda settings: client)
+    model = FakeModel(
+        AIMessageChunk(
+            content="",
+            tool_calls=[
+                {
+                    "name": "create_artifact",
+                    "args": {"title": "Study notes", "content": "# Notes"},
+                    "id": "1",
+                }
+            ],
+        ),
+        AIMessageChunk(content="I made your study notes."),
+    )
+    service = make_service(monkeypatch, model, settings=ARTIFACT_SETTINGS)
+    turn = {"role": "user", "content": "make study notes", "attachments": []}
+
+    payload = {"messages": [turn], "model_id": None}
+    run_id = uuid.uuid4()
+
+    async def run():
+        events = await service.start("alice", run_id, payload)
+        return [chunk async for chunk in service.sse(events, run_id, payload)]
+
+    chunks = asyncio.run(run())
+
+    assert names(chunks) == [
+        "message_started",
+        "tool_call",
+        "artifact",
+        "tool_result",
+        "delta",
+        "completed",
+    ]
+    artifact = json.loads(chunks[2].split("data: ", 1)[1])["artifact"]
+    assert artifact == {
+        "id": ARTIFACT_ID,
+        "type": "doc",
+        "title": "Study notes",
+        "version": 1,
+        "action": "created",
+    }
+    # the backend is told the run id of this reply, and nothing else about who the user is
+    assert requests[0].headers["X-Run-Id"] == str(run_id)
+    assert model.tools == ["create_artifact"]

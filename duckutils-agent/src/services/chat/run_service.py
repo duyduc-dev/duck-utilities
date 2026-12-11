@@ -140,6 +140,22 @@ class ChatRunService:
                         },
                     )
                 )
+            elif type_ == EventType.ARTIFACT:
+                events.put_nowait(
+                    (
+                        "artifact",
+                        # nested: the client reads events as {type: name, ...data}, and "type" is taken
+                        {
+                            "artifact": {
+                                "id": fields["id"],
+                                "type": fields["type"],
+                                "title": fields["title"],
+                                "version": fields["version"],
+                                "action": fields["action"],
+                            },
+                        },
+                    )
+                )
             elif type_ == EventType.TOOL_STEP:
                 events.put_nowait(
                     (

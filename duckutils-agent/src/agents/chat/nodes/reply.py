@@ -28,6 +28,7 @@ def reply(replies: ChatReplyService):
                 state.get("model_id"),
                 config=config,
                 step_id=Node.REPLY.step.id,
+                run_id=state.get("run_id"),
             )
         if answer is not None:
             return {

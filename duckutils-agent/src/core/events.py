@@ -30,6 +30,7 @@ class EventType(StrEnum):
     TOOL_CALL = "tool_call"  # step_id, tool, args
     TOOL_RESULT = "tool_result"  # step_id, tool, result (truncated), ok
     FILE_READY = "file_ready"  # step_id, file_name, path, content_type: a file made for the user, in the chat-attachments bucket
+    ARTIFACT = "artifact"  # step_id, id, type, title, version, action: a document the assistant made or changed (sent as {artifact: {...}})
     TOOL_STEP = "tool_step"  # tool, kind (steps_planned | a step_* event), and that event's fields: the progress of a tool that runs steps
     RUN_COMPLETED = "run_completed"  # workflow, outcome, results (compact)
     RUN_FAILED = "run_failed"  # error, error_type
