@@ -158,6 +158,18 @@ class ConversationAttachmentServiceImplTest {
     }
 
     @Test
+    void addGeneratedKeepsAPictureOfTheAgentAsAnImage() {
+        String path = "76b36f35-4331-4746-b1b2-46bd959c5d96.jpg";
+        when(storage.getObject(bucketId, path))
+                .thenReturn(com.duckutils.storage.dto.ObjectResponse.builder().sizeBytes(80000L).build());
+
+        AttachmentResponse made = service.addGenerated(
+                userId, UUID.randomUUID(), "red-duck.jpg", path, "image/jpeg").info();
+
+        assertThat(made.kind()).isEqualTo(com.duckutils.agent.enums.AttachmentKind.IMAGE);
+    }
+
+    @Test
     void addGeneratedRefusesAPathThatIsNotAPlainFileName() {
         for (String path : new String[]{"../secret.pdf", "folder/a.pdf", "", "a.pdf/../b", null}) {
             assertThatThrownBy(() -> service.addGenerated(userId, UUID.randomUUID(), "a.pdf", path, "application/pdf"))

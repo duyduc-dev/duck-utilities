@@ -157,7 +157,9 @@ public class ConversationAttachmentServiceImpl implements ConversationAttachment
         attachment.setContentType(contentType == null || contentType.isBlank() ? "application/octet-stream" : contentType);
         attachment.setSizeBytes(size);
         attachment.setStoragePath(storagePath);
-        attachment.setKind(AttachmentKind.FILE);
+        // a picture the assistant drew is shown on the reply, any other file is a download
+        boolean isImage = contentType != null && contentType.startsWith("image/");
+        attachment.setKind(isImage ? AttachmentKind.IMAGE : AttachmentKind.FILE);
         attachment.setPosition(attachments.findByMessageIdInOrderByMessageIdAscPositionAsc(List.of(messageId)).size());
         return view(attachments.saveAndFlush(attachment));
     }
