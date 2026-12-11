@@ -16,7 +16,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 
 /**
- * Lets the agent service read storage, upload files and send webhooks with the shared X-API-Key header.
+ * Lets the agent service read storage, upload files, send webhooks and make and read artifacts with the shared
+ * X-API-Key header.
  * Not a bean on purpose: it is only added to the security filter chain.
  */
 public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
@@ -26,6 +27,7 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
 
     private static final String UPLOAD_PATH = "/api/v1/storage/objects";
     private static final String WEBHOOK_PATH = "/api/v1/internal/webhooks";
+    private static final String ARTIFACTS_PATH = "/api/v1/internal/artifacts";
 
     private final String apiKey;
 
@@ -40,11 +42,13 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
             @NonNull FilterChain filterChain
     ) throws ServletException, IOException {
 
-        // the agent may only read storage, upload files and send webhooks
+        // the agent may only read storage, upload files, send webhooks, and make and read artifacts
         String path = request.getServletPath();
         boolean isRead = "GET".equals(request.getMethod()) && path.startsWith(ALLOWED_PREFIX);
         boolean isUpload = "POST".equals(request.getMethod()) && UPLOAD_PATH.equals(path);
         boolean isWebhook = "POST".equals(request.getMethod()) && WEBHOOK_PATH.equals(path);
+        boolean isArtifactCreate = "POST".equals(request.getMethod()) && ARTIFACTS_PATH.equals(path);
+        boolean isArtifactRead = "GET".equals(request.getMethod()) && path.startsWith(ARTIFACTS_PATH + "/");
 
         // compared in constant time, so the key cannot be guessed from the response time
         String provided = request.getHeader(HEADER);
@@ -54,7 +58,7 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
                         provided.getBytes(StandardCharsets.UTF_8),
                         apiKey.getBytes(StandardCharsets.UTF_8));
 
-        if (hasValidKey && (isRead || isUpload || isWebhook)) {
+        if (hasValidKey && (isRead || isUpload || isWebhook || isArtifactCreate || isArtifactRead)) {
             SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
                     "agent-service",
                     null,

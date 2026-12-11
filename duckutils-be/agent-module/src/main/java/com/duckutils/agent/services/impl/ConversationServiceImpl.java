@@ -1,6 +1,7 @@
 package com.duckutils.agent.services.impl;
 
 import com.duckutils.agent.client.ConversationAgent;
+import com.duckutils.agent.dto.ArtifactRefResponse;
 import com.duckutils.agent.dto.ConversationMessageResponse;
 import com.duckutils.agent.dto.ConversationResponse;
 import com.duckutils.agent.dto.ConversationSummaryResponse;
@@ -10,6 +11,7 @@ import com.duckutils.agent.entities.AgentConversation;
 import com.duckutils.agent.entities.AgentConversationMessage;
 import com.duckutils.agent.repositories.AgentConversationMessageRepository;
 import com.duckutils.agent.repositories.AgentConversationRepository;
+import com.duckutils.agent.services.ArtifactService;
 import com.duckutils.agent.services.ConversationAttachmentService;
 import com.duckutils.agent.services.ConversationService;
 import com.duckutils.agent.exception.AgentCallException;
@@ -33,6 +35,7 @@ public class ConversationServiceImpl implements ConversationService {
     private final AgentConversationMessageRepository messages;
     private final ConversationAgent agent;
     private final ConversationAttachmentService attachments;
+    private final ArtifactService artifacts;
 
     @Override
     @Transactional
@@ -60,9 +63,13 @@ public class ConversationServiceImpl implements ConversationService {
         Map<UUID, List<AttachmentView>> files = attachments.ofMessages(saved.stream()
                 .map(AgentConversationMessage::getId)
                 .toList());
+        Map<UUID, List<ArtifactRefResponse>> made = artifacts.ofMessages(saved.stream()
+                .map(AgentConversationMessage::getId)
+                .toList());
         List<ConversationMessageResponse> thread = saved.stream()
                 .map(message -> ConversationMessageResponse.from(message,
-                        files.getOrDefault(message.getId(), List.of()).stream().map(AttachmentView::info).toList()))
+                        files.getOrDefault(message.getId(), List.of()).stream().map(AttachmentView::info).toList(),
+                        made.getOrDefault(message.getId(), List.of())))
                 .toList();
         return new ConversationResponse(conversation.getId(), conversation.getTitle(), thread);
     }

@@ -53,6 +53,7 @@ class ConversationReplyServiceImplTest {
     @Mock ConversationAgent agent;
     @Mock TransactionTemplate transaction;
     @Mock com.duckutils.agent.services.ConversationAttachmentService attachments;
+    @Mock com.duckutils.agent.services.ArtifactService artifacts;
 
     ConversationProperties properties = new ConversationProperties();
     ConversationReplyServiceImpl service;
@@ -75,7 +76,8 @@ class ConversationReplyServiceImplTest {
             return saved;
         });
         service = new ConversationReplyServiceImpl(
-                conversations, messages, agent, transaction, new SyncTaskExecutor(), properties, attachments);
+                conversations, messages, agent, transaction, new SyncTaskExecutor(), properties, attachments,
+                artifacts);
     }
 
     private static <T> T mock(Class<T> type) {

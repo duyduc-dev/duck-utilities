@@ -3,6 +3,7 @@ package com.duckutils.agent.services.impl;
 import com.duckutils.agent.client.ConversationAgent;
 import com.duckutils.agent.config.ConversationProperties;
 import com.duckutils.agent.dto.AgentChatMessage;
+import com.duckutils.agent.dto.ArtifactRefResponse;
 import com.duckutils.agent.dto.AttachmentResponse;
 import com.duckutils.agent.dto.AttachmentView;
 import com.duckutils.agent.dto.AgentReplyRequest;
@@ -15,6 +16,7 @@ import com.duckutils.agent.enums.MessageRole;
 import com.duckutils.agent.enums.MessageStatus;
 import com.duckutils.agent.repositories.AgentConversationMessageRepository;
 import com.duckutils.agent.repositories.AgentConversationRepository;
+import com.duckutils.agent.services.ArtifactService;
 import com.duckutils.agent.services.ConversationAttachmentService;
 import com.duckutils.agent.services.ConversationReplyService;
 import com.duckutils.common.dto.response.ResponseStatus;
@@ -51,6 +53,7 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
     private final TaskExecutor executor;
     private final ConversationProperties properties;
     private final ConversationAttachmentService attachments;
+    private final ArtifactService artifacts;
 
     /** Replies this instance is streaming right now. */
     private final Set<UUID> live = ConcurrentHashMap.newKeySet();
@@ -62,7 +65,8 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
             TransactionTemplate transaction,
             TaskExecutor conversationExecutor,
             ConversationProperties properties,
-            ConversationAttachmentService attachments
+            ConversationAttachmentService attachments,
+            ArtifactService artifacts
     ) {
         this.conversations = conversations;
         this.messages = messages;
@@ -71,6 +75,7 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
         this.executor = conversationExecutor;
         this.properties = properties;
         this.attachments = attachments;
+        this.artifacts = artifacts;
     }
 
     @Override
@@ -201,8 +206,9 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
             if (done.isEmpty()) {
                 return; // the conversation was deleted meanwhile
             }
+            List<ArtifactRefResponse> madeArtifacts = artifacts.ofMessages(List.of(id)).getOrDefault(id, List.of());
             emitter.send(ReplyEventSink.COMPLETED,
-                    Map.of("assistantMessage", ConversationMessageResponse.from(done.get(), madeFiles)));
+                    Map.of("assistantMessage", ConversationMessageResponse.from(done.get(), madeFiles, madeArtifacts)));
         } catch (RuntimeException e) {
             log.error("The reply {} broke", id, e);
             finish(id, text.toString(), MessageStatus.FAILED, FAILED_MESSAGE);

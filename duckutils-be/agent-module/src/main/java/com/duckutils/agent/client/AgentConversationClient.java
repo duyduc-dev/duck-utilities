@@ -141,7 +141,7 @@ public class AgentConversationClient implements ConversationAgent {
                     onDelta.accept(text);
                 }
             }
-            case "tool_call", "tool_result", "tool_step", "file" -> onToolEvent.accept(
+            case "tool_call", "tool_result", "tool_step", "file", "artifact" -> onToolEvent.accept(
                     name, json.convertValue(parse(event.data()), new TypeReference<Map<String, Object>>() {
                     }));
             case "completed" -> completed.set(true);

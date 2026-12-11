@@ -8,18 +8,23 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-/** A message as the frontend reads it. {@code attachments} is empty when there are none. */
+/**
+ * A message as the frontend reads it. {@code attachments} and {@code artifacts} (the artifacts a reply made or
+ * changed) are empty when there are none.
+ */
 public record ConversationMessageResponse(
         UUID id,
         MessageRole role,
         String content,
         List<AttachmentResponse> attachments,
+        List<ArtifactRefResponse> artifacts,
         MessageStatus status,
         Instant createdAt
 ) {
 
     public ConversationMessageResponse {
         attachments = attachments == null ? List.of() : List.copyOf(attachments);
+        artifacts = artifacts == null ? List.of() : List.copyOf(artifacts);
     }
 
     public static ConversationMessageResponse from(AgentConversationMessage message) {
@@ -27,11 +32,20 @@ public record ConversationMessageResponse(
     }
 
     public static ConversationMessageResponse from(AgentConversationMessage message, List<AttachmentResponse> attachments) {
+        return from(message, attachments, List.of());
+    }
+
+    public static ConversationMessageResponse from(
+            AgentConversationMessage message,
+            List<AttachmentResponse> attachments,
+            List<ArtifactRefResponse> artifacts
+    ) {
         return new ConversationMessageResponse(
                 message.getId(),
                 message.getRole(),
                 message.getContent(),
                 attachments,
+                artifacts,
                 message.getStatus(),
                 message.getCreatedAt());
     }
