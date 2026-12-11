@@ -15,10 +15,7 @@ export function FilePanel({ file, onClose }: FilePanelProps) {
   const handleDownload = () => saveBlob(new Blob([file.code], { type: "text/plain" }), file.name);
 
   return (
-    <aside
-      aria-label="File"
-      className="flex max-h-[60vh] shrink-0 flex-col border-t bg-sidebar text-xs lg:max-h-none lg:w-[28rem] lg:border-t-0 lg:border-l"
-    >
+    <aside aria-label="File" className="flex h-full min-h-0 w-full flex-col bg-sidebar text-xs">
       <div className="flex min-h-12 items-center justify-between gap-2 border-b pr-2 pl-4">
         <h2 className="truncate font-medium">{file.name}</h2>
         <div className="flex gap-0.5">

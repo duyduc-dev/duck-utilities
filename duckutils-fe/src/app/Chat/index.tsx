@@ -14,12 +14,24 @@ import { useModels } from "@/queries/chat/models";
 interface ChatPageProps {
   /** The open chat; none means a new one, created with the first message. */
   chatId: string | undefined;
+  /** The document open in the side panel. */
+  artifactId: string | undefined;
   onOpen: (id: string) => void;
   onNew: () => void;
+  onOpenArtifact: (id: string) => void;
+  onCloseArtifact: () => void;
 }
 
-export function ChatPage({ chatId, onOpen, onNew }: ChatPageProps) {
-  const stream = useChatStream(chatId);
+export function ChatPage({
+  chatId,
+  artifactId,
+  onOpen,
+  onNew,
+  onOpenArtifact,
+  onCloseArtifact,
+}: ChatPageProps) {
+  // a document the assistant just made opens beside the chat
+  const stream = useChatStream(chatId, (artifact) => onOpenArtifact(artifact.id));
   const createChat = useCreateChat();
   const chat = useChat(chatId);
   const models = useModels();
@@ -75,11 +87,14 @@ export function ChatPage({ chatId, onOpen, onNew }: ChatPageProps) {
       loading={!!chatId && chat.isPending}
       streaming={stream.streamingChatId !== null || messages.some(isWriting)}
       sendError={sendError || stream.error}
+      artifactId={artifactId}
       choice={choice}
       onSend={(input) => void handleSend(input)}
       onStop={handleStop}
       onRetry={handleRetry}
       onNew={onNew}
+      onOpenArtifact={onOpenArtifact}
+      onCloseArtifact={onCloseArtifact}
     />
   );
 }

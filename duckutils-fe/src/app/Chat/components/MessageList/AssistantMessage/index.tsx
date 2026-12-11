@@ -1,9 +1,10 @@
 import type { ChatMessage } from "@/api/chat/models";
 import type { PanelFile } from "@/app/Chat/models";
 import { FileChip } from "@/app/Chat/components/MessageList/UserMessage/AttachmentGrid";
+import { Markdown } from "@/containers/Markdown";
 import { isWriting } from "@/utilities/chat";
+import { ArtifactCard } from "./ArtifactCard";
 import { GeneratedImage } from "./GeneratedImage";
-import { Markdown } from "./Markdown";
 import { MessageActions } from "./MessageActions";
 import { Thinking } from "./Thinking";
 
@@ -12,6 +13,9 @@ interface AssistantMessageProps {
   canRetry: boolean;
   onRetry: (assistantMessageId: string) => void;
   onOpenFile: (file: PanelFile) => void;
+  /** The document open in the side panel. */
+  artifactId: string | undefined;
+  onOpenArtifact: (id: string) => void;
 }
 
 const NOTES: Partial<Record<ChatMessage["status"], string>> = {
@@ -24,10 +28,13 @@ export function AssistantMessage({
   canRetry,
   onRetry,
   onOpenFile,
+  artifactId,
+  onOpenArtifact,
 }: AssistantMessageProps) {
   const streaming = isWriting(message);
   const note = NOTES[message.status];
   const calls = message.toolCalls ?? [];
+  const artifacts = message.artifacts ?? [];
   const hasContent = message.content.length > 0;
   const images = message.attachments.filter((attachment) => attachment.kind === "image");
   const files = message.attachments.filter((attachment) => attachment.kind === "file");
@@ -43,6 +50,14 @@ export function AssistantMessage({
           <Thinking calls={calls} active={streaming} hasContent={hasContent} />
         ) : null}
         {hasContent ? <Markdown onOpenFile={onOpenFile}>{message.content}</Markdown> : null}
+        {artifacts.map((artifact) => (
+          <ArtifactCard
+            key={artifact.id}
+            artifact={artifact}
+            active={artifact.id === artifactId}
+            onOpen={onOpenArtifact}
+          />
+        ))}
         {images.map((image) => (
           <GeneratedImage key={image.id} image={image} />
         ))}

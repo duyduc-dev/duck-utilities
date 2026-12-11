@@ -15,6 +15,7 @@ import { Route as AuthLoginRouteImport } from './routes/_auth/login'
 import { Route as AuthRegisterRouteImport } from './routes/_auth/register'
 import { Route as MainIndexRouteImport } from './routes/_main/index'
 import { Route as MainChatRouteImport } from './routes/_main/chat'
+import { Route as MainArtifactsIdRouteImport } from './routes/_main/artifacts/$id'
 import { Route as MainToolsIndexRouteImport } from './routes/_main/tools/index'
 import { Route as MainToolsPdfToWordRouteImport } from './routes/_main/tools/pdf-to-word'
 import { Route as MainToolsTranslatePdfRouteImport } from './routes/_main/tools/translate-pdf'
@@ -47,6 +48,11 @@ const MainChatRoute = MainChatRouteImport.update({
   path: '/chat',
   getParentRoute: () => MainRoute,
 } as any)
+const MainArtifactsIdRoute = MainArtifactsIdRouteImport.update({
+  id: '/artifacts/$id',
+  path: '/artifacts/$id',
+  getParentRoute: () => MainRoute,
+} as any)
 const MainToolsIndexRoute = MainToolsIndexRouteImport.update({
   id: '/tools/',
   path: '/tools/',
@@ -68,6 +74,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof AuthLoginRoute
   '/register': typeof AuthRegisterRoute
   '/chat': typeof MainChatRoute
+  '/artifacts/$id': typeof MainArtifactsIdRoute
   '/tools/pdf-to-word': typeof MainToolsPdfToWordRoute
   '/tools/translate-pdf': typeof MainToolsTranslatePdfRoute
   '/tools/': typeof MainToolsIndexRoute
@@ -77,6 +84,7 @@ export interface FileRoutesByTo {
   '/login': typeof AuthLoginRoute
   '/register': typeof AuthRegisterRoute
   '/chat': typeof MainChatRoute
+  '/artifacts/$id': typeof MainArtifactsIdRoute
   '/tools/pdf-to-word': typeof MainToolsPdfToWordRoute
   '/tools/translate-pdf': typeof MainToolsTranslatePdfRoute
   '/tools': typeof MainToolsIndexRoute
@@ -89,6 +97,7 @@ export interface FileRoutesById {
   '/_auth/register': typeof AuthRegisterRoute
   '/_main/chat': typeof MainChatRoute
   '/_main/': typeof MainIndexRoute
+  '/_main/artifacts/$id': typeof MainArtifactsIdRoute
   '/_main/tools/pdf-to-word': typeof MainToolsPdfToWordRoute
   '/_main/tools/translate-pdf': typeof MainToolsTranslatePdfRoute
   '/_main/tools/': typeof MainToolsIndexRoute
@@ -100,6 +109,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/register'
     | '/chat'
+    | '/artifacts/$id'
     | '/tools/pdf-to-word'
     | '/tools/translate-pdf'
     | '/tools/'
@@ -109,6 +119,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/register'
     | '/chat'
+    | '/artifacts/$id'
     | '/tools/pdf-to-word'
     | '/tools/translate-pdf'
     | '/tools'
@@ -120,6 +131,7 @@ export interface FileRouteTypes {
     | '/_auth/register'
     | '/_main/chat'
     | '/_main/'
+    | '/_main/artifacts/$id'
     | '/_main/tools/pdf-to-word'
     | '/_main/tools/translate-pdf'
     | '/_main/tools/'
@@ -174,6 +186,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MainChatRouteImport
       parentRoute: typeof MainRoute
     }
+    '/_main/artifacts/$id': {
+      id: '/_main/artifacts/$id'
+      path: '/artifacts/$id'
+      fullPath: '/artifacts/$id'
+      preLoaderRoute: typeof MainArtifactsIdRouteImport
+      parentRoute: typeof MainRoute
+    }
     '/_main/tools/': {
       id: '/_main/tools/'
       path: '/tools'
@@ -213,6 +232,7 @@ const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
 interface MainRouteChildren {
   MainChatRoute: typeof MainChatRoute
   MainIndexRoute: typeof MainIndexRoute
+  MainArtifactsIdRoute: typeof MainArtifactsIdRoute
   MainToolsPdfToWordRoute: typeof MainToolsPdfToWordRoute
   MainToolsTranslatePdfRoute: typeof MainToolsTranslatePdfRoute
   MainToolsIndexRoute: typeof MainToolsIndexRoute
@@ -221,6 +241,7 @@ interface MainRouteChildren {
 const MainRouteChildren: MainRouteChildren = {
   MainChatRoute: MainChatRoute,
   MainIndexRoute: MainIndexRoute,
+  MainArtifactsIdRoute: MainArtifactsIdRoute,
   MainToolsPdfToWordRoute: MainToolsPdfToWordRoute,
   MainToolsTranslatePdfRoute: MainToolsTranslatePdfRoute,
   MainToolsIndexRoute: MainToolsIndexRoute,

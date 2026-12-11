@@ -1,3 +1,4 @@
+import type { ArtifactRef } from "@/api/artifacts/models";
 import type { JobStep, StepPages } from "@/api/jobs/models";
 
 export interface ChatModel {
@@ -37,6 +38,8 @@ export interface ChatMessage {
   status: MessageStatus;
   createdAt: string;
   toolCalls?: ToolCall[];
+  /** Documents this reply made or changed. */
+  artifacts?: ArtifactRef[];
 }
 
 export interface Chat {
@@ -75,6 +78,7 @@ export type ChatEvent =
       progress?: { total: number; completed: number; failed: number; pending: number } | null;
       outcome?: string | null;
     }
+  | { type: "artifact"; artifact: ArtifactRef }
   | { type: "completed"; assistantMessage: ChatMessage }
   | { type: "title"; title: string }
   | { type: "error"; message: string };

@@ -1,13 +1,13 @@
 import { CheckIcon, CopyIcon, SidebarSimpleIcon } from "@phosphor-icons/react";
-import type { PanelFile } from "@/app/Chat/models";
 import { Button } from "@/components/Button";
 import { useCopy } from "@/hooks/useCopy";
+import type { MarkdownFile } from "@/containers/Markdown/models";
 import { codeFileName } from "@/utilities/chat";
 
 interface CodeBlockProps {
   code: string;
   language: string | undefined;
-  onOpen: (file: PanelFile) => void;
+  onOpen?: (file: MarkdownFile) => void;
 }
 
 export function CodeBlock({ code, language, onOpen }: CodeBlockProps) {
@@ -19,10 +19,12 @@ export function CodeBlock({ code, language, onOpen }: CodeBlockProps) {
       <figcaption className="flex items-center justify-between gap-2 border-b py-1 pr-1 pl-3 text-muted-foreground">
         <span className="truncate">{language ?? name}</span>
         <span className="flex shrink-0 gap-0.5">
-          <Button variant="ghost" size="sm" onClick={() => onOpen({ name, code })}>
-            <SidebarSimpleIcon aria-hidden />
-            Open
-          </Button>
+          {onOpen ? (
+            <Button variant="ghost" size="sm" onClick={() => onOpen({ name, code })}>
+              <SidebarSimpleIcon aria-hidden />
+              Open
+            </Button>
+          ) : null}
           <Button variant="ghost" size="sm" aria-label="Copy code" onClick={() => copy(code)}>
             {copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
             {copied ? "Copied" : "Copy"}

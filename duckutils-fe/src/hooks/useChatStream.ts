@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { stopChat, streamMessage, streamRegenerate } from "@/api/chat";
-import type { Attachment, Chat, ChatEvent, ChatMessage, SendMessageRequest } from "@/api/chat/models";
+import type { ArtifactRef } from "@/api/artifacts/models";
+import type {
+  Attachment,
+  Chat,
+  ChatEvent,
+  ChatMessage,
+  SendMessageRequest,
+} from "@/api/chat/models";
 import { ApiError } from "@/lib/http";
 import { chatKey, LIST_KEY } from "@/queries/chat/service";
 import {
@@ -39,9 +46,24 @@ async function consume(
  * The reply that is arriving. Events are written into the chat's query cache, so the
  * conversation renders from one place; when the stream ends the server's copy replaces it.
  */
-/** `openChatId` is the chat on screen; none while a new chat is being created. */
-export function useChatStream(openChatId: string | undefined) {
+/**
+ * `openChatId` is the chat on screen; none while a new chat is being created. `onArtifact` is called when
+ * the assistant makes or changes a document, but only while its chat is the one on screen.
+ */
+export function useChatStream(
+  openChatId: string | undefined,
+  onArtifact?: (artifact: ArtifactRef) => void,
+) {
   const queryClient = useQueryClient();
+  const onScreen = useRef(openChatId);
+  const artifactHandler = useRef(onArtifact);
+
+  // the stream outlives the render that started it: it reads the latest values from here
+  useEffect(() => {
+    onScreen.current = openChatId;
+    artifactHandler.current = onArtifact;
+  });
+
   const controller = useRef<AbortController | null>(null);
   const activeChat = useRef<string | null>(null);
   const [streamingChatId, setStreamingChatId] = useState<string | null>(null);
@@ -55,17 +77,16 @@ export function useChatStream(openChatId: string | undefined) {
 
   const handle = (chatId: string, event: ChatEvent) => {
     if (event.type === "title") {
-      queryClient.setQueryData<Chat>(
-        chatKey(chatId),
-        (chat) => {
-          if (chat) return { ...chat, title: event.title };
-          // Cache entry doesn't exist yet (useChat hasn't fetched); create minimal chat
-          return { id: chatId, title: event.title, messages: [] };
-        },
-      );
+      queryClient.setQueryData<Chat>(chatKey(chatId), (chat) => {
+        if (chat) return { ...chat, title: event.title };
+        // Cache entry doesn't exist yet (useChat hasn't fetched); create minimal chat
+        return { id: chatId, title: event.title, messages: [] };
+      });
       void queryClient.invalidateQueries({ queryKey: LIST_KEY });
     } else if (event.type === "error") {
       setError(event.message);
+    } else if (event.type === "artifact" && onScreen.current === chatId) {
+      artifactHandler.current?.(event.artifact);
     }
     edit(chatId, (messages) => applyEvent(messages, event));
     // The reply is over once `completed` arrives; the title follows a moment later, then the stream closes.

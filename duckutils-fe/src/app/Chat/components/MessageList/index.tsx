@@ -10,11 +10,21 @@ interface MessageListProps {
   onEdit: (messageId: string, text: string) => void;
   onRetry: (assistantMessageId: string) => void;
   onOpenFile: (file: PanelFile) => void;
+  artifactId: string | undefined;
+  onOpenArtifact: (id: string) => void;
 }
 
 const NEAR_BOTTOM_PX = 160;
 
-export function MessageList({ messages, busy, onEdit, onRetry, onOpenFile }: MessageListProps) {
+export function MessageList({
+  messages,
+  busy,
+  onEdit,
+  onRetry,
+  onOpenFile,
+  artifactId,
+  onOpenArtifact,
+}: MessageListProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const openedChat = useRef<string | undefined>(undefined);
   const firstId = messages[0]?.id;
@@ -53,6 +63,8 @@ export function MessageList({ messages, busy, onEdit, onRetry, onOpenFile }: Mes
               canRetry={!busy && index === messages.length - 1}
               onRetry={onRetry}
               onOpenFile={onOpenFile}
+              artifactId={artifactId}
+              onOpenArtifact={onOpenArtifact}
             />
           ),
         )}

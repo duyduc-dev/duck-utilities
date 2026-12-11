@@ -31,10 +31,14 @@ export function groupChats(chats: ChatSummary[], now = new Date()): ChatSection[
 export const isWriting = (message: ChatMessage) =>
   message.status === "streaming" || message.status === "running";
 
-/** A message from the server with `attachments` always an array (older builds sent `attachment: null`). */
+/** A message from the server with `attachments` and `artifacts` always arrays (older builds sent `attachment: null`). */
 export function normalizeMessage(message: ChatMessage): ChatMessage {
-  const { attachments } = message as Partial<ChatMessage>;
-  return { ...message, attachments: Array.isArray(attachments) ? attachments : [] };
+  const { attachments, artifacts } = message as Partial<ChatMessage>;
+  return {
+    ...message,
+    attachments: Array.isArray(attachments) ? attachments : [],
+    artifacts: Array.isArray(artifacts) ? artifacts : [],
+  };
 }
 
 export const PENDING_USER_ID = "pending-user";
@@ -157,6 +161,19 @@ export function applyEvent(messages: ChatMessage[], event: ChatEvent): ChatMessa
           toolCalls: calls.map((item, i) => (i === at ? updated : item)),
         };
       });
+    case "artifact":
+      return messages.map((message) =>
+        message.status === "streaming"
+          ? {
+              ...message,
+              // a document changed twice in one reply is one card, with the latest version
+              artifacts: [
+                ...(message.artifacts ?? []).filter((item) => item.id !== event.artifact.id),
+                event.artifact,
+              ],
+            }
+          : message,
+      );
     case "completed":
       return messages.map((message) =>
         message.status === "streaming" ? normalizeMessage(event.assistantMessage) : message,
@@ -202,8 +219,14 @@ export function codeFileName(language: string | undefined, index: number): strin
 }
 
 /** `?id=` of the open chat. */
-export const validateChatSearch = ({ id }: Record<string, unknown>): { id?: string } =>
-  typeof id === "string" || typeof id === "number" ? { id: String(id) } : {};
+/** `id` is the open chat; `artifact` is the document open in the side panel. */
+export const validateChatSearch = ({
+  id,
+  artifact,
+}: Record<string, unknown>): { id?: string; artifact?: string } => ({
+  ...(typeof id === "string" || typeof id === "number" ? { id: String(id) } : {}),
+  ...(typeof artifact === "string" && artifact ? { artifact } : {}),
+});
 
 const RELATIVE_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ["day", DAY_MS],

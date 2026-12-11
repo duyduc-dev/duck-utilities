@@ -8,14 +8,18 @@ export const Route = createFileRoute("/_main/chat")({
 });
 
 function ChatRoute() {
-  const { id } = Route.useSearch();
+  const { id, artifact } = Route.useSearch();
   const navigate = Route.useNavigate();
 
   return (
     <ChatPage
       chatId={id}
-      onOpen={(next) => void navigate({ search: { id: next } })}
+      artifactId={artifact}
+      // a chat made by the first message keeps the document that is open
+      onOpen={(next) => void navigate({ search: (prev) => ({ ...prev, id: next }) })}
       onNew={() => void navigate({ search: {} })}
+      onOpenArtifact={(next) => void navigate({ search: (prev) => ({ ...prev, artifact: next }) })}
+      onCloseArtifact={() => void navigate({ search: (prev) => ({ id: prev.id }) })}
     />
   );
 }

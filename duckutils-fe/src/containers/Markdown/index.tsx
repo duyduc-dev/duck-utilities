@@ -5,11 +5,12 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { CodeBlock } from "./CodeBlock";
 import { withMathDelimiters } from "./service";
-import type { PanelFile } from "@/app/Chat/models";
+import type { MarkdownFile } from "./models";
 
 interface MarkdownProps {
   children: string;
-  onOpenFile: (file: PanelFile) => void;
+  /** Without it, a code block has no Open button. */
+  onOpenFile?: (file: MarkdownFile) => void;
 }
 
 export function Markdown({ children, onOpenFile }: MarkdownProps) {
