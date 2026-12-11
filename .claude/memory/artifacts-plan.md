@@ -39,6 +39,10 @@ Decided:
   `agent_conversation_artifacts`, `agent_conversation_message_artifacts`, and `artifact_context` on
   `agent_conversation_messages`.
 
+**Status (2026-12-11, end of day): Phases 0 to 3 are done, committed and pushed.** Phase 1 foundation (V8, `ArtifactService`, internal API, `create_artifact`), Phase 2 right panel (`?artifact=`, `/artifacts/{id}`, read-only viewer), Phase 3 Plate doc editor (autosave, `PUT /v1/artifacts/{id}`, 409 conflict banner). **Next: Phase 4 (library):** `/artifacts` grid, search, pin, rename (`PATCH`), delete, sidebar entry, "Used in N chats". Then Phase 5 (chat editing: `read_artifact` / `update_artifact`, focus chip, Undo, reuse across chats). The user wants to approve every commit and push separately. The user will say when to start.
+
+Editor notes: it lives in `duckutils-fe/src/containers/ArtifactEditor`, on base-ui and Phosphor only (no Radix). Plate registry components were read from `https://platejs.org/r/<name>.json` and rewritten, not installed. Not tested: dragging blocks, Safari, Firefox, a real OS input method, mobile keyboards, pasting from other apps. Test recipe (throwaway Postgres, backend on 8099 with `CORS_ALLOWED_ORIGINS`, vite on 5199) is in the history of this plan's Phase 1 and 2 notes; stop servers and remove the container afterwards.
+
 **Phase 0 spike is done (2026-12-11): go with Plate.** Throwaway page is on branch `spike/plate-editor` (never merge); results are in the plan. Real-IME, Safari, Firefox and mobile typing were not tested. Next: Phase 1, when the user says so.
 
 Original first step: **Phase 0 spike**, a throwaway page with Plate that checks Vietnamese typing

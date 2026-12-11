@@ -19,6 +19,7 @@ under `src/tools/`:
 | `pdf/` | `translate_pdf` (and `chat_translate_pdf`, built for each chat run) |
 | `web/` | `web_search`, `fetch_url` |
 | `file/` | `create_file`, `read_attachment` (built for each chat run) |
+| `artifact/` | `create_artifact` (built for each chat run; the backend saves the document) |
 | `image/` | `generate_image` (built for each chat run; free Pollinations API) |
 | `utility/` | `calculator`, `current_time` |
 

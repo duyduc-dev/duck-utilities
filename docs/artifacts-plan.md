@@ -285,8 +285,9 @@ error and it can retry. (An earlier idea was to send the edit as an event and sa
 generated file; that cannot report a conflict to the model, so it is dropped.) The backend also
 writes the `agent_conversation_message_artifacts` row, because the run id is the assistant message id.
 
-SSE events to the browser (new): `artifact {artifactId, type, title, version, action}`; the client
-opens the panel and refreshes its cache. Message responses gain
+SSE events to the browser (new): `artifact {artifact: {id, type, title, version, action}}`, nested because
+the client reads events as `{type: <event name>, ...data}` and the artifact's own `type` would overwrite
+the event name; the client opens the panel and refreshes its cache. Message responses gain
 `artifacts: [{id, type, title, version, action}]`.
 
 ## Chat editing
@@ -459,14 +460,54 @@ Each phase is its own commit (or several), with tests. **Documents only.**
      `<tbody>`. `remarkMath` comes from `remark-math`, not from `@platejs/markdown`.
    - **Not checked:** the block-by-block merge, the slash menu, drag handles, the floating toolbar and
      callout and toggle rendering. They belong to Phases 3 and 6.
-1. **Foundation.** `V8`, entities, `ArtifactService`, basic endpoints, internal endpoints,
+1. **Foundation (built and pushed 2026-12-11).** `V8`, entities, `ArtifactService`, basic endpoints, internal endpoints,
    `create_artifact` for `DOC`, the link to the conversation (`CREATED`), the `artifact` event,
    `artifacts` on messages, the card. Done when: asking for study notes makes a card, a reload keeps
    it, and `GET` returns it.
-2. **Panel and routing.** The `Panel` union, `?artifact=`, the resizable layout, a read-only
+   **Built:** V8, entities, `ArtifactService`, `GET` and `POST /v1/artifacts`, `GET /v1/artifacts/{id}`,
+   internal `POST` and `GET` (no `PUT` yet: it comes with `update_artifact` in 5a), `create_artifact`,
+   the nested `artifact` event, `artifacts` on messages, and a read-only card (no Open button until
+   Phase 2). Checked against a real backend and PostgreSQL, including the refusals. Not checked: a
+   live chat with a real model.
+2. **Panel and routing (built and pushed 2026-12-11).** The `Panel` union, `?artifact=`, the resizable layout, a read-only
    renderer (the existing Markdown component), expand to the full page, mobile sheet.
-3. **Doc editor.** Tier 1 blocks, slash menu, toolbar, outline, Editing and Viewing, autosave of both
-   copies, the version check and conflict message, download as `.md`.
+   **Built:** `?artifact=` on `/chat`; a resizable `react-resizable-panels` layout (width saved in
+   `localStorage`, 25 to 70 percent); the card opens the panel and the panel opens by itself when the reply
+   makes a document; one side panel at a time (a code block and a document replace each other); below 1024 px
+   the panel is a full-width sheet; `/artifacts/{id}` page with Show chat; Copy link, Copy, Download `.md`.
+   The Markdown renderer moved to `containers/Markdown` (the chat and the artifact view share it) and its Open
+   button is optional. Checked in a browser against a real backend and PostgreSQL, with a stand-in agent that
+   makes the document through the real internal API. Not checked: Safari, Firefox, a real model, the browser's
+   download and clipboard (the helper functions are checked).
+3. **Doc editor (built and pushed 2026-12-11).** Tier 1 blocks, slash menu, toolbar, outline, Editing and Viewing,
+   autosave of both copies, the version check and conflict message, download as `.md`.
+   **Built, backend:** `content_json` (JSONB, `JsonNode`) and `json_version` are mapped; `GET` returns `contentJson`
+   and `jsonVersion` (the agent's reads leave the JSON out); `PUT /v1/artifacts/{id}` with `{contentText,
+   contentJson, expectedVersion}` locks the row (`PESSIMISTIC_WRITE`) and answers 409 when the version is not the
+   current one; JSON limit 1 MB (text stays 200 KB); a snapshot is taken when the last one was not the user's or is
+   over 5 minutes old, and only the newest 50 are kept. Checked on a real PostgreSQL over HTTP: save, stale save
+   (409), save without JSON (leaves it stale), another user (404), the agent key (401), trim to 50, and four
+   parallel saves (one 200, three 409).
+   **Built, frontend:** `containers/ArtifactEditor` (Plate 53.5, pinned) with its own components on base-ui and
+   Phosphor, no Radix and no Plate UI files: headings 1 to 3, quote, divider, bulleted / numbered / to-do lists
+   with nesting, table (row and column menu), code block (lowlight `common`, language menu, copy), block and
+   inline equations (KaTeX, a popover to edit), link (floating box), bold, italic, underline, strike, inline code;
+   Markdown shortcuts; slash menu (a base-ui popover on Plate's combobox hooks); floating toolbar with Turn into;
+   drag handle and "+" on every top-level block (`@platejs/dnd`); outline popover. New shared `Checkbox` and
+   `Popover` in `components/`. The header has a Viewing / Editing switch: Viewing uses the Markdown renderer
+   (so the editor chunk is not loaded to read), Editing lazy-loads the editor. Autosave (`useAutosave`) waits 1 s
+   after the last key, sends one request at a time, keeps only the newest waiting document, flushes when the
+   editor closes, and stops on a 409 with a "Load the latest" banner. The editor starts from `contentJson` when
+   `jsonVersion` equals `version`, and from the Markdown otherwise. The Markdown the model reads has the empty
+   blocks' zero-width spaces removed. The temporary slash node is never saved (autosave waits until the menu
+   closes). Editor chunk: about 1.5 MB raw, 475 KB gzip, lazy.
+   **Checked in a browser** against a real backend and PostgreSQL: all blocks render; typing, including Vietnamese
+   composition (CDP, Telex style); undo and redo; `-`, `**bold**` and `##` shortcuts; slash menu with keyboard and mouse; floating
+   toolbar, Bold, Turn into; link box; to-do, equation, table row, language and outline; save and reload; the
+   conflict banner and Load the latest; Viewing after Editing. **Not checked:** drag and drop of blocks, Safari,
+   Firefox, a real OS input method, mobile keyboards, blocks pasted from other apps. **Left out on
+   purpose:** the autoformat text substitutions, block selection, column resize in tables, and merging an
+   assistant edit into an open editor (5c).
 4. **Library.** `/artifacts` grid, thumbnails, search, pin, rename, delete, sidebar entry, "Used in N
    chats".
 5. **Chat editing, across conversations.**
