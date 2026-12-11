@@ -1,6 +1,10 @@
+import "katex/dist/katex.min.css";
 import ReactMarkdown, { type Components } from "react-markdown";
+import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
 import { CodeBlock } from "./CodeBlock";
+import { withMathDelimiters } from "./service";
 import type { PanelFile } from "@/app/Chat/models";
 
 interface MarkdownProps {
@@ -38,8 +42,13 @@ export function Markdown({ children, onOpenFile }: MarkdownProps) {
 
   return (
     <div className="flex flex-col gap-3 leading-relaxed wrap-anywhere [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_h1]:text-lg [&_h1]:font-semibold [&_h2]:text-base [&_h2]:font-semibold [&_h3]:font-semibold [&_li]:my-0.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_td]:border [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_ul]:list-disc [&_ul]:pl-5">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
-        {children}
+      <ReactMarkdown
+        // a single $ stays text, so prices like "$5 and $10" are not read as math
+        remarkPlugins={[remarkGfm, [remarkMath, { singleDollarTextMath: false }]]}
+        rehypePlugins={[rehypeKatex]}
+        components={components}
+      >
+        {withMathDelimiters(children)}
       </ReactMarkdown>
     </div>
   );

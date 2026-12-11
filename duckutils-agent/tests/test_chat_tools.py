@@ -15,10 +15,13 @@ from src.llm.catalog import ModelCatalog, ModelInfo
 from src.services.chat import reply_service as reply_module
 from src.services.chat import run_service as run_module
 from src.services.chat.run_service import ChatRunService
-from src.tools.calculator import CalculatorTool
-from src.tools.current_time import CurrentTimeTool
 from src.tools.pdf import chat_translate_pdf as translate_module
 from src.tools.pdf.chat_translate_pdf import ChatTranslatePdfTool
+from src.tools.utility.calculator import CalculatorTool
+from src.tools.utility.current_time import CurrentTimeTool
+from src.tools.web import web_search as web_search_module
+from src.tools.web.fetch_url import FetchUrlTool
+from src.tools.web.web_search import WebSearchTool
 
 SETTINGS = Settings(chat_tools="current_time,calculator,translate_pdf")
 PDF = {
@@ -278,3 +281,45 @@ def test_a_model_without_tools_streams_as_before(monkeypatch):
 
     assert names(chunks) == ["message_started", "delta", "completed"]
     assert not hasattr(model, "tools")
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://127.0.0.1:8002/",
+        "http://localhost/",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://10.0.0.5/",
+        "http://[::1]/",
+        "file:///etc/passwd",
+    ],
+)
+def test_fetch_url_never_reaches_our_own_network(url):
+    result = asyncio.run(FetchUrlTool().ainvoke({"url": url}))
+
+    assert result.startswith("Error: ")
+    assert "public internet" in result or "only http" in result
+
+
+def test_web_search_tries_the_next_engine_and_drops_links_it_cannot_open(monkeypatch):
+    calls = []
+
+    class FakeSearch:
+        def __init__(self, timeout):
+            pass
+
+        def text(self, query, **options):
+            calls.append(options["backend"])
+            if options["backend"] == "bing":
+                raise RuntimeError("blocked")
+            return [
+                {"title": "Relative", "href": "/go/v1/abc", "body": "x"},
+                {"title": "Python", "href": "https://python.org/", "body": "The language"},
+            ]
+
+    monkeypatch.setattr(web_search_module, "DDGS", FakeSearch)
+
+    result = asyncio.run(WebSearchTool().ainvoke({"query": "python"}))
+
+    assert calls == ["bing", "yahoo"]
+    assert result == "1. Python\n   https://python.org/\n   The language"

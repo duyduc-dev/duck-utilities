@@ -11,7 +11,16 @@ order; `translate_pdf` offers that whole agent as one tool. The design follows `
 
 ## 1. Write a tool
 
-A tool is a class based on LangChain's `BaseTool`, one per file under `src/tools/`.
+A tool is a class based on LangChain's `BaseTool`, one per file, in a folder for its domain
+under `src/tools/`:
+
+| Folder | Tools |
+|---|---|
+| `pdf/` | `translate_pdf` (and `chat_translate_pdf`, built for each chat run) |
+| `web/` | `web_search`, `fetch_url` |
+| `utility/` | `calculator`, `current_time` |
+
+A new tool goes in the folder that fits it, or in a new folder with its own `__init__.py`.
 `src/tools/pdf/translate_pdf.py` is a real one. The shape:
 
 ```python
@@ -40,7 +49,7 @@ field descriptions are what the model reads to decide when and how to call the t
 Then import the module in `src/tools/__init__.py`, or it is never registered:
 
 ```python
-from src.tools import document_search
+from src.tools.documents import document_search
 ```
 
 A slow tool sets `metadata = {"timeout_seconds": ...}`; others get `TOOL_TIMEOUT_SECONDS`.

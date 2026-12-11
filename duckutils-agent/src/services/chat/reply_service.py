@@ -114,6 +114,7 @@ class ChatReplyService:
             tools,
             config=config,
             step_id=step_id,
+            max_iterations=self.settings.chat_max_tool_rounds,
         )
 
     async def stream(
