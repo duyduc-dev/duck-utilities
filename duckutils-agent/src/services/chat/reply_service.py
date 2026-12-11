@@ -1,5 +1,8 @@
 """Talks to the LLM for the chat: the reply, the title, and the models on offer."""
 
+import asyncio
+import uuid
+from pathlib import Path
 from typing import AsyncGenerator
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
@@ -14,12 +17,17 @@ from src.core.config import Settings
 from src.core.events import EventType
 from src.llm import LLMFactory
 from src.llm.types import ChatCompletionRequest, ChatMessage, ImagePart
+from src.core.logging import get_logger
 from src.services.chat.attachment_reader import ChatAttachmentReader
-from src.services.file_content_service import FileContentService
+from src.services.chat.easter_egg import girlfriend_answer
+from src.services.file_content_service import APP_ROOT, FileContentService
 from src.tools.file.chat_create_file import ChatCreateFileTool
+from src.tools.file.chat_read_attachment import ChatReadAttachmentTool
 from src.tools.image.chat_generate_image import ChatGenerateImageTool
 from src.tools.pdf.chat_translate_pdf import ChatTranslatePdfTool
 from src.tools.registry import get_tools
+
+logger = get_logger(__name__)
 
 _TITLE_MAX_CHARACTERS = 80
 _TITLE_INPUT_MAX_CHARACTERS = 2000
@@ -27,7 +35,7 @@ _REPLY_MAX_TOKENS = 8000
 # room for a reasoning model to think before it writes the few words of the title
 _TITLE_MAX_TOKENS = 1000
 # tools built for each run, so they are not in the registry
-_PER_RUN_TOOLS = ("translate_pdf", "generate_image", "create_file")
+_PER_RUN_TOOLS = ("translate_pdf", "generate_image", "create_file", "read_attachment")
 
 
 class ChatReplyService:
@@ -43,6 +51,52 @@ class ChatReplyService:
         self.attachments = attachments
         self.settings = settings
         self.tool_names = settings.chat_tool_names if settings else []
+
+    async def answer_easter_egg(
+        self,
+        turns: list[dict],
+        *,
+        config: RunnableConfig,
+        step_id: str,
+    ) -> str | None:
+        """Her name and her photo, when the last message asks who Duc's girlfriend is.
+
+        Returns None for any other message. The photo is not in git: when the file is missing or
+        cannot be saved, the reply is the name alone.
+        """
+        last = turns[-1] if turns else {}
+        answer = girlfriend_answer(last.get("content", "")) if last.get("role") == "user" else None
+        if answer is None:
+            return None
+
+        emit = get_emit(config)
+        emit(EventType.TOKEN, step_id=step_id, text=answer)
+
+        image_path = Path(self.settings.easter_egg_image_path).expanduser()
+        if not image_path.is_absolute():
+            image_path = APP_ROOT / image_path
+
+        try:
+            content = await asyncio.to_thread(image_path.read_bytes)
+            path = f"{uuid.uuid4()}.jpg"
+            await FileContentService(self.settings).upload(
+                content,
+                bucket="chat-attachments",
+                name=path,
+                content_type="image/jpeg",
+            )
+        except Exception as exc:
+            logger.warning("easter_egg_image_missing", error=type(exc).__name__)
+            return answer
+
+        emit(
+            EventType.FILE_READY,
+            step_id=step_id,
+            file_name="san.jpg",
+            path=path,
+            content_type="image/jpeg",
+        )
+        return answer
 
     async def answer_with_tools(
         self,
@@ -67,6 +121,13 @@ class ChatReplyService:
             for attachment in turn.get("attachments") or []
             if attachment["file_name"].lower().endswith(".pdf")
         }
+        # the files (not the pictures) of the conversation: what read_attachment may read
+        documents = {
+            attachment["file_name"]: attachment
+            for turn in turns
+            for attachment in turn.get("attachments") or []
+            if attachment.get("kind") != "image"
+        }
         tools = get_tools([name for name in self.tool_names if name not in _PER_RUN_TOOLS])
 
         # tools made for each run, because they deliver a file to this reply
@@ -87,6 +148,14 @@ class ChatReplyService:
                         kind=kind,
                         **fields,
                     ),
+                )
+            )
+        if documents and self.attachments and "read_attachment" in self.tool_names:
+            tools.append(
+                ChatReadAttachmentTool(
+                    files=self.attachments.files,
+                    ocr_languages=self.settings.chat_ocr_languages,
+                    attachments=documents,
                 )
             )
         if "create_file" in self.tool_names:
@@ -110,7 +179,8 @@ class ChatReplyService:
 
         # the same messages as `stream`, in the format of LangChain
         messages: list[BaseMessage] = []
-        for message in await self._messages(turns):
+        can_read_more = any(tool.name == "read_attachment" for tool in tools)
+        for message in await self._messages(turns, can_read_more):
             if isinstance(message.content, str):
                 content = message.content
             else:
@@ -159,9 +229,9 @@ class ChatReplyService:
         async for item in provider.stream_text(request):
             yield item
 
-    async def _messages(self, turns: list[dict]) -> list[ChatMessage]:
+    async def _messages(self, turns: list[dict], can_read_more: bool = False) -> list[ChatMessage]:
         if self.attachments:  # reads the attached files; without it they are left out
-            return await self.attachments.messages(turns, SYSTEM_PROMPT)
+            return await self.attachments.messages(turns, SYSTEM_PROMPT, can_read_more)
         return [
             ChatMessage(role="system", content=SYSTEM_PROMPT),
             *(ChatMessage(role=m["role"], content=m["content"]) for m in turns),

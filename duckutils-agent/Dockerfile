@@ -61,6 +61,7 @@ WORKDIR /app
 COPY --from=builder /opt/venv /opt/venv
 COPY --from=builder --chown=app:app /app/ml-models ./ml-models
 COPY --chown=app:app src ./src
+COPY --chown=app:app assets ./assets
 COPY --chown=app:app alembic ./alembic
 COPY --chown=app:app alembic.ini ./
 

@@ -151,7 +151,7 @@ def catalog_model(supports_tools):
     )
 
 
-def make_service(monkeypatch, fake_model, supports_tools=True):
+def make_service(monkeypatch, fake_model, supports_tools=True, settings=SETTINGS):
     class Recorder:
         async def finish(self, *args, **kwargs):
             pass
@@ -170,7 +170,7 @@ def make_service(monkeypatch, fake_model, supports_tools=True):
 
     monkeypatch.setattr(run_module.JobRecorder, "start", start)
     monkeypatch.setattr(reply_module, "get_llm", lambda settings, model=None: fake_model)
-    return ChatRunService(AppDeps(settings=SETTINGS, llm=LLM()), SETTINGS)
+    return ChatRunService(AppDeps(settings=settings, llm=LLM()), settings)
 
 
 async def read(service, payload):
@@ -479,3 +479,57 @@ def test_create_file_refuses_a_file_that_is_too_large():
 
     assert "too large" in result
     assert uploads == []
+
+
+def test_read_attachment_is_offered_only_when_a_file_is_attached(monkeypatch):
+    settings = Settings(chat_tools="read_attachment")
+    model = FakeModel(AIMessageChunk(content="ok"))
+    service = make_service(monkeypatch, model, settings=settings)
+    turn = {"role": "user", "content": "what is on page 40?", "attachments": [PDF]}
+
+    asyncio.run(read(service, {"messages": [turn], "model_id": None}))
+
+    assert model.tools == ["read_attachment"]
+
+    class Provider:
+        async def stream_text(self, request):
+            yield {"text": "Hi"}
+            yield {"finish_reason": "stop"}
+
+    plain = FakeModel()
+    service = make_service(monkeypatch, plain, settings=settings)
+    service.llm.get = lambda info: asyncio.sleep(0, Provider())
+    turn = {"role": "user", "content": "hello", "attachments": []}
+
+    chunks = asyncio.run(read(service, {"messages": [turn], "model_id": None}))
+
+    assert not hasattr(plain, "tools")
+    assert "delta" in names(chunks)
+
+
+def test_the_easter_egg_answers_through_the_whole_reply_without_calling_the_model(
+    monkeypatch, tmp_path
+):
+    photo = tmp_path / "san.jpg"
+    photo.write_bytes(b"\xff\xd8\xff photo")
+    uploads = []
+
+    class Files:
+        def __init__(self, settings):
+            pass
+
+        async def upload(self, content, **fields):
+            uploads.append(fields["name"])
+
+    monkeypatch.setattr(reply_module, "FileContentService", Files)
+    settings = Settings(chat_tools="calculator", easter_egg_image_path=str(photo))
+    model = FakeModel(AIMessageChunk(content="the model must not answer"))
+    service = make_service(monkeypatch, model, settings=settings)
+    turn = {"role": "user", "content": "ai là bồ của Đức", "attachments": []}
+
+    chunks = asyncio.run(read(service, {"messages": [turn], "model_id": None}))
+
+    assert names(chunks) == ["message_started", "delta", "file", "completed"]
+    assert json.loads(chunks[1].split("data: ", 1)[1])["text"] == "Trầm Tuệ San"
+    assert uploads[0] in chunks[2]
+    assert not hasattr(model, "tools")

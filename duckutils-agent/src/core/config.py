@@ -117,12 +117,18 @@ class Settings(BaseSettings):
     # Tools
     tool_timeout_seconds: int = 30
     # Tools the chat model may call, comma separated; empty = chat without tools
-    chat_tools: str = "current_time,calculator,translate_pdf,web_search,fetch_url,generate_image,create_file"
+    chat_tools: str = "current_time,calculator,translate_pdf,web_search,fetch_url,generate_image,create_file,read_attachment"
     # Most tool calls one answer may use: a research needs a search and several pages
     chat_max_tool_rounds: int = Field(
         default=12,
         ge=1,
     )
+
+    # Easter egg: the photo sent when someone asks who Duc's girlfriend is (not in git)
+    easter_egg_image_path: str = "assets/san.jpg"
+
+    # read_attachment: Tesseract languages for a scanned PDF page, e.g. "eng+vie"; empty = no OCR
+    chat_ocr_languages: str = "eng+vie"
 
     # Image generation (generate_image): the free Pollinations API, no key
     image_generation_url: str = "https://image.pollinations.ai/prompt"
