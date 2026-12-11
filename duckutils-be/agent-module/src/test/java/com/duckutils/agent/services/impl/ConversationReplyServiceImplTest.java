@@ -165,6 +165,42 @@ class ConversationReplyServiceImplTest {
         verify(conversations).touch(eq(conversationId), any());
     }
 
+    // artifacts
+
+    @Test
+    void sendingAMessageAboutAnArtifactStoresTheContextAndGivesTheReplyTheConversationsArtifacts() {
+        ownConversationWith(List.of());
+        UUID artifactId = UUID.randomUUID();
+        var focus = new com.duckutils.agent.dto.ArtifactContextRequest(artifactId, "section two");
+        var found = new com.duckutils.agent.dto.ReplyArtifacts(
+                List.of(new com.duckutils.agent.dto.ReplyArtifact(artifactId, "Notes", 3, Instant.now(), "# Notes")),
+                artifactId,
+                "section two");
+        when(artifacts.forReply(userId, conversationId, focus, "shorten it")).thenReturn(found);
+
+        PreparedReply reply = service.prepare(userId, conversationId, "shorten it", null, List.of(), focus);
+
+        var saved = org.mockito.ArgumentCaptor.forClass(AgentConversationMessage.class);
+        verify(messages, org.mockito.Mockito.times(2)).saveAndFlush(saved.capture());
+        assertThat(saved.getAllValues().get(0).getArtifactContext().get("artifactId").asText())
+                .isEqualTo(artifactId.toString());
+        assertThat(saved.getAllValues().get(0).getArtifactContext().get("selection").asText()).isEqualTo("section two");
+        assertThat(saved.getAllValues().get(1).getArtifactContext()).isNull();
+        assertThat(reply.request().artifacts()).isSameAs(found);
+    }
+
+    @Test
+    void aMessageWithoutAnArtifactStoresNoContextButStillAsksForTheConversationsArtifacts() {
+        ownConversationWith(List.of());
+
+        service.prepare(userId, conversationId, "hello", null);
+
+        var saved = org.mockito.ArgumentCaptor.forClass(AgentConversationMessage.class);
+        verify(messages, org.mockito.Mockito.times(2)).saveAndFlush(saved.capture());
+        assertThat(saved.getAllValues().get(0).getArtifactContext()).isNull();
+        verify(artifacts).forReply(userId, conversationId, null, "hello");
+    }
+
     // attachments
 
     private static com.duckutils.agent.dto.AttachmentView view(UUID id, String name) {

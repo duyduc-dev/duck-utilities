@@ -1,10 +1,18 @@
 package com.duckutils.agent.services;
 
+import com.duckutils.agent.dto.ArtifactContextRequest;
+import com.duckutils.agent.dto.ArtifactConversationResponse;
 import com.duckutils.agent.dto.ArtifactRefResponse;
 import com.duckutils.agent.dto.ArtifactResponse;
 import com.duckutils.agent.dto.ArtifactSummaryResponse;
+import com.duckutils.agent.dto.ArtifactVersionResponse;
 import com.duckutils.agent.dto.CreateArtifactRequest;
+import com.duckutils.agent.dto.ReplyArtifacts;
+import com.duckutils.agent.dto.RestoreArtifactRequest;
 import com.duckutils.agent.dto.SaveArtifactRequest;
+import com.duckutils.agent.dto.UpdateArtifactForRunRequest;
+import com.duckutils.agent.dto.UpdateArtifactRequest;
+import com.duckutils.agent.enums.ArtifactType;
 
 import java.util.Collection;
 import java.util.List;
@@ -30,8 +38,14 @@ public interface ArtifactService {
     /** A blank artifact (or one with the given content) made by the user. */
     ArtifactResponse create(UUID userId, CreateArtifactRequest request);
 
-    /** Newest change first. */
-    List<ArtifactSummaryResponse> list(UUID userId);
+    /**
+     * The library: the artifacts opened most recently first, then by last change.
+     *
+     * @param query  a part of the title, any case; null or blank for all
+     * @param type   only this type; null for all
+     * @param pinned true for only the pinned ones; null or false for all
+     */
+    List<ArtifactSummaryResponse> list(UUID userId, String query, ArtifactType type, Boolean pinned);
 
     /** Opens the artifact: it counts as opened now. */
     ArtifactResponse get(UUID userId, UUID id);
@@ -43,6 +57,27 @@ public interface ArtifactService {
      *                                                      version: someone else saved in between
      */
     ArtifactResponse save(UUID userId, UUID id, SaveArtifactRequest request);
+
+    /**
+     * Renames or pins an artifact. The version, the content and {@code updated_at} stay as they are, so an editor
+     * that has it open keeps saving.
+     *
+     * @throws com.duckutils.common.exceptions.ApiException with 400 when nothing is given, or the title is blank
+     */
+    ArtifactSummaryResponse update(UUID userId, UUID id, UpdateArtifactRequest request);
+
+    /** Deletes the artifact with its versions and its links to conversations and replies. */
+    void delete(UUID userId, UUID id);
+
+    /** The conversations that use the artifact, the latest link first. */
+    List<ArtifactConversationResponse> conversationsOf(UUID userId, UUID id);
+
+    /**
+     * The kept versions of an artifact of the user, the newest first. Not every save keeps one, so numbers have gaps.
+     *
+     * @throws com.duckutils.common.exceptions.ResourceNotFoundException when the artifact is not the user's
+     */
+    List<ArtifactVersionResponse> history(UUID userId, UUID id);
 
     /**
      * An artifact made by the assistant while it writes the reply {@code runId}. The artifact belongs to the user of
@@ -59,6 +94,41 @@ public interface ArtifactService {
      *                                                            artifact is not linked to its conversation
      */
     ArtifactResponse getForRun(UUID runId, UUID artifactId);
+
+    /**
+     * The artifacts a reply may use: the ones linked to the conversation, with the content of the one the message is
+     * about. That one ({@code context.artifactId}) is linked first, as chosen in the panel; the ones picked with @ are
+     * linked as mentions, and the ones whose link is pasted in {@code messageText} as links. A first way of linking is
+     * kept. Mentioned and pasted ids that are not the user's are ignored.
+     *
+     * @throws com.duckutils.common.exceptions.ResourceNotFoundException when the open artifact is not the user's
+     */
+    ReplyArtifacts forReply(UUID userId, UUID conversationId, ArtifactContextRequest context, String messageText);
+
+    /**
+     * The artifacts linked to a conversation of the user, newest change first: "In this chat".
+     *
+     * @throws com.duckutils.common.exceptions.ResourceNotFoundException when the conversation is not the user's
+     */
+    List<ArtifactSummaryResponse> ofConversation(UUID userId, UUID conversationId);
+
+    /**
+     * Writes new text for an artifact on behalf of the assistant, while it writes the reply {@code runId}. The version
+     * the user had is kept as a snapshot first, so the change can be undone, and the reply records what it changed.
+     *
+     * @throws com.duckutils.common.exceptions.ForbiddenException when the run is not a reply being written, or the
+     *                                                            artifact is not linked to its conversation
+     * @throws com.duckutils.common.exceptions.ApiException       with 409 when {@code basedOnVersion} is not the current
+     *                                                            version: the assistant must read the artifact again
+     */
+    ArtifactResponse updateForRun(UUID runId, UUID artifactId, UpdateArtifactForRunRequest request);
+
+    /**
+     * Puts the content of a kept version back, as a new version. Used to undo a change.
+     *
+     * @throws com.duckutils.common.exceptions.ApiException with 409 when {@code expectedVersion} is not the current version
+     */
+    ArtifactResponse restore(UUID userId, UUID id, RestoreArtifactRequest request);
 
     /** The artifacts each of the replies made or changed, by message id. Replies with none are left out. */
     Map<UUID, List<ArtifactRefResponse>> ofMessages(Collection<UUID> messageIds);

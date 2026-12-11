@@ -4,6 +4,8 @@ import com.duckutils.agent.dto.AgentAttachment;
 import com.duckutils.agent.dto.AgentChatMessage;
 import com.duckutils.agent.dto.AgentReplyRequest;
 import com.duckutils.agent.dto.ModelResponse;
+import com.duckutils.agent.dto.ReplyArtifact;
+import com.duckutils.agent.dto.ReplyArtifacts;
 import com.duckutils.agent.exception.AgentCallException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -183,6 +185,33 @@ public class AgentConversationClient implements ConversationAgent {
         body.put("messages", messages);
         if (request.modelId() != null) {
             body.put("model_id", request.modelId()); // the agent rejects unknown fields, so omit when absent
+        }
+        if (request.artifacts() != null && !request.artifacts().items().isEmpty()) {
+            body.put("artifacts", artifactsBody(request.artifacts()));
+        }
+        return body;
+    }
+
+    private static Map<String, Object> artifactsBody(ReplyArtifacts artifacts) {
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (ReplyArtifact artifact : artifacts.items()) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", artifact.id().toString());
+            item.put("title", artifact.title());
+            item.put("version", artifact.version());
+            item.put("updated_at", artifact.updatedAt().toString());
+            if (artifact.contentText() != null) {
+                item.put("content", artifact.contentText()); // only the one the message is about
+            }
+            items.add(item);
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("items", items);
+        if (artifacts.focusedId() != null) {
+            body.put("focused_id", artifacts.focusedId().toString());
+        }
+        if (artifacts.selection() != null) {
+            body.put("selection", artifacts.selection());
         }
         return body;
     }

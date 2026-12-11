@@ -7,8 +7,10 @@ import com.duckutils.agent.dto.ArtifactRefResponse;
 import com.duckutils.agent.dto.AttachmentResponse;
 import com.duckutils.agent.dto.AttachmentView;
 import com.duckutils.agent.dto.AgentReplyRequest;
+import com.duckutils.agent.dto.ArtifactContextRequest;
 import com.duckutils.agent.dto.ConversationMessageResponse;
 import com.duckutils.agent.dto.PreparedReply;
+import com.duckutils.agent.dto.ReplyArtifacts;
 import com.duckutils.agent.dto.ReplyEventSink;
 import com.duckutils.agent.entities.AgentConversation;
 import com.duckutils.agent.entities.AgentConversationMessage;
@@ -22,6 +24,8 @@ import com.duckutils.agent.services.ConversationReplyService;
 import com.duckutils.common.dto.response.ResponseStatus;
 import com.duckutils.common.exceptions.ApiException;
 import com.duckutils.common.exceptions.ResourceNotFoundException;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -80,10 +84,17 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
 
     @Override
     public PreparedReply prepare(
-            UUID userId, UUID conversationId, String content, String modelId, List<UUID> attachmentIds) {
+            UUID userId,
+            UUID conversationId,
+            String content,
+            String modelId,
+            List<UUID> attachmentIds,
+            ArtifactContextRequest artifactContext
+    ) {
         String model = modelId == null || modelId.isBlank() ? null : modelId.trim();
         try {
-            return transaction.execute(status -> save(userId, conversationId, content, model, attachmentIds));
+            return transaction.execute(status ->
+                    save(userId, conversationId, content, model, attachmentIds, artifactContext));
         } catch (DataIntegrityViolationException e) {
             // The one-running-reply index: another send got in between the check and the insert
             throw replyRunning();
@@ -91,7 +102,13 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
     }
 
     private PreparedReply save(
-            UUID userId, UUID conversationId, String content, String modelId, List<UUID> attachmentIds) {
+            UUID userId,
+            UUID conversationId,
+            String content,
+            String modelId,
+            List<UUID> attachmentIds,
+            ArtifactContextRequest artifactContext
+    ) {
         AgentConversation conversation = conversations.findByIdAndUserId(conversationId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Conversation not found"));
         if (messages.existsByAgentConversationIdAndStatus(conversationId, MessageStatus.RUNNING)) {
@@ -102,12 +119,28 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
 
         AgentConversationMessage user = newMessage(conversationId, MessageRole.USER, MessageStatus.COMPLETED, null);
         user.setContent(content);
+        if (artifactContext != null) {
+            ObjectNode stored = JsonNodeFactory.instance.objectNode();
+            if (artifactContext.artifactId() != null) {
+                stored.put("artifactId", artifactContext.artifactId().toString());
+            }
+            if (artifactContext.selection() != null && !artifactContext.selection().isBlank()) {
+                stored.put("selection", artifactContext.selection());
+            }
+            if (artifactContext.mentionedIds() != null && !artifactContext.mentionedIds().isEmpty()) {
+                var mentioned = stored.putArray("mentionedIds");
+                artifactContext.mentionedIds().forEach(id -> mentioned.add(id.toString()));
+            }
+            user.setArtifactContext(stored);
+        }
         user = messages.saveAndFlush(user); // flushed first so its seq is lower than the reply's
         List<AttachmentView> linked = attachments.link(userId, user.getId(), attachmentIds);
         AgentConversationMessage reply = newMessage(conversationId, MessageRole.ASSISTANT, MessageStatus.RUNNING, modelId);
         reply = messages.saveAndFlush(reply);
         conversations.touch(conversation.getId(), Instant.now());
 
+        // the documents of the conversation, and the one this message is about (linked here: sending is what links)
+        ReplyArtifacts replyArtifacts = artifacts.forReply(userId, conversationId, artifactContext, content);
         List<UUID> earlierUserIds = earlier.stream()
                 .filter(message -> message.getRole() == MessageRole.USER)
                 .map(AgentConversationMessage::getId)
@@ -121,7 +154,7 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
                 conversationId,
                 ConversationMessageResponse.from(user, linked.stream().map(AttachmentView::info).toList()),
                 reply.getId(),
-                new AgentReplyRequest(userId, reply.getId(), modelId, history),
+                new AgentReplyRequest(userId, reply.getId(), modelId, history, replyArtifacts),
                 earlier.isEmpty());
     }
 

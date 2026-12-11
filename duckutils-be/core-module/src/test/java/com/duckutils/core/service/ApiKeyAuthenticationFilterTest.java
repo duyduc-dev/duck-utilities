@@ -32,20 +32,23 @@ class ApiKeyAuthenticationFilterTest {
     }
 
     @Test
-    void theAgentKeyMayMakeAndReadArtifactsAndNothingElseOfThem() throws Exception {
+    void theAgentKeyMayMakeReadAndChangeArtifactsAndNothingElseOfThem() throws Exception {
         assertThat(authenticated("POST", "/api/v1/internal/artifacts", KEY)).isTrue();
         assertThat(authenticated("GET", "/api/v1/internal/artifacts/7d1c6a3e-0000-0000-0000-000000000001", KEY)).isTrue();
+        assertThat(authenticated("PUT", "/api/v1/internal/artifacts/7d1c6a3e-0000-0000-0000-000000000001", KEY)).isTrue();
 
-        // no listing, no delete, no write of an existing one (that comes with the edit tool)
+        // no listing, no delete, no write without an id
         assertThat(authenticated("GET", "/api/v1/internal/artifacts", KEY)).isFalse();
         assertThat(authenticated("DELETE", "/api/v1/internal/artifacts/7d1c6a3e-0000-0000-0000-000000000001", KEY)).isFalse();
-        assertThat(authenticated("PUT", "/api/v1/internal/artifacts/7d1c6a3e-0000-0000-0000-000000000001", KEY)).isFalse();
+        assertThat(authenticated("PUT", "/api/v1/internal/artifacts", KEY)).isFalse();
     }
 
     @Test
     void theAgentKeyDoesNotOpenTheUsersOwnArtifactApi() throws Exception {
         assertThat(authenticated("GET", "/api/v1/artifacts", KEY)).isFalse();
         assertThat(authenticated("POST", "/api/v1/artifacts", KEY)).isFalse();
+        assertThat(authenticated("PUT", "/api/v1/artifacts/7d1c6a3e-0000-0000-0000-000000000001", KEY)).isFalse();
+        assertThat(authenticated("POST", "/api/v1/artifacts/7d1c6a3e-0000-0000-0000-000000000001/restore", KEY)).isFalse();
     }
 
     @Test

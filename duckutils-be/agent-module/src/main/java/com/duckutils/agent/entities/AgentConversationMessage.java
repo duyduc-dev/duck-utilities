@@ -9,8 +9,11 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import com.fasterxml.jackson.databind.JsonNode;
 import lombok.Getter;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.util.UUID;
 
@@ -49,4 +52,9 @@ public class AgentConversationMessage extends BaseEntity {
 
     @Column(name = "error", columnDefinition = "text")
     private String error;
+
+    /** User messages only: {"artifactId": "...", "selection": "..."}, the document the message was sent about. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "artifact_context", columnDefinition = "jsonb")
+    private JsonNode artifactContext;
 }

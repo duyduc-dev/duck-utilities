@@ -146,6 +146,36 @@ class AgentConversationClientTest {
         assertThat(body.get("messages")).isEqualTo(List.of(java.util.Map.of("role", "user", "content", "hi")));
 
         assertThat(AgentConversationClient.replyBody(reply(null))).doesNotContainKey("model_id");
+        assertThat(AgentConversationClient.replyBody(reply(null))).doesNotContainKey("artifacts");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void theArtifactsOfTheConversationGoToTheAgentWithTheContentOfTheFocusedOneOnly() {
+        UUID focusedId = UUID.randomUUID();
+        UUID otherId = UUID.randomUUID();
+        var artifacts = new com.duckutils.agent.dto.ReplyArtifacts(
+                List.of(
+                        new com.duckutils.agent.dto.ReplyArtifact(
+                                focusedId, "Notes", 3, java.time.Instant.parse("2026-12-11T10:00:00Z"), "# Notes"),
+                        new com.duckutils.agent.dto.ReplyArtifact(
+                                otherId, "Plan", 1, java.time.Instant.parse("2026-12-10T10:00:00Z"), null)),
+                focusedId,
+                "section");
+        var request = new AgentReplyRequest(userId, UUID.randomUUID(), null,
+                List.of(new AgentChatMessage(MessageRole.USER, "hi")), artifacts);
+
+        var sent = (java.util.Map<String, Object>) AgentConversationClient.replyBody(request).get("artifacts");
+
+        assertThat(sent.get("focused_id")).isEqualTo(focusedId.toString());
+        assertThat(sent.get("selection")).isEqualTo("section");
+        var items = (List<java.util.Map<String, Object>>) sent.get("items");
+        assertThat(items.get(0))
+                .containsEntry("id", focusedId.toString())
+                .containsEntry("title", "Notes")
+                .containsEntry("version", 3)
+                .containsEntry("content", "# Notes");
+        assertThat(items.get(1)).doesNotContainKey("content");
     }
 
     @Test

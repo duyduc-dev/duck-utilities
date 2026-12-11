@@ -1,5 +1,6 @@
 package com.duckutils.agent.services;
 
+import com.duckutils.agent.dto.ArtifactContextRequest;
 import com.duckutils.agent.dto.PreparedReply;
 import com.duckutils.agent.dto.ReplyEventSink;
 
@@ -24,8 +25,23 @@ public interface ConversationReplyService {
      * As above, and links the given unsent attachments of the user to the new user message, in the order
      * given (at most 5; see {@link ConversationAttachmentService#link}).
      */
+    default PreparedReply prepare(
+            UUID userId, UUID conversationId, String content, String modelId, List<UUID> attachmentIds) {
+        return prepare(userId, conversationId, content, modelId, attachmentIds, null);
+    }
+
+    /**
+     * As above, and when {@code artifactContext} is given, the message is about that artifact: it is linked to the
+     * conversation (fails with "not found" when it is not the user's) and the reply is told which one it is.
+     */
     PreparedReply prepare(
-            UUID userId, UUID conversationId, String content, String modelId, List<UUID> attachmentIds);
+            UUID userId,
+            UUID conversationId,
+            String content,
+            String modelId,
+            List<UUID> attachmentIds,
+            ArtifactContextRequest artifactContext
+    );
 
     /**
      * Streams the reply of {@code reply} on another thread and returns at once. The events go to

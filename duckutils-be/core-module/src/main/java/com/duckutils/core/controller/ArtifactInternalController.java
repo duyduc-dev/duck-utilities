@@ -2,6 +2,7 @@ package com.duckutils.core.controller;
 
 import com.duckutils.agent.dto.ArtifactResponse;
 import com.duckutils.agent.dto.CreateArtifactRequest;
+import com.duckutils.agent.dto.UpdateArtifactForRunRequest;
 import com.duckutils.common.dto.response.ResponseDto;
 import com.duckutils.common.dto.response.ResponseStatus;
 import com.duckutils.common.exceptions.ApiException;
@@ -12,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -45,6 +47,14 @@ public class ArtifactInternalController {
     public ResponseDto<ArtifactResponse> get(
             @RequestHeader(value = RUN_HEADER, required = false) UUID runId, @PathVariable UUID id) {
         return ResponseDto.success(artifactFacade.getForRun(required(runId), id));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseDto<ArtifactResponse> update(
+            @RequestHeader(value = RUN_HEADER, required = false) UUID runId,
+            @PathVariable UUID id,
+            @Valid @RequestBody UpdateArtifactForRunRequest request) {
+        return ResponseDto.success(artifactFacade.updateForRun(required(runId), id, request));
     }
 
     /** Checked here: the shared exception handler has no answer for a missing header, which would be a 500. */

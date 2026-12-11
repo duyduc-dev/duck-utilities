@@ -67,7 +67,8 @@ public class ConversationFacadeImpl implements ConversationFacade {
     public SseEmitter sendMessage(UUID userId, UUID conversationId, SendMessageRequest request) {
         // Errors here (not found, a reply already running) are plain HTTP errors, before any stream
         PreparedReply reply = replyService.prepare(
-                userId, conversationId, request.content(), request.modelId(), request.attachmentIds());
+                userId, conversationId, request.content(), request.modelId(), request.attachmentIds(),
+                request.artifactContext());
         SseEmitter emitter = new SseEmitter(STREAM_TIMEOUT_MS);
         replyService.start(reply, new ReplyEventSink() {
             @Override

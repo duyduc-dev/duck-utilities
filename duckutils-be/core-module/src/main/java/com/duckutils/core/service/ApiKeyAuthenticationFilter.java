@@ -42,13 +42,14 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
             @NonNull FilterChain filterChain
     ) throws ServletException, IOException {
 
-        // the agent may only read storage, upload files, send webhooks, and make and read artifacts
+        // the agent may only read storage, upload files, send webhooks, and make, read and change artifacts
         String path = request.getServletPath();
         boolean isRead = "GET".equals(request.getMethod()) && path.startsWith(ALLOWED_PREFIX);
         boolean isUpload = "POST".equals(request.getMethod()) && UPLOAD_PATH.equals(path);
         boolean isWebhook = "POST".equals(request.getMethod()) && WEBHOOK_PATH.equals(path);
         boolean isArtifactCreate = "POST".equals(request.getMethod()) && ARTIFACTS_PATH.equals(path);
         boolean isArtifactRead = "GET".equals(request.getMethod()) && path.startsWith(ARTIFACTS_PATH + "/");
+        boolean isArtifactUpdate = "PUT".equals(request.getMethod()) && path.startsWith(ARTIFACTS_PATH + "/");
 
         // compared in constant time, so the key cannot be guessed from the response time
         String provided = request.getHeader(HEADER);
@@ -58,7 +59,8 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
                         provided.getBytes(StandardCharsets.UTF_8),
                         apiKey.getBytes(StandardCharsets.UTF_8));
 
-        if (hasValidKey && (isRead || isUpload || isWebhook || isArtifactCreate || isArtifactRead)) {
+        if (hasValidKey && (isRead || isUpload || isWebhook || isArtifactCreate || isArtifactRead
+                || isArtifactUpdate)) {
             SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
                     "agent-service",
                     null,

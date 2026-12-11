@@ -1,12 +1,22 @@
 package com.duckutils.agent.services.impl;
 
+import com.duckutils.agent.dto.ArtifactConversationResponse;
+import com.duckutils.agent.dto.ArtifactContextRequest;
 import com.duckutils.agent.dto.ArtifactRefResponse;
 import com.duckutils.agent.dto.ArtifactResponse;
+import com.duckutils.agent.dto.ArtifactSummaryResponse;
+import com.duckutils.agent.dto.ArtifactVersionResponse;
 import com.duckutils.agent.dto.CreateArtifactRequest;
+import com.duckutils.agent.dto.ReplyArtifact;
+import com.duckutils.agent.dto.ReplyArtifacts;
+import com.duckutils.agent.dto.RestoreArtifactRequest;
 import com.duckutils.agent.dto.SaveArtifactRequest;
+import com.duckutils.agent.dto.UpdateArtifactForRunRequest;
+import com.duckutils.agent.dto.UpdateArtifactRequest;
 import com.duckutils.agent.entities.AgentArtifact;
 import com.duckutils.agent.entities.AgentArtifactVersion;
 import com.duckutils.agent.entities.AgentConversation;
+import com.duckutils.agent.entities.AgentConversationArtifact;
 import com.duckutils.agent.entities.AgentConversationMessage;
 import com.duckutils.agent.entities.AgentConversationMessageArtifact;
 import com.duckutils.agent.entities.ConversationArtifactId;
@@ -243,7 +253,7 @@ class ArtifactServiceImplTest {
 
         assertThat(found).containsOnlyKeys(messageWith);
         assertThat(found.get(messageWith)).containsExactly(
-                new ArtifactRefResponse(artifact.getId(), ArtifactType.DOC, "Study notes", 1, ArtifactAction.CREATED));
+                new ArtifactRefResponse(artifact.getId(), ArtifactType.DOC, "Study notes", 1, ArtifactAction.CREATED, null));
         assertThat(service.ofMessages(List.of())).isEmpty();
     }
 
@@ -338,5 +348,292 @@ class ArtifactServiceImplTest {
                 .isInstanceOf(ApiException.class);
         assertThatThrownBy(() -> service.save(userId, mine.getId(), new SaveArtifactRequest("ok", hugeJson, 1)))
                 .isInstanceOf(ApiException.class);
+    }
+
+    @Test
+    void theLibraryIsSearchedByTitleWithTheUsersOwnWildcardsTakenLiterally() {
+        service.list(userId, "  50%_Off ", ArtifactType.DOC, true);
+        service.list(userId, "  ", null, null);
+
+        verify(artifacts).search(userId, ArtifactType.DOC, true, "%50\\%\\_off%");
+        verify(artifacts).search(userId, null, false, null);
+    }
+
+    @Test
+    void renamingAndPinningChangeOnlyThoseFieldsWithoutTouchingTheVersion() {
+        AgentArtifact artifact = stored(userId);
+        artifact.setVersion(4);
+        when(artifacts.findByIdAndUserId(artifact.getId(), userId)).thenReturn(Optional.of(artifact));
+        when(links.countByIdArtifactId(artifact.getId())).thenReturn(3L);
+
+        var summary = service.update(userId, artifact.getId(), new UpdateArtifactRequest("  Plan ", null));
+        service.update(userId, artifact.getId(), new UpdateArtifactRequest(null, true));
+
+        verify(artifacts).setTitle(artifact.getId(), userId, "Plan");
+        verify(artifacts).setPinned(artifact.getId(), userId, true);
+        verify(artifacts, never()).saveAndFlush(any());
+        verify(versions, never()).save(any());
+        assertThat(summary.version()).isEqualTo(4);
+        assertThat(summary.conversationCount()).isEqualTo(3);
+    }
+
+    @Test
+    void anUpdateWithNothingToChangeOrABlankTitleIsRefused() {
+        AgentArtifact artifact = stored(userId);
+        when(artifacts.findByIdAndUserId(artifact.getId(), userId)).thenReturn(Optional.of(artifact));
+
+        assertThatThrownBy(() -> service.update(userId, artifact.getId(), new UpdateArtifactRequest(null, null)))
+                .isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> service.update(userId, artifact.getId(), new UpdateArtifactRequest("   ", true)))
+                .isInstanceOf(ApiException.class);
+
+        verify(artifacts, never()).setTitle(any(), any(), any());
+        verify(artifacts, never()).setPinned(any(), any(), eq(true));
+    }
+
+    @Test
+    void anotherUsersArtifactCannotBeRenamedDeletedOrListedForConversations() {
+        AgentArtifact artifact = stored(otherUserId);
+        when(artifacts.findByIdAndUserId(artifact.getId(), otherUserId)).thenReturn(Optional.of(artifact));
+
+        assertThatThrownBy(() -> service.update(userId, artifact.getId(), new UpdateArtifactRequest("x", null)))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.delete(userId, artifact.getId()))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.conversationsOf(userId, artifact.getId()))
+                .isInstanceOf(ResourceNotFoundException.class);
+
+        verify(artifacts, never()).delete(any());
+        verify(artifacts, never()).setTitle(any(), any(), any());
+    }
+
+    @Test
+    void theOwnerDeletesTheArtifactAndSeesTheConversationsThatUsedIt() {
+        AgentArtifact artifact = stored(userId);
+        when(artifacts.findByIdAndUserId(artifact.getId(), userId)).thenReturn(Optional.of(artifact));
+        var used = new ArtifactConversationResponse(conversationId, "Trip plan", Instant.now());
+        when(links.findConversations(artifact.getId(), userId)).thenReturn(List.of(used));
+
+        assertThat(service.conversationsOf(userId, artifact.getId())).containsExactly(used);
+        service.delete(userId, artifact.getId());
+
+        verify(artifacts).delete(artifact);
+    }
+
+    /** A running reply of the conversation, and an artifact of the user that the conversation may use. */
+    private AgentArtifact linkedArtifactOfARunningReply() {
+        when(messages.findById(runId)).thenReturn(Optional.of(reply(MessageRole.ASSISTANT, MessageStatus.RUNNING)));
+        AgentArtifact mine = lockedOf(userId);
+        when(links.existsById(new ConversationArtifactId(conversationId, mine.getId()))).thenReturn(true);
+        return mine;
+    }
+
+    @Test
+    void anAssistantEditKeepsTheVersionTheUserHadAndRecordsWhatTheReplyChanged() throws Exception {
+        AgentArtifact mine = linkedArtifactOfARunningReply();
+        mine.setVersion(4);
+        mine.setContentJson(new ObjectMapper().readTree("[{\"type\":\"p\"}]"));
+        mine.setJsonVersion(4);
+
+        ArtifactResponse changed = service.updateForRun(runId, mine.getId(), new UpdateArtifactForRunRequest("New text", 4));
+
+        // the user's version 4 was not snapshotted yet, with its editor form; then the assistant's version 5 is, without
+        var kept = ArgumentCaptor.forClass(AgentArtifactVersion.class);
+        verify(versions, times(2)).save(kept.capture());
+        assertThat(kept.getAllValues().get(0).getId().getVersion()).isEqualTo(4);
+        assertThat(kept.getAllValues().get(0).getAuthor()).isEqualTo(ArtifactAuthor.USER);
+        assertThat(kept.getAllValues().get(0).getContentJson()).isNotNull();
+        assertThat(kept.getAllValues().get(1).getId().getVersion()).isEqualTo(5);
+        assertThat(kept.getAllValues().get(1).getAuthor()).isEqualTo(ArtifactAuthor.ASSISTANT);
+        assertThat(kept.getAllValues().get(1).getMessageId()).isEqualTo(runId);
+        assertThat(kept.getAllValues().get(1).getContentJson()).isNull();
+
+        // the text is new, the editor's form is older than it, so the editor will start from the text
+        assertThat(changed.version()).isEqualTo(5);
+        assertThat(changed.contentText()).isEqualTo("New text");
+        assertThat(mine.getJsonVersion()).isEqualTo(4);
+
+        var row = ArgumentCaptor.forClass(AgentConversationMessageArtifact.class);
+        verify(messageArtifacts).save(row.capture());
+        assertThat(row.getValue().getAction()).isEqualTo(ArtifactAction.UPDATED);
+        assertThat(row.getValue().getVersionBefore()).isEqualTo(4);
+        assertThat(row.getValue().getVersionAfter()).isEqualTo(5);
+        verify(versions).trim(mine.getId(), ArtifactService.MAX_SNAPSHOTS);
+    }
+
+    @Test
+    void aSecondEditInTheSameReplyKeepsTheVersionItStartedFrom() {
+        AgentArtifact mine = linkedArtifactOfARunningReply();
+        var earlier = new AgentConversationMessageArtifact();
+        earlier.setId(new MessageArtifactId(runId, mine.getId()));
+        earlier.setAction(ArtifactAction.CREATED);
+        earlier.setVersionAfter(1);
+        when(messageArtifacts.findById(earlier.getId())).thenReturn(Optional.of(earlier));
+        when(versions.existsById(new ArtifactVersionId(mine.getId(), 1))).thenReturn(true);
+
+        service.updateForRun(runId, mine.getId(), new UpdateArtifactForRunRequest("Second", 1));
+
+        assertThat(earlier.getAction()).isEqualTo(ArtifactAction.CREATED);
+        assertThat(earlier.getVersionBefore()).isNull();
+        assertThat(earlier.getVersionAfter()).isEqualTo(2);
+        verify(versions, times(1)).save(any()); // version 1 was already kept
+    }
+
+    @Test
+    void anAssistantEditBasedOnAnOlderVersionIsTurnedAwayAndChangesNothing() {
+        AgentArtifact mine = linkedArtifactOfARunningReply();
+        mine.setVersion(3);
+
+        assertThatThrownBy(() -> service.updateForRun(runId, mine.getId(), new UpdateArtifactForRunRequest("x", 2)))
+                .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.getMessage()).contains("now version 3"));
+
+        assertThat(mine.getContentText()).isEqualTo("# Notes");
+        verify(versions, never()).save(any());
+        verify(messageArtifacts, never()).save(any());
+    }
+
+    @Test
+    void anAssistantEditOutsideTheRunsConversationOrTooLargeIsRefused() {
+        AgentArtifact mine = linkedArtifactOfARunningReply();
+        AgentArtifact notLinked = lockedOf(userId);
+
+        assertThatThrownBy(() -> service.updateForRun(runId, notLinked.getId(), new UpdateArtifactForRunRequest("x", 1)))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.updateForRun(
+                runId, mine.getId(), new UpdateArtifactForRunRequest("x".repeat(ArtifactService.MAX_CONTENT_BYTES + 1), 1)))
+                .isInstanceOf(ApiException.class);
+
+        when(messages.findById(runId)).thenReturn(Optional.of(reply(MessageRole.ASSISTANT, MessageStatus.COMPLETED)));
+        assertThatThrownBy(() -> service.updateForRun(runId, mine.getId(), new UpdateArtifactForRunRequest("x", 1)))
+                .isInstanceOf(ForbiddenException.class);
+
+        verify(artifacts, never()).saveAndFlush(mine);
+    }
+
+    @Test
+    void restoringPutsAKeptVersionBackAsANewVersionAndKeepsWhatItReplaced() {
+        AgentArtifact mine = lockedOf(userId);
+        mine.setVersion(5);
+        mine.setContentText("Assistant text");
+        var kept = new AgentArtifactVersion();
+        kept.setId(new ArtifactVersionId(mine.getId(), 4));
+        kept.setContentText("Users text");
+        when(versions.findById(kept.getId())).thenReturn(Optional.of(kept));
+
+        ArtifactResponse restored = service.restore(userId, mine.getId(), new RestoreArtifactRequest(4, 5));
+
+        assertThat(restored.version()).isEqualTo(6);
+        assertThat(restored.contentText()).isEqualTo("Users text");
+        assertThat(restored.contentJson()).isNull();
+        verify(versions, times(2)).save(any()); // version 5 (what is replaced) and version 6
+    }
+
+    @Test
+    void aRestoreOfAChangedArtifactOrAMissingVersionOrAnotherUsersArtifactChangesNothing() {
+        AgentArtifact mine = lockedOf(userId);
+        mine.setVersion(7);
+
+        assertThatThrownBy(() -> service.restore(userId, mine.getId(), new RestoreArtifactRequest(4, 5)))
+                .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.getMessage()).contains("now version 7"));
+        assertThatThrownBy(() -> service.restore(userId, mine.getId(), new RestoreArtifactRequest(4, 7)))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.restore(otherUserId, mine.getId(), new RestoreArtifactRequest(4, 7)))
+                .isInstanceOf(ResourceNotFoundException.class);
+
+        verify(artifacts, never()).saveAndFlush(any(AgentArtifact.class));
+    }
+
+    @Test
+    void aMessageAboutAnArtifactLinksItAndTheReplyGetsTheConversationsArtifactsWithOnlyTheFocusedContent() {
+        AgentArtifact focused = stored(userId);
+        AgentArtifact other = stored(userId);
+        AgentArtifact foreign = stored(otherUserId);
+        focused.setUpdatedAt(Instant.parse("2026-12-11T10:00:00Z"));
+        other.setUpdatedAt(Instant.parse("2026-12-11T11:00:00Z"));
+        foreign.setUpdatedAt(Instant.parse("2026-12-11T12:00:00Z"));
+        when(artifacts.findByIdAndUserId(focused.getId(), userId)).thenReturn(Optional.of(focused));
+        var linked = List.of(link(focused), link(other), link(foreign));
+        when(links.findByIdConversationId(conversationId)).thenReturn(linked);
+        when(artifacts.findByIdIn(List.of(focused.getId(), other.getId(), foreign.getId())))
+                .thenReturn(List.of(focused, other, foreign));
+
+        var found = service.forReply(userId, conversationId, new ArtifactContextRequest(focused.getId(), "  "), "hi");
+
+        verify(links).link(conversationId, focused.getId(), "PICKER");
+        assertThat(found.focusedId()).isEqualTo(focused.getId());
+        assertThat(found.selection()).isNull();
+        // the newest change first, and nothing of another user's
+        assertThat(found.items()).extracting(ReplyArtifact::id).containsExactly(other.getId(), focused.getId());
+        assertThat(found.items().get(0).contentText()).isNull();
+        assertThat(found.items().get(1).contentText()).isEqualTo("# Notes");
+    }
+
+    @Test
+    void aMessageAboutSomeoneElsesArtifactIsRefusedAndLinksNothing() {
+        AgentArtifact foreign = stored(otherUserId);
+        when(artifacts.findByIdAndUserId(foreign.getId(), userId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.forReply(userId, conversationId, new ArtifactContextRequest(foreign.getId(), null), "hi"))
+                .isInstanceOf(ResourceNotFoundException.class);
+
+        verify(links, never()).link(any(), any(), any());
+    }
+
+    @Test
+    void aConversationWithoutArtifactsGetsNone() {
+        assertThat(service.forReply(userId, conversationId, null, "hi")).isEqualTo(ReplyArtifacts.NONE);
+    }
+
+    @Test
+    void aPastedLinkAndAMentionLinkTheUsersArtifactsAndIgnoreEveryoneElses() {
+        AgentArtifact pasted = stored(userId);
+        AgentArtifact mentioned = stored(userId);
+        AgentArtifact foreign = stored(otherUserId);
+        UUID unknown = UUID.randomUUID();
+        when(artifacts.findByIdIn(List.of(mentioned.getId(), pasted.getId(), foreign.getId(), unknown)))
+                .thenReturn(List.of(pasted, mentioned, foreign));
+        String text = "update https://duck.example/artifacts/" + pasted.getId().toString().toUpperCase()
+                + " and https://duck.example/chat?id=x&artifact=" + foreign.getId()
+                + " and /artifacts/" + pasted.getId() + " and /artifacts/" + unknown + " and /artifacts/not-an-id";
+
+        service.forReply(userId, conversationId,
+                new ArtifactContextRequest(null, null, List.of(mentioned.getId())), text);
+
+        verify(links).link(conversationId, mentioned.getId(), "MENTION");
+        verify(links).link(conversationId, pasted.getId(), "LINK");
+        verify(links, never()).link(any(), eq(foreign.getId()), any());
+        verify(links, never()).link(any(), eq(unknown), any());
+        verify(links, never()).link(any(), any(), eq("PICKER"));
+    }
+
+    @Test
+    void theChatsArtifactsAreListedOnlyForTheOwnerOfTheChat() {
+        var found = new ArtifactSummaryResponse(
+                UUID.randomUUID(), ArtifactType.DOC, "Notes", 2, false, Instant.now(), null, "# Notes", 1);
+        when(conversations.findByIdAndUserId(conversationId, userId))
+                .thenReturn(Optional.of(new AgentConversation()));
+        when(artifacts.findOfConversation(userId, conversationId)).thenReturn(List.of(found));
+
+        assertThat(service.ofConversation(userId, conversationId)).containsExactly(found);
+        assertThatThrownBy(() -> service.ofConversation(otherUserId, conversationId))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void theHistoryOfAnArtifactIsOnlyForItsOwner() {
+        AgentArtifact artifact = stored(userId);
+        when(artifacts.findByIdAndUserId(artifact.getId(), userId)).thenReturn(Optional.of(artifact));
+        var kept = new ArtifactVersionResponse(3, ArtifactAuthor.ASSISTANT, Instant.now(), conversationId, "Trip plan");
+        when(versions.history(artifact.getId())).thenReturn(List.of(kept));
+
+        assertThat(service.history(userId, artifact.getId())).containsExactly(kept);
+        assertThatThrownBy(() -> service.history(otherUserId, artifact.getId()))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    private AgentConversationArtifact link(AgentArtifact artifact) {
+        var link = new AgentConversationArtifact();
+        link.setId(new ConversationArtifactId(conversationId, artifact.getId()));
+        return link;
     }
 }
