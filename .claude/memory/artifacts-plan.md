@@ -39,6 +39,8 @@ Decided:
   `agent_conversation_artifacts`, `agent_conversation_message_artifacts`, and `artifact_context` on
   `agent_conversation_messages`.
 
-First step when approved: **Phase 0 spike**, a throwaway page with Plate that checks Vietnamese typing
+**Phase 0 spike is done (2026-12-11): go with Plate.** Throwaway page is on branch `spike/plate-editor` (never merge); results are in the plan. Real-IME, Safari, Firefox and mobile typing were not tested. Next: Phase 1, when the user says so.
+
+Original first step: **Phase 0 spike**, a throwaway page with Plate that checks Vietnamese typing
 (Telex, VNI), markdown round trip, the Notion-like look and bundle size. If typing is bad, use a
 ProseMirror editor (Milkdown) instead.

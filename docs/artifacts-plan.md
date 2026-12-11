@@ -441,6 +441,24 @@ Each phase is its own commit (or several), with tests. **Documents only.**
    Notion-like look, **Vietnamese typing (Telex and VNI)** because Slate has had input-method bugs, the
    markdown round trip (`@platejs/markdown`), and bundle size. Output: a short report and a go or
    no-go. If typing is bad, switch to a ProseMirror editor (Milkdown) before building more.
+   **Result (2026-12-11, branch `spike/plate-editor`, not merged): go.** Plate 53.5 with base-ui-style
+   markup and no Plate UI files:
+   - **Blocks:** headings, bold and italic, quote, code block, divider, table, nested bullet, numbered
+     and to-do lists, block and inline equations (KaTeX), and Vietnamese text all render.
+   - **Markdown round trip:** the claude.ai-like sample exports to markdown and loads back with no
+     drift, including nesting, tables, `$$` and `$..$` math and `- [ ]` to-dos.
+   - **Vietnamese input:** passed in Chromium with simulated composition (Windows Telex style) and
+     with the Unikey style (type, backspace, replace): plain text, inside a table cell, inside bold,
+     in the middle of a word, replacing a selection, cancelling a composition, undo and redo, and
+     Enter. **Not tested:** a real OS input method, Safari, Firefox, or mobile keyboards. Test those by
+     hand before Phase 3 is called done.
+   - **Bundle:** the editor chunk is about 1.2 MB raw, 358 KB gzip, and is already split from the rest
+     of the app; load it lazily. One copy of `slate-react` (0.147.7) is installed.
+   - **Learned:** `@platejs/list` is indent-based and needs `@platejs/indent`, a wrapper component for
+     lists and to-dos (we write it), and `useEquationElement` for KaTeX. The table component needs a
+     `<tbody>`. `remarkMath` comes from `remark-math`, not from `@platejs/markdown`.
+   - **Not checked:** the block-by-block merge, the slash menu, drag handles, the floating toolbar and
+     callout and toggle rendering. They belong to Phases 3 and 6.
 1. **Foundation.** `V8`, entities, `ArtifactService`, basic endpoints, internal endpoints,
    `create_artifact` for `DOC`, the link to the conversation (`CREATED`), the `artifact` event,
    `artifacts` on messages, the card. Done when: asking for study notes makes a card, a reload keeps
