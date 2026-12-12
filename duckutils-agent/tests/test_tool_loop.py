@@ -171,3 +171,22 @@ def test_an_empty_answer_is_asked_again_once_and_then_given_as_it_is():
     empty_twice = Model(AIMessageChunk(content=""), AIMessageChunk(content=""))
     answer, _ = run(empty_twice)
     assert answer == ""
+
+
+def test_text_that_comes_with_a_thinking_block_is_the_answer_and_is_not_asked_again():
+    # the shape a reply has when the proxy sends a thinking block: plain strings between the blocks
+    model = Model(
+        AIMessageChunk(
+            content=[
+                "The ball ",
+                {"type": "thinking", "thinking": "Solve 2x + 1 = 1.10."},
+                "costs 5 cents.",
+            ],
+        )
+    )
+
+    answer, events = run(model)
+
+    assert answer == "The ball costs 5 cents."
+    assert [fields["text"] for kind, fields in events if kind == "token"] == ["The ball costs 5 cents."]
+    assert model.replies == []

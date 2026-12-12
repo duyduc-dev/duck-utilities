@@ -48,10 +48,14 @@ def message_text(content) -> str:
     if isinstance(content, str):
         return content
     if isinstance(content, list):
+        # a streamed reply that also has a thinking block comes as a list of plain strings and blocks
         return "".join(
-            block.get("text", "")
+            block
+            if isinstance(block, str)
+            else block.get("text", "")
             for block in content
-            if isinstance(block, dict) and isinstance(block.get("text"), str)
+            if isinstance(block, str)
+            or (isinstance(block, dict) and isinstance(block.get("text"), str))
         )
     return ""
 

@@ -1081,8 +1081,12 @@ def test_the_system_prompt_asks_for_detail_and_thinking_is_off_unless_set():
     from src.agents.chat.prompts.system import SYSTEM_PROMPT
 
     assert Settings().chat_thinking_budget_tokens == 0
+    # no stray character before the first tag
+    assert SYSTEM_PROMPT.startswith("<identity>")
     assert "<thinking_protocol>" in SYSTEM_PROMPT
     assert "<response_modes>" in SYSTEM_PROMPT
+    assert "<high_stakes>" in SYSTEM_PROMPT
+    assert "<output_format>" in SYSTEM_PROMPT
     # the tools the model may call are still explained
-    for tool in ("fetch_url", "generate_image", "create_file", "read_attachment", "create_artifact", "ask_user"):
+    for tool in ("calculator", "fetch_url", "generate_image", "create_file", "read_attachment", "create_artifact", "ask_user"):
         assert tool in SYSTEM_PROMPT

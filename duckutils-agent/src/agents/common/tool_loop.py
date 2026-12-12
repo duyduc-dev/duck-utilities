@@ -58,6 +58,7 @@ async def run_tool_loop(
     asked_again = False
     for _ in range(max_iterations):
         ai = None
+        streamed = ""
         async for chunk in runnable.astream(messages):
             ai = chunk if ai is None else ai + chunk
             reasoning = thinking_text(chunk.content)
@@ -65,14 +66,17 @@ async def run_tool_loop(
                 emit(EventType.THINKING, step_id=step_id, text=reasoning)
             text = message_text(chunk.content)
             if text:
+                streamed += text
                 emit(EventType.TOKEN, step_id=step_id, text=text)
         if ai is None:
             return ""
         calls = getattr(ai, "tool_calls", None) or []
         if not calls:
-            answer = message_text(ai.content)
+            # what was sent to the client is the answer, even if the joined message lost a piece of it
+            answer = message_text(ai.content) or streamed
 
             # a model sometimes ends with nothing at all: ask once more rather than show a blank reply
+            # (never after text was sent: the client would get the answer twice)
             if not answer.strip() and not asked_again:
                 asked_again = True
                 logger.warning("empty_answer_retry")

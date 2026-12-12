@@ -234,8 +234,10 @@ def test_an_empty_title_falls_back_to_the_reasoning_if_shown():
 
 def test_the_system_prompt_sets_the_identity_and_leads_the_request():
     assert "DuckUtils Assistant" in SYSTEM_PROMPT
-    assert "Never name or hint at any other AI product" in SYSTEM_PROMPT
-    assert "do not share details about the underlying model" in SYSTEM_PROMPT
+    assert "I don't share details about the underlying model" in SYSTEM_PROMPT
+    # the rule is about the assistant itself: other AI products can be discussed
+    assert "applies only to questions about YOU" in SYSTEM_PROMPT
+    assert "you are an AI" in SYSTEM_PROMPT
     provider = FakeProvider()
 
     async def run():
@@ -243,7 +245,11 @@ def test_the_system_prompt_sets_the_identity_and_leads_the_request():
 
     asyncio.run(run())
     first = provider.requests[0].messages[0]
-    assert (first.role, first.content) == ("system", SYSTEM_PROMPT)
+    assert first.role == "system"
+    # the fixed prompt first, today's date last
+    assert first.content.startswith(SYSTEM_PROMPT)
+    assert "Today is " in first.content.splitlines()[-1]
+    assert "Today is " in first.content
 
 
 def test_models_mark_the_default():

@@ -9,7 +9,7 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, System
 from langchain_core.runnables import RunnableConfig
 
 from src.agents.chat.prompts.artifacts import build_artifact_context
-from src.agents.chat.prompts.system import SYSTEM_PROMPT
+from src.agents.chat.prompts.system import current_system_prompt
 from src.agents.chat.prompts.title import TITLE_PROMPT
 from src.agents.common.llm import get_llm
 from src.agents.common.progress import get_emit
@@ -190,7 +190,7 @@ class ChatReplyService:
             )
 
         # the documents of the conversation: the model may read and edit only these
-        system_prompt = SYSTEM_PROMPT
+        system_prompt = current_system_prompt()
         if run_id and artifacts and artifacts["items"]:
             allowed_ids = {item["id"] for item in artifacts["items"]}
             if "read_artifact" in self.tool_names:
@@ -214,7 +214,7 @@ class ChatReplyService:
                         ),
                     )
                 )
-            system_prompt = f"{SYSTEM_PROMPT}\n\n{build_artifact_context(artifacts)}"
+            system_prompt = f"{current_system_prompt()}\n\n{build_artifact_context(artifacts)}"
         if "ask_user" in self.tool_names:
 
             def on_question(question: str, options: list[str]) -> None:
@@ -311,8 +311,9 @@ class ChatReplyService:
         self,
         turns: list[dict],
         can_read_more: bool = False,
-        system_prompt: str = SYSTEM_PROMPT,
+        system_prompt: str | None = None,
     ) -> list[ChatMessage]:
+        system_prompt = system_prompt or current_system_prompt()
         if self.attachments:  # reads the attached files; without it they are left out
             return await self.attachments.messages(turns, system_prompt, can_read_more)
         return [
