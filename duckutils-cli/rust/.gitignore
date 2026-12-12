@@ -1,0 +1,7 @@
+target/
+.omx/
+.duckutils-cli-agents/
+# Duckutils local artifacts
+.duckutils-cli/settings.local.json
+.duckutils-cli/sessions/
+.clawhip/
