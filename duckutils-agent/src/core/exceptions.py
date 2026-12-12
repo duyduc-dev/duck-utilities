@@ -187,3 +187,7 @@ class RunQueueFullError(AppError):
 class ToolNotFoundError(AppError):
     status_code = 500
     code = "TOOL_NOT_FOUND"
+
+
+class ToolFailedError(Exception):
+    """A tool that did not work, with a message for the model only: it is never logged."""

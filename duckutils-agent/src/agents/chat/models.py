@@ -67,6 +67,11 @@ class ChatPayload(BaseModel):
         default=None,
         description="The documents of the conversation: the only ones the assistant may read or edit",
     )
+    client_tools: list[Literal["read_file", "list_files", "edit_file", "run_command"]] = Field(
+        default_factory=list,
+        max_length=4,
+        description="CLI coding mode: the tools the caller runs on the user's machine",
+    )
 
     @model_validator(mode="after")
     def last_turn_is_from_the_user(self):

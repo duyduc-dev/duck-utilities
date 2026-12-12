@@ -4,15 +4,30 @@ from src.agents.chat.state import ChatState
 from src.agents.chat.steps import Node
 from src.agents.common.progress import get_emit, tracked_node
 from src.core.events import EventType
-from src.services.chat.reply_service import ChatReplyService
+from src.services.chat.code_reply_service import CodeReplyService
 
 
-def reply(replies: ChatReplyService):
+def reply(replies: CodeReplyService):
     @tracked_node(Node.REPLY.step)
     async def node(state: ChatState, config: RunnableConfig) -> dict:
         emit = get_emit(config)
         reply_characters = 0
         finish_reason = "stop"
+
+        # CLI coding mode: the run has a broker for the tools of the user's machine
+        broker = (config.get("configurable") or {}).get("client_tools")
+        if broker:
+            answer = await replies.answer_with_client_tools(
+                state["messages"],
+                state.get("model_id"),
+                broker=broker,
+                config=config,
+                step_id=Node.REPLY.step.id,
+            )
+            return {
+                "finish_reason": finish_reason,
+                "reply_characters": len(answer),
+            }
 
         # a fixed answer to one question, so the model is not called
         answer = await replies.answer_easter_egg(

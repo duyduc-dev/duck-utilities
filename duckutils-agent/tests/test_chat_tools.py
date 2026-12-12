@@ -1,6 +1,7 @@
 """The tools of the chat, and the reply that lets the model call them (with a fake model)."""
 
 import asyncio
+import base64
 import json
 import uuid
 from types import SimpleNamespace
@@ -30,7 +31,9 @@ from src.tools.pdf.chat_translate_pdf import ChatTranslatePdfTool
 from src.tools.utility.calculator import CalculatorTool
 from src.tools.utility.current_time import CurrentTimeTool
 from src.tools.web import web_search as web_search_module
+from src.tools.web.chat_screenshot_url import ChatScreenshotUrlTool
 from src.tools.web.fetch_url import FetchUrlTool
+from src.tools.web.view_page import ViewPageTool
 from src.tools.web.web_search import WebSearchTool
 
 SETTINGS = Settings(chat_tools="current_time,calculator,translate_pdf")
@@ -348,6 +351,24 @@ def test_fetch_url_passes_on_why_the_service_could_not_read_the_page():
     result = asyncio.run(fetch_with(handler).ainvoke({"url": "http://10.0.0.5/"}))
 
     assert result == "Error: this address is not on the public internet."
+
+
+def test_fetch_url_points_the_model_to_view_page_when_the_page_has_no_text():
+    def handler(request):
+        return httpx.Response(422, json={"error": "no readable text on this page."})
+
+    with_view_page = FetchUrlTool(
+        settings=Settings(chat_tools="fetch_url,view_page"),
+        transport=httpx.MockTransport(handler),
+    )
+    without = FetchUrlTool(
+        settings=Settings(chat_tools="fetch_url"),
+        transport=httpx.MockTransport(handler),
+    )
+
+    assert "call view_page" in asyncio.run(with_view_page.ainvoke({"url": "https://example.com/app"}))
+    # no hint to a tool the model does not have
+    assert asyncio.run(without.ainvoke({"url": "https://example.com/app"})) == "Error: no readable text on this page."
 
 
 def test_fetch_url_says_so_when_the_browser_service_is_down_or_refuses_the_key():
@@ -1092,3 +1113,117 @@ def test_the_system_prompt_asks_for_detail_and_thinking_is_off_unless_set():
     # the tools the model may call are still explained
     for tool in ("calculator", "fetch_url", "generate_image", "create_file", "read_attachment", "create_artifact", "ask_user"):
         assert tool in SYSTEM_PROMPT
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 100
+
+
+def make_screenshot_tool(handler):
+    uploads, delivered = [], []
+
+    class Files(FileContentService):
+        async def upload(self, content, **fields):
+            uploads.append({"size": len(content), **fields})
+
+    tool = ChatScreenshotUrlTool(
+        settings=SETTINGS,
+        files=Files(SETTINGS),
+        on_file=delivered.append,
+        transport=httpx.MockTransport(handler),
+    )
+    return tool, uploads, delivered
+
+
+def test_screenshot_url_saves_the_picture_and_hands_it_to_the_reply():
+    seen = []
+
+    def handler(request):
+        seen.append((request.url.path, json.loads(request.read())))
+        return httpx.Response(200, content=PNG, headers={"content-type": "image/png"})
+
+    tool, uploads, delivered = make_screenshot_tool(handler)
+
+    result = asyncio.run(tool.ainvoke({"url": "https://onthiielts.com.vn/forecast/", "full_page": True}))
+
+    assert result["status"] == "completed"
+    assert seen == [("/api/v1/screenshot", {"url": "https://onthiielts.com.vn/forecast/", "full_page": True})]
+    assert uploads[0]["bucket"] == "chat-attachments"
+    assert uploads[0]["content_type"] == "image/png"
+    assert uploads[0]["name"].endswith(".png")
+    assert delivered == [
+        {
+            "file_name": "screenshot-onthiielts-com-vn.png",
+            "path": uploads[0]["name"],
+            "content_type": "image/png",
+        }
+    ]
+
+
+@pytest.mark.parametrize(
+    ("response", "expected"),
+    [
+        (httpx.Response(422, json={"error": "the site answered HTTP 403."}), "Error: the site answered HTTP 403."),
+        (httpx.Response(401, json={"detail": "x"}), "Error: the browser service refused the agent's key."),
+        (httpx.Response(200, content=b"<html>not a picture</html>"), "Error: the browser service did not return a picture."),
+    ],
+)
+def test_screenshot_url_keeps_what_is_not_a_picture_from_the_reply(response, expected):
+    tool, uploads, delivered = make_screenshot_tool(lambda request: response)
+
+    result = asyncio.run(tool.ainvoke({"url": "https://example.com/page"}))
+
+    assert result == expected
+    assert uploads == [] and delivered == []
+
+
+def test_screenshot_url_says_when_the_browser_service_is_down():
+    def handler(request):
+        raise httpx.ConnectError("down")
+
+    tool, uploads, delivered = make_screenshot_tool(handler)
+
+    result = asyncio.run(tool.ainvoke({"url": "https://example.com/page"}))
+
+    assert "browser service is not reachable" in result
+    assert delivered == []
+
+
+def view_with(handler):
+    return ViewPageTool(
+        settings=BROWSER_SETTINGS,
+        transport=httpx.MockTransport(handler),
+    )
+
+
+def test_view_page_gives_the_model_a_picture_and_says_where_to_read_next():
+    seen = []
+
+    def handler(request):
+        seen.append(json.loads(request.read()))
+        return httpx.Response(200, content=PNG, headers={"x-page-height": "2500"})
+
+    result = asyncio.run(view_with(handler).ainvoke({"url": "https://example.com/doc", "offset": 900}))
+
+    assert seen == [{"url": "https://example.com/doc", "full_page": False, "offset": 900}]
+    assert result["model_images"] == [{"media_type": "image/png", "data": base64.b64encode(PNG).decode()}]
+    assert "offset=1800" in result["note"]
+    assert "2500px tall" in result["note"]
+
+
+def test_view_page_says_when_it_reached_the_end_of_the_page():
+    def handler(request):
+        return httpx.Response(200, content=PNG, headers={"x-page-height": "1000"})
+
+    result = asyncio.run(view_with(handler).ainvoke({"url": "https://example.com/doc", "offset": 900}))
+
+    assert "end of the page" in result["note"]
+    assert "offset=" not in result["note"]
+
+
+def test_view_page_passes_on_why_it_could_not_look():
+    def handler(request):
+        return httpx.Response(422, json={"error": "the site answered HTTP 403."})
+
+    assert asyncio.run(view_with(handler).ainvoke({"url": "https://example.com/doc"})) == (
+        "Error: the site answered HTTP 403."
+    )

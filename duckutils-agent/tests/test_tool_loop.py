@@ -190,3 +190,38 @@ def test_text_that_comes_with_a_thinking_block_is_the_answer_and_is_not_asked_ag
     assert answer == "The ball costs 5 cents."
     assert [fields["text"] for kind, fields in events if kind == "token"] == ["The ball costs 5 cents."]
     assert model.replies == []
+
+
+@register
+@tool
+def look_at_page(topic: str) -> dict:
+    """Show the model a picture."""
+    return {"status": "completed", "model_images": [{"media_type": "image/png", "data": "QUJD"}]}
+
+
+def test_a_picture_from_a_tool_is_shown_to_the_model_after_the_tool_results_and_not_in_them():
+    model = Model(call("look_at_page", topic="x"), AIMessageChunk(content="I read it."))
+    events = []
+    config = {"configurable": {"emit": lambda type_, **fields: events.append((str(type_), fields))}}
+
+    answer = asyncio.run(
+        run_tool_loop(
+            model,
+            [HumanMessage("look")],
+            get_tools(["look_at_page"]),
+            config=config,
+            step_id="s",
+        )
+    )
+
+    assert answer == "I read it."
+    *_, tool_message, picture_message = model.seen
+    # the tool result is text without the picture
+    assert tool_message.type == "tool"
+    assert "QUJD" not in tool_message.content
+    # the picture follows the tool result, as an image the model can see
+    image = picture_message.content[1]
+    assert picture_message.type == "human"
+    assert image == {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "QUJD"}}
+    # and it does not go to the client as part of the result
+    assert all("QUJD" not in str(fields) for _, fields in events)

@@ -29,6 +29,7 @@ class EventType(StrEnum):
     TOKEN = "token"  # step_id, text
     TOOL_CALL = "tool_call"  # step_id, tool, args
     TOOL_RESULT = "tool_result"  # step_id, tool, result (truncated), ok
+    CLIENT_TOOL_CALL = "client_tool_call"  # call_id, tool, args, timeout_seconds: the CLI is asked to run a tool (sent as {callId, tool, args, timeoutSeconds})
     FILE_READY = "file_ready"  # step_id, file_name, path, content_type: a file made for the user, in the chat-attachments bucket
     ARTIFACT = "artifact"  # step_id, id, type, title, version, action, version_before (updates): a document the assistant made or changed (sent as {artifact: {...}})
     QUESTION = "question"  # step_id, question, options: the assistant asks the user to pick one; the reply ends after it

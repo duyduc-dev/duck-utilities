@@ -9,6 +9,7 @@ import httpx
 from langchain_core.tools import BaseTool
 from pydantic import BaseModel, Field
 
+from src.clients.browser_client import BrowserClient, BrowserServiceError
 from src.core.config import Settings, get_settings
 from src.tools.registry import register
 
@@ -42,37 +43,16 @@ class FetchUrlTool(BaseTool):
 
     async def _arun(self, url: str, max_characters: int = 12000) -> str:
         settings = self.settings or get_settings()
-        headers = {"X-API-Key": settings.browser_service_api_key} if settings.browser_service_api_key else {}
 
         try:
-            async with httpx.AsyncClient(
-                base_url=settings.browser_service_url,
-                timeout=settings.browser_service_timeout_seconds,
-                headers=headers,
-                transport=self.transport,
-            ) as client:
-                response = await client.post(
-                    "/api/v1/render",
-                    json={
-                        "url": url,
-                        "max_characters": max_characters,
-                    },
-                )
-        except httpx.ConnectError:
-            return "Error: the browser service is not reachable, so this page cannot be read now."
-        except httpx.HTTPError as exc:
-            return f"Error: {str(exc) or type(exc).__name__}."
-
-        if response.status_code == 401:
-            return "Error: the browser service refused the agent's key."
-        if response.is_error:
-            try:
-                reason = response.json()["error"]
-            except (ValueError, KeyError, TypeError):
-                reason = f"the browser service answered HTTP {response.status_code}"
+            page = await BrowserClient(settings, self.transport).render(url, max_characters)
+        except BrowserServiceError as exc:
+            reason = str(exc)
+            # a page that has pictures but no text can still be read by looking at it
+            if "no readable text" in reason and "view_page" in settings.chat_tool_names:
+                reason += " The text may be drawn as pictures: call view_page to look at the page instead."
             return f"Error: {reason}"
 
-        page = response.json()
         text = f"{page['title']}\n{page['url']}\n\n{page['text']}"
         if page["truncated"]:
             text += "\n\n[Cut: the page has more text.]"

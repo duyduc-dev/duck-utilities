@@ -11,6 +11,7 @@ from langchain_core.tools import BaseTool
 from src.agents.common.llm import message_text, thinking_text
 from src.agents.common.progress import get_emit
 from src.core.events import EventType
+from src.core.exceptions import ToolFailedError
 from src.core.logging import get_logger
 
 logger = get_logger(__name__)
@@ -22,22 +23,32 @@ async def _call_tool(
     name: str,
     args: dict,
     timeout: float,
-) -> tuple[str, bool]:
-    """Errors come back as text, so the model can correct itself."""
+) -> tuple[str, bool, list[dict]]:
+    """Errors come back as text, so the model can correct itself.
+
+    A tool that wants the model to look at pictures returns a dict with `model_images`, a list of
+    {"media_type", "data" (base64)}. They are not part of the text result: the loop shows them to the model.
+    """
     if tool is None:
-        return f"Tool '{name}' does not exist.", False
+        return f"Tool '{name}' does not exist.", False, []
     timeout = (tool.metadata or {}).get("timeout_seconds", timeout)  # a slow tool sets its own
     try:
         result = await asyncio.wait_for(tool.ainvoke(args), timeout=timeout)
+        images: list[dict] = []
+        if isinstance(result, dict) and "model_images" in result:
+            result = dict(result)
+            images = result.pop("model_images")
         return (
             result
             if isinstance(result, str)
             else json.dumps(result, ensure_ascii=False, default=str)
-        ), True
+        ), True, images
+    except ToolFailedError as exc:  # may hold the user's text: given to the model, not logged
+        return str(exc), False, []
     except Exception as exc:
         error = str(exc) or type(exc).__name__  # a timeout has no message
         logger.warning("tool_failed", tool=name, error=error)
-        return f"Error while running tool {name}: {error}", False
+        return f"Error while running tool {name}: {error}", False, []
 
 
 async def run_tool_loop(
@@ -48,6 +59,7 @@ async def run_tool_loop(
     config: RunnableConfig,
     step_id: str,
     max_iterations: int = 6,
+    stream_forced_answer: bool = False,
 ) -> str:
     """Return the model's final answer and emit token/tool_call/tool_result events."""
     emit = get_emit(config)
@@ -83,6 +95,7 @@ async def run_tool_loop(
                 continue
             return answer
         messages.append(ai)
+        seen_images: list[dict] = []
         for call in calls:
             emit(
                 EventType.TOOL_CALL,
@@ -90,7 +103,7 @@ async def run_tool_loop(
                 tool=call["name"],
                 args=call["args"],
             )
-            output, ok = await _call_tool(
+            output, ok, images = await _call_tool(
                 tool_map.get(call["name"]),
                 call["name"],
                 call["args"],
@@ -110,15 +123,41 @@ async def run_tool_loop(
                     name=call["name"],
                 )
             )
+            seen_images.extend(images)
 
             # a tool that waits for the user (ask_user) ends the reply: the answer comes next turn
             tool = tool_map.get(call["name"])
             if ok and tool and (tool.metadata or {}).get("ends_turn"):
                 return ""
+
+        # the pictures come after every tool result of the round: a tool call must be answered
+        # by its result right away, before anything else
+        if seen_images:
+            messages.append(
+                HumanMessage(
+                    content=[
+                        {"type": "text", "text": "The picture the tool made for you to look at (the user does not see it):"},
+                        *(
+                            {
+                                "type": "image",
+                                "source": {
+                                    "type": "base64",
+                                    "media_type": image["media_type"],
+                                    "data": image["data"],
+                                },
+                            }
+                            for image in seen_images
+                        ),
+                    ]
+                )
+            )
     messages.append(
         HumanMessage(
             "Stop calling tools. Synthesize the final answer from the information collected."
         )
     )
     final = await runnable.ainvoke(messages)  # same tools, or the earlier calls are not accepted
-    return message_text(final.content)
+    answer = message_text(final.content)
+    if stream_forced_answer and answer:  # not streamed above, so the client has not seen it
+        emit(EventType.TOKEN, step_id=step_id, text=answer)
+    return answer

@@ -9,7 +9,7 @@ from src.agents.common.graph import chain
 from src.agents.common.spec import AgentSpec
 from src.core.execution import ExecutionName
 from src.services.chat.attachment_reader import ChatAttachmentReader
-from src.services.chat.reply_service import ChatReplyService
+from src.services.chat.code_reply_service import CodeReplyService
 from src.services.file_content_service import FileContentService
 
 
@@ -18,7 +18,7 @@ def build_graph(deps: AppDeps):
         ChatState,
         {
             Node.REPLY: reply(
-                ChatReplyService(
+                CodeReplyService(
                     deps.llm,
                     ChatAttachmentReader(FileContentService(deps.settings)),
                     deps.settings,

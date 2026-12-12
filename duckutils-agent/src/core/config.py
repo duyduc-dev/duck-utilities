@@ -117,10 +117,21 @@ class Settings(BaseSettings):
     # Tools
     tool_timeout_seconds: int = 30
     # Tools the chat model may call, comma separated; empty = chat without tools
-    chat_tools: str = "current_time,calculator,translate_pdf,web_search,fetch_url,generate_image,create_file,read_attachment,create_artifact,read_artifact,update_artifact,ask_user"
+    chat_tools: str = "current_time,calculator,translate_pdf,web_search,fetch_url,view_page,screenshot_url,generate_image,create_file,read_attachment,create_artifact,read_artifact,update_artifact,ask_user"
     # Most tool calls one answer may use: a research needs a search and several pages
     chat_max_tool_rounds: int = Field(
         default=12,
+        ge=1,
+    )
+
+    # CLI coding mode: longest wait for the result of one tool on the user's machine (their approval
+    # included), and most tool rounds of one answer
+    client_tool_timeout_seconds: int = Field(
+        default=600,
+        ge=1,
+    )
+    code_max_tool_rounds: int = Field(
+        default=30,
         ge=1,
     )
 

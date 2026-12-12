@@ -17,12 +17,16 @@ under `src/tools/`:
 | Folder | Tools |
 |---|---|
 | `pdf/` | `translate_pdf` (and `chat_translate_pdf`, built for each chat run) |
-| `web/` | `web_search`, `fetch_url` (opens the page in a real browser through the browser service: `docs/browser.md`) |
+| `web/` | `web_search`, `fetch_url` (opens the page in a real browser through the browser service: `docs/browser.md`), `view_page` (the fallback when `fetch_url` gets no usable text: the browser service takes a picture of one screen of the page and the *model* looks at it; `offset` reads further down), `screenshot_url` (built for each chat run; the picture goes to the *user*, as a file on the reply) |
 | `file/` | `create_file`, `read_attachment` (built for each chat run) |
 | `artifact/` | `create_artifact`, `read_artifact`, `update_artifact` (built for each chat run; the backend saves the document; the last two only when the conversation has documents) |
 | `image/` | `generate_image` (built for each chat run; free Pollinations API) |
 | `user/` | `ask_user` (built for each run; asks the user to pick an option and ends the reply; the choice comes back as the next message; a tool with `metadata = {"ends_turn": True}` ends the loop) |
 | `utility/` | `calculator`, `current_time` |
+
+A tool that wants the model to look at a picture returns a dict with `model_images` (a list of `{"media_type", "data"}`,
+base64). `run_tool_loop` keeps it out of the text result and shows it to the model as an image after the tool results
+(`view_page` does this). The browser service is called through `src/clients/browser_client.py`.
 
 A new tool goes in the folder that fits it, or in a new folder with its own `__init__.py`.
 `src/tools/pdf/translate_pdf.py` is a real one. The shape:

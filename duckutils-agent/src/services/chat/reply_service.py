@@ -32,6 +32,7 @@ from src.tools.file.chat_read_attachment import ChatReadAttachmentTool
 from src.tools.image.chat_generate_image import ChatGenerateImageTool
 from src.tools.pdf.chat_translate_pdf import ChatTranslatePdfTool
 from src.tools.registry import get_tools
+from src.tools.web.chat_screenshot_url import ChatScreenshotUrlTool
 
 logger = get_logger(__name__)
 
@@ -44,6 +45,7 @@ _TITLE_MAX_TOKENS = 1000
 _PER_RUN_TOOLS = (
     "translate_pdf",
     "generate_image",
+    "screenshot_url",
     "create_file",
     "read_attachment",
     "create_artifact",
@@ -51,6 +53,32 @@ _PER_RUN_TOOLS = (
     "update_artifact",
     "ask_user",
 )
+
+
+def to_langchain_messages(chat_messages: list[ChatMessage]) -> list[BaseMessage]:
+    messages: list[BaseMessage] = []
+    for message in chat_messages:
+        if isinstance(message.content, str):
+            content = message.content
+        else:
+            content = [
+                {
+                    "type": "image",
+                    "source": {
+                        "type": "base64",
+                        "media_type": part.media_type,
+                        "data": part.data,
+                    },
+                }
+                if isinstance(part, ImagePart)
+                else {"type": "text", "text": part.text}
+                for part in message.content
+            ]
+        message_class = {"system": SystemMessage, "assistant": AIMessage}.get(
+            message.role, HumanMessage
+        )
+        messages.append(message_class(content=content))
+    return messages
 
 
 class ChatReplyService:
@@ -230,6 +258,14 @@ class ChatReplyService:
                     on_file=on_file,
                 )
             )
+        if "screenshot_url" in self.tool_names:
+            tools.append(
+                ChatScreenshotUrlTool(
+                    settings=self.settings,
+                    files=FileContentService(self.settings),
+                    on_file=on_file,
+                )
+            )
         if "generate_image" in self.tool_names:
             tools.append(
                 ChatGenerateImageTool(
@@ -243,29 +279,10 @@ class ChatReplyService:
             return None
 
         # the same messages as `stream`, in the format of LangChain
-        messages: list[BaseMessage] = []
         can_read_more = any(tool.name == "read_attachment" for tool in tools)
-        for message in await self._messages(turns, can_read_more, system_prompt):
-            if isinstance(message.content, str):
-                content = message.content
-            else:
-                content = [
-                    {
-                        "type": "image",
-                        "source": {
-                            "type": "base64",
-                            "media_type": part.media_type,
-                            "data": part.data,
-                        },
-                    }
-                    if isinstance(part, ImagePart)
-                    else {"type": "text", "text": part.text}
-                    for part in message.content
-                ]
-            message_class = {"system": SystemMessage, "assistant": AIMessage}.get(
-                message.role, HumanMessage
-            )
-            messages.append(message_class(content=content))
+        messages = to_langchain_messages(
+            await self._messages(turns, can_read_more, system_prompt)
+        )
 
         async def run(thinking: bool) -> str:
             return await run_tool_loop(

@@ -1,11 +1,13 @@
-"""Chat of the Chat screen: one reply per call, from the history the caller sends."""
+"""Chat of the Chat screen and the CLI: one reply per call, from the history the caller sends."""
+
+import uuid
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 
 from src.api.deps import get_chat_reply_service, get_chat_run_service, get_user_id
-from src.api.schemas import ChatReplyRequest, ChatTitleRequest
+from src.api.schemas import ChatReplyRequest, ChatTitleRequest, ToolResultRequest
 from src.services.chat.reply_service import ChatReplyService
 from src.services.chat.run_service import ChatRunService
 
@@ -45,6 +47,39 @@ async def stream_reply(
             "X-Run-Id": str(req.run_id),
         },
     )
+
+
+@router.post("/chat/conversations/{run_id}/tool-results", status_code=202)
+async def submit_tool_result(
+    run_id: uuid.UUID,
+    req: ToolResultRequest,
+    user_id: str = Depends(get_user_id),
+    service: ChatRunService = Depends(get_chat_run_service),
+):
+    """The result of a `client_tool_call`; the reply that waits for it goes on in its own stream."""
+    if not user_id:
+        raise HTTPException(
+            status_code=400,
+            detail="X-User-Id is required",
+        )
+    outcome = service.submit_tool_result(
+        user_id,
+        str(run_id),
+        req.call_id,
+        req.status,
+        req.content,
+    )
+    if outcome == "unknown":
+        raise HTTPException(
+            status_code=404,
+            detail="No such tool call is waiting",
+        )
+    if outcome == "answered":
+        raise HTTPException(
+            status_code=409,
+            detail="This tool call already has a result",
+        )
+    return {"status": "accepted"}
 
 
 @router.post("/chat/conversations/title")

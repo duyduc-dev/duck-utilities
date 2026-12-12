@@ -17,6 +17,7 @@ from src.core.execution import ExecutionName
 from src.core.logging import get_logger
 from src.models import JobStatus
 from src.services.job_recorder import JobRecorder
+from src.tools.client.broker import ClientToolBroker
 from src.workflows.chat.graph import CHAT_WORKFLOW
 
 logger = get_logger(__name__)
@@ -25,21 +26,29 @@ _STOP_WAIT_SECONDS = 10
 
 
 class ChatRunService:
-    """Call from outside: start, sse, cancel."""
+    """Call from outside: start, sse, cancel, submit_tool_result."""
 
     def __init__(self, deps: AppDeps, settings: Settings):
         self.graph = CHAT_WORKFLOW.build_graph(deps)
         self.llm = deps.llm
         self.settings = settings
         self._runs: dict[str, tuple[str | None, asyncio.Task | None, dict]] = {}  # run_id -> user, task, payload
+        self._brokers: dict[str, ClientToolBroker] = {}  # run_id -> its calls, coding mode only
 
     async def start(self, user_id: str | None, run_id: uuid.UUID, payload: dict) -> asyncio.Queue:
         """Record the run and set it going. Gives the queue its events arrive in.
 
-        Raises ValueError("Run in progress") if the run id is already running, and ValueError
-        about the model if it is not in the catalog.
+        Raises ValueError("Run in progress") if the run id is already running, ValueError
+        about the model if it is not in the catalog, and ValueError if `client_tools` are asked
+        for without a user or with a model that cannot call tools.
         """
-        await self.llm.catalog.resolve(payload.get("model_id"))  # before anything is recorded
+        info = await self.llm.catalog.resolve(payload.get("model_id"))  # before anything is recorded
+        client_tools = list(dict.fromkeys(payload.get("client_tools") or []))
+        if client_tools:
+            if not user_id:
+                raise ValueError("client_tools needs the X-User-Id header")
+            if not (info.provider == "free_claude_code" and info.supports_tools):
+                raise ValueError("This model cannot call tools")
         run_key = str(run_id)
         if run_key in self._runs:
             raise ValueError("Run in progress")
@@ -61,6 +70,10 @@ class ChatRunService:
         except BaseException:
             del self._runs[run_key]
             raise
+        if client_tools:
+            self._brokers[run_key] = ClientToolBroker(
+                user_id, client_tools, self.settings.client_tool_timeout_seconds
+            )
 
         task = asyncio.create_task(self._execute(run_key, user_id, payload, recorder, events))
         self._runs[run_key] = (user_id, task, payload)
@@ -111,6 +124,23 @@ class ChatRunService:
         await asyncio.wait([entry[1]], timeout=_STOP_WAIT_SECONDS)
         return True
 
+    def submit_tool_result(
+        self,
+        user_id: str,
+        run_id: str,
+        call_id: str,
+        status: str,
+        content: str,
+    ) -> str:
+        """The CLI's result of a call: "accepted", "answered" or "unknown".
+
+        Only the user of the run may answer; anyone else is told the call is unknown.
+        """
+        broker = self._brokers.get(run_id)
+        if broker is None or broker.user_id != user_id:
+            return "unknown"
+        return broker.resolve(call_id, status, content)
+
     async def shutdown(self) -> None:
         tasks = [task for _, task, _ in self._runs.values() if task]
         for task in tasks:
@@ -139,6 +169,18 @@ class ChatRunService:
                         {
                             "tool": fields["tool"],
                             "args": fields["args"],
+                        },
+                    )
+                )
+            elif type_ == EventType.CLIENT_TOOL_CALL:
+                events.put_nowait(
+                    (
+                        "client_tool_call",
+                        {
+                            "callId": fields["call_id"],
+                            "tool": fields["tool"],
+                            "args": fields["args"],
+                            "timeoutSeconds": fields["timeout_seconds"],
                         },
                     )
                 )
@@ -213,6 +255,7 @@ class ChatRunService:
                 "emit": emit,
                 "recorder": recorder,
                 "tool_timeout": self.settings.tool_timeout_seconds,
+                "client_tools": self._brokers.get(run_key),
             }
         }
         state = {
@@ -249,6 +292,7 @@ class ChatRunService:
             events.put_nowait(("error", {"message": error}))
         finally:
             self._runs.pop(run_key, None)
+            self._brokers.pop(run_key, None)  # later results are unknown
             events.put_nowait(None)
 
 

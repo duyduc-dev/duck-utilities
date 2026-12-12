@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from src.agents.chat.models import ChatPayload
 
 from src.core.execution import ExecutionName
+from src.tools.client.broker import MAX_RESULT_CHARACTERS
 
 
 class ChatRequest(BaseModel):
@@ -72,6 +73,15 @@ class ChatReplyRequest(ChatPayload):
     """Ask for the reply to the last message. `run_id` is the id of the assistant message."""
 
     run_id: uuid.UUID
+
+
+class ToolResultRequest(BaseModel):
+    """What the CLI says about one `client_tool_call`."""
+
+    model_config = ConfigDict(extra="forbid")
+    call_id: str = Field(alias="callId", min_length=1, max_length=64)
+    status: Literal["ok", "error", "denied"]
+    content: str = Field(max_length=MAX_RESULT_CHARACTERS)
 
 
 class ChatTitleRequest(BaseModel):
