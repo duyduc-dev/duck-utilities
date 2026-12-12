@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     # The agent sends this key. Empty = no key is checked (local development only).
     browser_api_key: str = ""
 
+    # Set BROWSER_HEADLESS=false to watch Chromium locally; keep headless on servers.
+    browser_headless: bool = True
+
     # Pages rendered at the same time; each one takes a few hundred MB
     max_concurrency: int = Field(
         default=3,
@@ -58,10 +61,8 @@ class Settings(BaseSettings):
     # Only for tests and local work: lets the browser reach private addresses
     allow_private_networks: bool = False
 
-    user_agent: str = (
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
-        "(KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
-    )
+    # By default Chromium supplies its own user agent. Set USER_AGENT to override it.
+    user_agent: str | None = None
 
 
 @lru_cache
