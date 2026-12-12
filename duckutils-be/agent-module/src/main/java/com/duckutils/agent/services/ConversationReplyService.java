@@ -1,6 +1,7 @@
 package com.duckutils.agent.services;
 
 import com.duckutils.agent.dto.ArtifactContextRequest;
+import com.duckutils.agent.dto.ClientToolResultRequest;
 import com.duckutils.agent.dto.PreparedReply;
 import com.duckutils.agent.dto.ReplyEventSink;
 
@@ -34,18 +35,46 @@ public interface ConversationReplyService {
      * As above, and when {@code artifactContext} is given, the message is about that artifact: it is linked to the
      * conversation (fails with "not found" when it is not the user's) and the reply is told which one it is.
      */
-    PreparedReply prepare(
+    default PreparedReply prepare(
             UUID userId,
             UUID conversationId,
             String content,
             String modelId,
             List<UUID> attachmentIds,
             ArtifactContextRequest artifactContext
+    ) {
+        return prepare(userId, conversationId, content, modelId, attachmentIds, artifactContext, null);
+    }
+
+    /**
+     * As above, and {@code clientTools}, when not empty, are tools that a command line client runs for this reply.
+     */
+    PreparedReply prepare(
+            UUID userId,
+            UUID conversationId,
+            String content,
+            String modelId,
+            List<UUID> attachmentIds,
+            ArtifactContextRequest artifactContext,
+            List<String> clientTools
+    );
+
+    /**
+     * Passes the result of a client tool to the reply that waits for it. Fails with "not found" when the
+     * conversation is not the user's or the message is not a reply of it, and with a conflict when the reply is no
+     * longer running.
+     */
+    void submitToolResult(
+            UUID userId,
+            UUID conversationId,
+            UUID messageId,
+            ClientToolResultRequest result
     );
 
     /**
      * Streams the reply of {@code reply} on another thread and returns at once. The events go to
-     * {@code sink}; the reply is saved even when the client has gone.
+     * {@code sink}; the reply is saved even when the client has gone. A reply with client tools is stopped instead,
+     * because nothing can run its tools.
      */
     void start(PreparedReply reply, ReplyEventSink sink);
 

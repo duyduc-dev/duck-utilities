@@ -2,6 +2,7 @@ package com.duckutils.core.facade;
 
 import com.duckutils.agent.dto.AttachmentDownload;
 import com.duckutils.agent.dto.AttachmentResponse;
+import com.duckutils.agent.dto.ClientToolResultRequest;
 import com.duckutils.agent.dto.ConversationResponse;
 import com.duckutils.agent.dto.ConversationSummaryResponse;
 import com.duckutils.agent.dto.ModelResponse;
@@ -29,6 +30,14 @@ public interface ConversationFacade {
 
     /** Saves the message, then streams the reply as server-sent events. */
     SseEmitter sendMessage(UUID userId, UUID conversationId, SendMessageRequest request);
+
+    /** The result of a tool that a command line client ran for the running reply {@code messageId}. */
+    void submitToolResult(
+            UUID userId,
+            UUID conversationId,
+            UUID messageId,
+            ClientToolResultRequest result
+    );
 
     AttachmentResponse uploadAttachment(UUID userId, MultipartFile file) throws IOException;
 

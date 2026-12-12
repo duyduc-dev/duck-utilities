@@ -1,6 +1,7 @@
 package com.duckutils.core.controller;
 
 import com.duckutils.agent.dto.AttachmentResponse;
+import com.duckutils.agent.dto.ClientToolResultRequest;
 import com.duckutils.agent.dto.ConversationResponse;
 import com.duckutils.agent.dto.ConversationSummaryResponse;
 import com.duckutils.agent.dto.ModelResponse;
@@ -83,6 +84,17 @@ public class ConversationController {
             @PathVariable UUID id,
             @Valid @RequestBody SendMessageRequest request) {
         return conversationFacade.sendMessage(user.getId(), id, request);
+    }
+
+    /** A command line client gives the result of a {@code client_tool_call} of the reply {@code messageId}. */
+    @PostMapping("/conversations/{id}/messages/{messageId}/tool-results")
+    public ResponseDto<Void> submitToolResult(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @PathVariable UUID id,
+            @PathVariable UUID messageId,
+            @Valid @RequestBody ClientToolResultRequest request) {
+        conversationFacade.submitToolResult(user.getId(), id, messageId, request);
+        return ResponseDto.success(null);
     }
 
     /** Uploads one file (multipart field "file") to attach to a later message. */

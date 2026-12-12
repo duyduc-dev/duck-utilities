@@ -247,4 +247,93 @@ class AgentConversationClientTest {
         assertThat(client(HttpStatus.BAD_GATEWAY, MediaType.APPLICATION_JSON, "{}")
                 .suggestTitle(userId, "x", null)).isEmpty();
     }
+
+    // client tools
+
+    private AgentReplyRequest commandLineReply() {
+        return new AgentReplyRequest(userId, UUID.randomUUID(), null,
+                List.of(new AgentChatMessage(MessageRole.USER, "hi")),
+                com.duckutils.agent.dto.ReplyArtifacts.NONE,
+                List.of("read_file"));
+    }
+
+    private List<String> eventsOf(AgentReplyRequest request, String body) {
+        List<String> events = new ArrayList<>();
+        client(HttpStatus.OK, MediaType.TEXT_EVENT_STREAM, body)
+                .streamReply(request, delta -> {
+                }, (name, data) -> events.add(name + data));
+        return events;
+    }
+
+    @Test
+    void theClientToolsGoToTheAgentOnlyWhenThereAreSome() {
+        assertThat(AgentConversationClient.replyBody(commandLineReply()).get("client_tools"))
+                .isEqualTo(List.of("read_file"));
+        assertThat(AgentConversationClient.replyBody(reply(null))).doesNotContainKey("client_tools");
+    }
+
+    @Test
+    void aCommandLineReplyGetsTheToolCallsAndTheKeepalives() {
+        String body = sse(": keepalive\n\n",
+                event("client_tool_call",
+                        "{\"callId\":\"c1\",\"tool\":\"read_file\",\"args\":{\"path\":\"a\"},\"timeoutSeconds\":600}"),
+                event("completed", "{}"));
+
+        List<String> events = eventsOf(commandLineReply(), body);
+
+        assertThat(events).containsExactly(
+                "keepalive{}",
+                "client_tool_call{callId=c1, tool=read_file, args={path=a}, timeoutSeconds=600}");
+    }
+
+    @Test
+    void aWebReplyGetsNoKeepalives() {
+        String body = sse(": keepalive\n\n", event("completed", "{}"));
+
+        assertThat(eventsOf(reply(null), body)).isEmpty();
+    }
+
+    @Test
+    void aToolTheClientDidNotOfferFailsTheReply() {
+        String body = sse(event("client_tool_call", "{\"callId\":\"c1\",\"tool\":\"run_command\",\"args\":{}}"),
+                event("completed", "{}"));
+
+        assertThatThrownBy(() -> eventsOf(commandLineReply(), body)).isInstanceOf(AgentCallException.class);
+        assertThatThrownBy(() -> eventsOf(reply(null), body)).isInstanceOf(AgentCallException.class);
+    }
+
+    @Test
+    void sendsAToolResultToTheRunAsTheUser() {
+        UUID runId = UUID.randomUUID();
+
+        client(HttpStatus.ACCEPTED, MediaType.APPLICATION_JSON, "{\"status\":\"accepted\"}")
+                .submitToolResult(userId, runId,
+                        new com.duckutils.agent.dto.ClientToolResultRequest("c1", "ok", ""));
+
+        ClientRequest sent = requests.get(0);
+        assertThat(sent.url().getPath()).isEqualTo("/api/v1/chat/conversations/" + runId + "/tool-results");
+        assertThat(sent.headers().getFirst("X-User-Id")).isEqualTo(userId.toString());
+    }
+
+    @Test
+    void aRefusedToolResultKeepsItsMeaning() {
+        var expected = java.util.Map.of(
+                HttpStatus.NOT_FOUND, HttpStatus.NOT_FOUND,
+                HttpStatus.CONFLICT, HttpStatus.CONFLICT,
+                HttpStatus.UNPROCESSABLE_ENTITY, HttpStatus.BAD_REQUEST,
+                HttpStatus.UNAUTHORIZED, HttpStatus.BAD_GATEWAY,
+                HttpStatus.INTERNAL_SERVER_ERROR, HttpStatus.BAD_GATEWAY);
+        var result = new com.duckutils.agent.dto.ClientToolResultRequest("c1", "denied", "no");
+
+        expected.forEach((fromAgent, toClient) -> {
+            var client = client(fromAgent, MediaType.APPLICATION_JSON, "{}");
+
+            assertThatThrownBy(() -> client.submitToolResult(userId, UUID.randomUUID(), result)).satisfies(e -> {
+                HttpStatus status = e instanceof com.duckutils.common.exceptions.ResourceNotFoundException
+                        ? HttpStatus.NOT_FOUND
+                        : ((com.duckutils.common.exceptions.ApiException) e).getResponseStatus().getHttpStatus();
+                assertThat(status).isEqualTo(toClient);
+            });
+        });
+    }
 }

@@ -8,6 +8,7 @@ import com.duckutils.agent.dto.AttachmentResponse;
 import com.duckutils.agent.dto.AttachmentView;
 import com.duckutils.agent.dto.AgentReplyRequest;
 import com.duckutils.agent.dto.ArtifactContextRequest;
+import com.duckutils.agent.dto.ClientToolResultRequest;
 import com.duckutils.agent.dto.ConversationMessageResponse;
 import com.duckutils.agent.dto.PreparedReply;
 import com.duckutils.agent.dto.ReplyArtifacts;
@@ -90,12 +91,14 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
             String content,
             String modelId,
             List<UUID> attachmentIds,
-            ArtifactContextRequest artifactContext
+            ArtifactContextRequest artifactContext,
+            List<String> clientTools
     ) {
         String model = modelId == null || modelId.isBlank() ? null : modelId.trim();
+        List<String> tools = clientTools == null ? List.of() : clientTools.stream().distinct().toList();
         try {
             return transaction.execute(status ->
-                    save(userId, conversationId, content, model, attachmentIds, artifactContext));
+                    save(userId, conversationId, content, model, attachmentIds, artifactContext, tools));
         } catch (DataIntegrityViolationException e) {
             // The one-running-reply index: another send got in between the check and the insert
             throw replyRunning();
@@ -108,7 +111,8 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
             String content,
             String modelId,
             List<UUID> attachmentIds,
-            ArtifactContextRequest artifactContext
+            ArtifactContextRequest artifactContext,
+            List<String> clientTools
     ) {
         AgentConversation conversation = conversations.findByIdAndUserId(conversationId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Conversation not found"));
@@ -155,7 +159,7 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
                 conversationId,
                 ConversationMessageResponse.from(user, linked.stream().map(AttachmentView::info).toList()),
                 reply.getId(),
-                new AgentReplyRequest(userId, reply.getId(), modelId, history, replyArtifacts),
+                new AgentReplyRequest(userId, reply.getId(), modelId, history, replyArtifacts, clientTools),
                 earlier.isEmpty());
     }
 
@@ -172,6 +176,27 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
 
     private static ApiException replyRunning() {
         return new ApiException(ResponseStatus.CONFLICT, "A reply is already being written");
+    }
+
+    @Override
+    public void submitToolResult(
+            UUID userId,
+            UUID conversationId,
+            UUID messageId,
+            ClientToolResultRequest result
+    ) {
+        conversations.findByIdAndUserId(conversationId, userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Conversation not found"));
+        AgentConversationMessage reply = messages.findById(messageId)
+                .filter(message -> message.getAgentConversationId().equals(conversationId))
+                .filter(message -> message.getRole() == MessageRole.ASSISTANT)
+                .orElseThrow(() -> new ResourceNotFoundException("Message not found"));
+        if (reply.getStatus() != MessageStatus.RUNNING) {
+            throw new ApiException(ResponseStatus.CONFLICT, "The reply is no longer running");
+        }
+
+        // the run id of the agent is the id of the reply; the user comes from the login, never from the body
+        agent.submitToolResult(userId, messageId, result);
     }
 
     @Override
@@ -193,6 +218,7 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
         StringBuilder text = new StringBuilder();
         List<AttachmentResponse> madeFiles = new ArrayList<>(); // files the assistant made for this reply
         ObjectNode[] asked = {null}; // the question the reply ended with, if any
+        boolean isCommandLine = !reply.request().clientTools().isEmpty();
         try {
             emitter.send(ReplyEventSink.MESSAGE_STARTED,
                     Map.of("userMessage", reply.userMessage(), "assistantMessageId", id));
@@ -212,7 +238,15 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
                         transaction.executeWithoutResult(
                                 s -> messages.saveProgress(id, text.toString(), Instant.now()));
                     }
+                    if (isCommandLine) {
+                        emitter.requireClient();
+                    }
                 }, (event, data) -> {
+                    if (ReplyEventSink.KEEPALIVE.equals(event)) {
+                        emitter.keepalive();
+                        emitter.requireClient(); // the agent client sends these for a command line reply only
+                        return;
+                    }
                     if ("question".equals(event)) {
                         ObjectNode question = JsonNodeFactory.instance.objectNode();
                         question.put("question", String.valueOf(data.get("question")));
@@ -224,6 +258,9 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
                     }
                     if (!"file".equals(event)) {
                         emitter.send(event, data); // tool activity is only shown live; it is not saved
+                        if (isCommandLine) {
+                            emitter.requireClient();
+                        }
                         return;
                     }
 
@@ -323,7 +360,10 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
         return failed;
     }
 
-    /** Sends events while the client listens; after it is gone, the reply goes on unseen. */
+    /**
+     * Sends events while the client listens; after it is gone, the reply goes on unseen, unless the caller asks for
+     * the client with {@code requireClient}.
+     */
     private static final class Emitter {
         private final ReplyEventSink sink;
         private boolean clientGone;
@@ -340,6 +380,24 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
                 sink.send(event, data);
             } catch (IOException | IllegalStateException e) {
                 clientGone = true;
+            }
+        }
+
+        void keepalive() {
+            if (clientGone) {
+                return;
+            }
+            try {
+                sink.keepalive();
+            } catch (IOException | IllegalStateException e) {
+                clientGone = true;
+            }
+        }
+
+        /** Thrown out of the agent's stream, this cancels the run in the agent. */
+        void requireClient() {
+            if (clientGone) {
+                throw new IllegalStateException("The command line client is gone");
             }
         }
     }

@@ -580,4 +580,76 @@ class ConversationReplyServiceImplTest {
 
         verify(messages, never()).finish(any(), anyString(), eq(MessageStatus.FAILED), eq(ConversationReplyServiceImpl.ORPHANED_MESSAGE), any());
     }
+
+    // client tools
+
+    private PreparedReply commandLineReply() {
+        return service.prepare(userId, conversationId, "fix it", null, List.of(), null,
+                List.of("read_file", "read_file", "edit_file"));
+    }
+
+    @Test
+    void theClientToolsOfAMessageGoToTheAgentOnce() {
+        ownConversationWith(List.of());
+
+        assertThat(commandLineReply().request().clientTools()).containsExactly("read_file", "edit_file");
+        assertThat(service.prepare(userId, conversationId, "hi", null).request().clientTools()).isEmpty();
+    }
+
+    @Test
+    void aCommandLineReplyIsStoppedWhenTheClientIsGone() {
+        ownConversationWith(List.of());
+        finishReturnsTheRow();
+        boolean[] wentOn = {false};
+        org.mockito.Mockito.doAnswer(call -> {
+            java.util.function.BiConsumer<String, java.util.Map<String, Object>> onToolEvent = call.getArgument(2);
+            onToolEvent.accept("keepalive", java.util.Map.of()); // throws: this cancels the run in the agent
+            wentOn[0] = true;
+            return null;
+        }).when(agent).streamReply(any(), any(), any());
+        PreparedReply reply = commandLineReply();
+        RecordingSink sink = new RecordingSink();
+        sink.broken = true;
+
+        service.start(reply, sink);
+
+        assertThat(wentOn[0]).isFalse();
+        verify(messages).finish(eq(reply.assistantMessageId()), eq(""), eq(MessageStatus.FAILED),
+                eq(ConversationReplyServiceImpl.FAILED_MESSAGE), any());
+    }
+
+    @Test
+    void theResultOfAClientToolGoesToTheRunningReplyOfTheUser() {
+        ownConversationWith(List.of());
+        AgentConversationMessage running = message(MessageRole.ASSISTANT, MessageStatus.RUNNING, "");
+        when(messages.findById(running.getId())).thenReturn(Optional.of(running));
+        var result = new com.duckutils.agent.dto.ClientToolResultRequest("c1", "ok", "text");
+
+        service.submitToolResult(userId, conversationId, running.getId(), result);
+
+        verify(agent).submitToolResult(userId, running.getId(), result);
+    }
+
+    @Test
+    void theResultOfAClientToolIsRefusedForAnythingButTheUsersRunningReply() {
+        ownConversationWith(List.of());
+        AgentConversationMessage finished = message(MessageRole.ASSISTANT, MessageStatus.COMPLETED, "a");
+        AgentConversationMessage userMessage = message(MessageRole.USER, MessageStatus.RUNNING, "q");
+        AgentConversationMessage elsewhere = message(MessageRole.ASSISTANT, MessageStatus.RUNNING, "");
+        elsewhere.setAgentConversationId(UUID.randomUUID());
+        for (AgentConversationMessage stored : List.of(finished, userMessage, elsewhere)) {
+            when(messages.findById(stored.getId())).thenReturn(Optional.of(stored));
+        }
+        var result = new com.duckutils.agent.dto.ClientToolResultRequest("c1", "ok", "text");
+
+        assertThatThrownBy(() -> service.submitToolResult(UUID.randomUUID(), conversationId, finished.getId(), result))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.submitToolResult(userId, conversationId, userMessage.getId(), result))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.submitToolResult(userId, conversationId, elsewhere.getId(), result))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.submitToolResult(userId, conversationId, finished.getId(), result))
+                .isInstanceOf(ApiException.class);
+        verify(agent, never()).submitToolResult(any(), any(), any());
+    }
 }

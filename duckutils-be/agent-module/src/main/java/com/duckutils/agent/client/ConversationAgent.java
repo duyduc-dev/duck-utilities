@@ -1,6 +1,7 @@
 package com.duckutils.agent.client;
 
 import com.duckutils.agent.dto.AgentReplyRequest;
+import com.duckutils.agent.dto.ClientToolResultRequest;
 import com.duckutils.agent.dto.ModelResponse;
 import com.duckutils.agent.exception.AgentCallException;
 
@@ -32,9 +33,16 @@ public interface ConversationAgent {
      * Like {@link #streamReply(AgentReplyRequest, Consumer)}, and also calls {@code onToolEvent}
      * with the name ({@code tool_call}, {@code tool_result}, {@code tool_step} for the steps of a tool, or
      * {@code file}, a file made for the user, {@code artifact}, a document the assistant made or changed, or {@code question}, a choice for the user, or {@code thinking}, a piece of the model's reasoning) and
-     * the fields of each event.
+     * the fields of each event. A reply with client tools also gets {@code client_tool_call}, a tool to run on the
+     * user's machine, and {@code keepalive}, with no fields, while the agent is silent.
      */
     void streamReply(AgentReplyRequest request, Consumer<String> onDelta, BiConsumer<String, Map<String, Object>> onToolEvent);
+
+    /**
+     * Gives the running reply {@code runId} the result of a client tool. Fails with "not found" when the agent is
+     * not waiting for this call from this user, and with a conflict when the call already has a result.
+     */
+    void submitToolResult(UUID userId, UUID runId, ClientToolResultRequest result);
 
     /** A short title for a conversation that starts with {@code firstMessage}; empty when unavailable. */
     Optional<String> suggestTitle(UUID userId, String firstMessage, String modelId);

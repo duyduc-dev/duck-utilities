@@ -2,6 +2,7 @@ package com.duckutils.core.facade.impl;
 
 import com.duckutils.agent.dto.AttachmentDownload;
 import com.duckutils.agent.dto.AttachmentResponse;
+import com.duckutils.agent.dto.ClientToolResultRequest;
 import com.duckutils.agent.dto.ConversationResponse;
 import com.duckutils.agent.dto.ConversationSummaryResponse;
 import com.duckutils.agent.dto.ModelResponse;
@@ -28,6 +29,8 @@ import java.util.UUID;
 public class ConversationFacadeImpl implements ConversationFacade {
 
     private static final long STREAM_TIMEOUT_MS = Duration.ofMinutes(15).toMillis();
+    /** A command line reply waits for the user to approve its tools. */
+    private static final long COMMAND_LINE_STREAM_TIMEOUT_MS = Duration.ofMinutes(60).toMillis();
 
     private final ConversationService conversationService;
     private final ConversationReplyService replyService;
@@ -68,12 +71,18 @@ public class ConversationFacadeImpl implements ConversationFacade {
         // Errors here (not found, a reply already running) are plain HTTP errors, before any stream
         PreparedReply reply = replyService.prepare(
                 userId, conversationId, request.content(), request.modelId(), request.attachmentIds(),
-                request.artifactContext());
-        SseEmitter emitter = new SseEmitter(STREAM_TIMEOUT_MS);
+                request.artifactContext(), request.clientTools());
+        boolean isCommandLine = !reply.request().clientTools().isEmpty();
+        SseEmitter emitter = new SseEmitter(isCommandLine ? COMMAND_LINE_STREAM_TIMEOUT_MS : STREAM_TIMEOUT_MS);
         replyService.start(reply, new ReplyEventSink() {
             @Override
             public void send(String event, Object data) throws IOException {
                 emitter.send(SseEmitter.event().name(event).data(data, MediaType.APPLICATION_JSON));
+            }
+
+            @Override
+            public void keepalive() throws IOException {
+                emitter.send(SseEmitter.event().comment("keepalive"));
             }
 
             @Override
@@ -82,6 +91,16 @@ public class ConversationFacadeImpl implements ConversationFacade {
             }
         });
         return emitter;
+    }
+
+    @Override
+    public void submitToolResult(
+            UUID userId,
+            UUID conversationId,
+            UUID messageId,
+            ClientToolResultRequest result
+    ) {
+        replyService.submitToolResult(userId, conversationId, messageId, result);
     }
 
     @Override

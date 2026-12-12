@@ -12,9 +12,14 @@ public interface ReplyEventSink {
     String COMPLETED = "completed";
     String TITLE = "title";
     String ERROR = "error";
+    String KEEPALIVE = "keepalive";
 
     /** @throws IOException when the client is gone; the reply still goes on and is saved */
     void send(String event, Object data) throws IOException;
+
+    /** Writes something the client ignores, so an idle connection stays open and a closed one is noticed. */
+    default void keepalive() throws IOException {
+    }
 
     /** Called once, after the last event. */
     void complete();

@@ -1,5 +1,6 @@
 package com.duckutils.core.controller;
 
+import com.duckutils.agent.dto.ClientToolResultRequest;
 import com.duckutils.agent.dto.ConversationSummaryResponse;
 import com.duckutils.core.facade.ConversationFacade;
 import com.duckutils.core.service.AuthenticatedUser;
@@ -23,6 +24,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -37,23 +39,7 @@ class ConversationControllerTest {
         when(facade.renameConversation(userId, conversationId, "Meaning of Heaasdsad"))
                 .thenReturn(new ConversationSummaryResponse(conversationId, "Meaning of Heaasdsad", Instant.now()));
 
-        LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
-        validator.afterPropertiesSet();
-        MockMvc mvc = MockMvcBuilders.standaloneSetup(new ConversationController(facade))
-                .setCustomArgumentResolvers(new HandlerMethodArgumentResolver() {
-                    @Override
-                    public boolean supportsParameter(MethodParameter parameter) {
-                        return parameter.getParameterType().equals(AuthenticatedUser.class);
-                    }
-
-                    @Override
-                    public Object resolveArgument(MethodParameter parameter, ModelAndViewContainer container,
-                            NativeWebRequest request, WebDataBinderFactory binder) {
-                        return user;
-                    }
-                })
-                .setValidator(validator)
-                .build();
+        MockMvc mvc = mvc(facade, user);
 
         mvc.perform(patch("/api/v1/conversations/{id}", conversationId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -71,5 +57,60 @@ class ConversationControllerTest {
                         .content("{\"title\":\"" + "x".repeat(256) + "\"}"))
                 .andExpect(status().isBadRequest());
         verifyNoMoreInteractions(facade);
+    }
+
+    @Test
+    void takesToolResultsAndRefusesBadOnesAndUnknownTools() throws Exception {
+        UUID userId = UUID.randomUUID();
+        UUID conversationId = UUID.randomUUID();
+        UUID messageId = UUID.randomUUID();
+        AuthenticatedUser user = new AuthenticatedUser(userId, "test@example.invalid", "unused", true, List.of());
+        ConversationFacade facade = mock(ConversationFacade.class);
+        MockMvc mvc = mvc(facade, user);
+        String path = "/api/v1/conversations/{id}/messages/{messageId}/tool-results";
+
+        mvc.perform(post(path, conversationId, messageId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"callId\":\"c1\",\"status\":\"ok\",\"content\":\"\"}"))
+                .andExpect(status().isOk());
+        verify(facade).submitToolResult(userId, conversationId, messageId,
+                new ClientToolResultRequest("c1", "ok", ""));
+
+        List<String> badResults = List.of(
+                "{\"status\":\"ok\",\"content\":\"\"}",
+                "{\"callId\":\"c1\",\"status\":\"maybe\",\"content\":\"\"}",
+                "{\"callId\":\"c1\",\"status\":\"ok\"}",
+                "{\"callId\":\"c1\",\"status\":\"ok\",\"content\":\"" + "x".repeat(100_001) + "\"}");
+        for (String body : badResults) {
+            mvc.perform(post(path, conversationId, messageId).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest());
+        }
+        for (String tools : List.of("[\"shell\"]", "[null]")) {
+            mvc.perform(post("/api/v1/conversations/{id}/messages", conversationId)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"content\":\"hi\",\"clientTools\":" + tools + "}"))
+                    .andExpect(status().isBadRequest());
+        }
+        verifyNoMoreInteractions(facade);
+    }
+
+    private static MockMvc mvc(ConversationFacade facade, AuthenticatedUser user) {
+        LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
+        validator.afterPropertiesSet();
+        return MockMvcBuilders.standaloneSetup(new ConversationController(facade))
+                .setCustomArgumentResolvers(new HandlerMethodArgumentResolver() {
+                    @Override
+                    public boolean supportsParameter(MethodParameter parameter) {
+                        return parameter.getParameterType().equals(AuthenticatedUser.class);
+                    }
+
+                    @Override
+                    public Object resolveArgument(MethodParameter parameter, ModelAndViewContainer container,
+                            NativeWebRequest request, WebDataBinderFactory binder) {
+                        return user;
+                    }
+                })
+                .setValidator(validator)
+                .build();
     }
 }

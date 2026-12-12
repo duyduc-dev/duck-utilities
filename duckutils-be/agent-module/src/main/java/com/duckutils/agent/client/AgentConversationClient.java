@@ -3,10 +3,15 @@ package com.duckutils.agent.client;
 import com.duckutils.agent.dto.AgentAttachment;
 import com.duckutils.agent.dto.AgentChatMessage;
 import com.duckutils.agent.dto.AgentReplyRequest;
+import com.duckutils.agent.dto.ClientToolResultRequest;
 import com.duckutils.agent.dto.ModelResponse;
 import com.duckutils.agent.dto.ReplyArtifact;
 import com.duckutils.agent.dto.ReplyArtifacts;
+import com.duckutils.agent.dto.ReplyEventSink;
 import com.duckutils.agent.exception.AgentCallException;
+import com.duckutils.common.dto.response.ResponseStatus;
+import com.duckutils.common.exceptions.ApiException;
+import com.duckutils.common.exceptions.ResourceNotFoundException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -114,7 +119,7 @@ public class AgentConversationClient implements ConversationAgent {
                     .retrieve()
                     .bodyToFlux(SSE)
                     // An exception here cancels the call, which makes the agent cancel the LLM run
-                    .doOnNext(event -> handle(event, onDelta, onToolEvent, completed))
+                    .doOnNext(event -> handle(event, request.clientTools(), onDelta, onToolEvent, completed))
                     .blockLast();
         } catch (AgentCallException e) {
             throw e;
@@ -126,15 +131,50 @@ public class AgentConversationClient implements ConversationAgent {
         }
     }
 
+    @Override
+    public void submitToolResult(UUID userId, UUID runId, ClientToolResultRequest result) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("callId", result.callId());
+        body.put("status", result.status());
+        body.put("content", result.content());
+
+        try {
+            agentWebClient.post()
+                    .uri("/chat/conversations/{runId}/tool-results", runId)
+                    .header(USER_HEADER, userId.toString())
+                    .bodyValue(body)
+                    .retrieve()
+                    .toBodilessEntity()
+                    .block(SHORT_TIMEOUT);
+        } catch (WebClientResponseException e) {
+            // the status only: the answer of the agent may quote the content
+            log.warn("The agent refused a tool result of the reply {}: {}", runId, e.getStatusCode());
+            throw switch (e.getStatusCode().value()) {
+                case 404 -> new ResourceNotFoundException("Tool call not found");
+                case 409 -> new ApiException(ResponseStatus.CONFLICT, "The tool call already has a result");
+                case 422 -> new ApiException(ResponseStatus.BAD_REQUEST, "The tool result is not valid");
+                default -> new ApiException(ResponseStatus.EXTERNAL_SERVICE_ERROR, "The agent service did not take the result");
+            };
+        } catch (RuntimeException e) {
+            log.warn("A tool result of the reply {} was not sent: {}", runId, e.getMessage());
+            throw new ApiException(ResponseStatus.EXTERNAL_SERVICE_ERROR, "The agent service did not take the result");
+        }
+    }
+
     private void handle(
             ServerSentEvent<String> event,
+            List<String> clientTools,
             Consumer<String> onDelta,
             BiConsumer<String, Map<String, Object>> onToolEvent,
             AtomicBoolean completed
     ) {
         String name = event.event();
         if (name == null || event.data() == null) {
-            return; // a keepalive comment
+            // a keepalive comment: passed on only to a command line client, which waits while its tools run
+            if (event.comment() != null && !clientTools.isEmpty()) {
+                onToolEvent.accept(ReplyEventSink.KEEPALIVE, Map.of());
+            }
+            return;
         }
         switch (name) {
             case "delta" -> {
@@ -146,6 +186,17 @@ public class AgentConversationClient implements ConversationAgent {
             case "tool_call", "tool_result", "tool_step", "file", "artifact", "question", "thinking" -> onToolEvent.accept(
                     name, json.convertValue(parse(event.data()), new TypeReference<Map<String, Object>>() {
                     }));
+            case "client_tool_call" -> {
+                Map<String, Object> call = json.convertValue(
+                        parse(event.data()), new TypeReference<Map<String, Object>>() {
+                        });
+
+                // the user's machine runs it, so only a tool the client offered is passed on
+                if (!clientTools.contains(String.valueOf(call.get("tool")))) {
+                    throw new AgentCallException("The agent asked for a tool the client did not offer", false, null);
+                }
+                onToolEvent.accept(name, call);
+            }
             case "completed" -> completed.set(true);
             case "error" -> {
                 String message = text(parse(event.data()), "message");
@@ -188,6 +239,9 @@ public class AgentConversationClient implements ConversationAgent {
         }
         if (request.artifacts() != null && !request.artifacts().items().isEmpty()) {
             body.put("artifacts", artifactsBody(request.artifacts()));
+        }
+        if (!request.clientTools().isEmpty()) {
+            body.put("client_tools", request.clientTools());
         }
         return body;
     }
