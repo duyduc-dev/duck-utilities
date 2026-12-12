@@ -13,7 +13,15 @@ import {
   SidebarHeader,
   SidebarRail,
 } from "@/components/Sidebar";
-import { ChatCircleIcon, FilesIcon, HouseIcon, SquaresFourIcon } from "@phosphor-icons/react";
+import {
+  ChatCircleIcon,
+  FilesIcon,
+  HouseIcon,
+  ShieldCheckIcon,
+  SquaresFourIcon,
+} from "@phosphor-icons/react";
+import { ADMIN_ROLE } from "@/app/Admin/constants";
+import { useCurrentUser } from "@/queries/auth/authUser";
 
 const data = {
   navMain: [
@@ -40,14 +48,24 @@ const data = {
   ],
 };
 
+const adminItem = {
+  title: "Admin",
+  url: "/admin/users",
+  activePrefix: "/admin",
+  icon: <ShieldCheckIcon />,
+};
+
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
+  const { data: user } = useCurrentUser();
+  const items = user?.roles.includes(ADMIN_ROLE) ? [...data.navMain, adminItem] : data.navMain;
+
   return (
     <Sidebar collapsible="icon" {...props}>
       <SidebarHeader>
         <BrandHeader />
       </SidebarHeader>
       <SidebarContent>
-        <NavMain items={data.navMain} />
+        <NavMain items={items} />
         <ChatList />
       </SidebarContent>
       <SidebarFooter>

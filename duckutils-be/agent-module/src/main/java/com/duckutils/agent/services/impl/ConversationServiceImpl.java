@@ -58,8 +58,18 @@ public class ConversationServiceImpl implements ConversationService {
     @Override
     @Transactional(readOnly = true)
     public ConversationResponse get(UUID userId, UUID id) {
-        AgentConversation conversation = find(userId, id);
-        List<AgentConversationMessage> saved = messages.findByAgentConversationIdOrderBySeqAsc(id);
+        return withMessages(find(userId, id));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ConversationResponse getForAdmin(UUID id) {
+        return withMessages(conversations.findById(id).orElseThrow(
+                () -> new ResourceNotFoundException("Conversation not found")));
+    }
+
+    private ConversationResponse withMessages(AgentConversation conversation) {
+        List<AgentConversationMessage> saved = messages.findByAgentConversationIdOrderBySeqAsc(conversation.getId());
         Map<UUID, List<AttachmentView>> files = attachments.ofMessages(saved.stream()
                 .map(AgentConversationMessage::getId)
                 .toList());

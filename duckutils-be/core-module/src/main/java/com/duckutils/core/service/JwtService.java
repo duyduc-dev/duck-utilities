@@ -17,6 +17,7 @@ import org.springframework.util.StringUtils;
 
 import javax.crypto.SecretKey;
 import java.util.Date;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -33,6 +34,8 @@ public class JwtService {
     private static final String TYPE_CLAIM = "type";
     private static final String ACCESS_TYPE = "access";
     private static final String REFRESH_TYPE = "refresh";
+    private static final String IMPERSONATED_BY_CLAIM = "impersonatedBy";
+    private static final long IMPERSONATION_MILLIS = Duration.ofMinutes(60).toMillis();
 
     @PostConstruct
     public void init() {
@@ -54,6 +57,27 @@ public class JwtService {
         claims.put("email", user.getEmail());
         claims.put("roles", user.getRoles().stream().map(Role::getName).toList());
         return buildToken(claims, user.getEmail(), jwtConfig.getExpiration());
+    }
+
+    /** For an admin signed in as {@code user}: it names the admin, it ends by itself, and it has no refresh token. */
+    public String generateImpersonationToken(User user, UUID adminId) {
+        Map<String, Object> claims = new HashMap<>();
+        claims.put(TYPE_CLAIM, ACCESS_TYPE);
+        claims.put("userId", user.getId().toString());
+        claims.put("email", user.getEmail());
+        claims.put("roles", user.getRoles().stream().map(Role::getName).toList());
+        claims.put(IMPERSONATED_BY_CLAIM, adminId.toString());
+        return buildToken(claims, user.getEmail(), IMPERSONATION_MILLIS);
+    }
+
+    public long getImpersonationExpiration() {
+        return IMPERSONATION_MILLIS;
+    }
+
+    /** The admin behind this token, or null when it is the user's own. */
+    public UUID extractImpersonator(String token) {
+        String adminId = extractClaim(token, claims -> claims.get(IMPERSONATED_BY_CLAIM, String.class));
+        return adminId == null ? null : UUID.fromString(adminId);
     }
 
     /** The subject is the user id so the token always fits the refresh_tokens.token column. */

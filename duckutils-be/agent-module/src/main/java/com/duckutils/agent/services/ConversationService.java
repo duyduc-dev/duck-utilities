@@ -17,6 +17,9 @@ public interface ConversationService {
 
     ConversationResponse get(UUID userId, UUID id);
 
+    /** Any user's conversation, for an admin. Callers must check the admin role and audit the read. */
+    ConversationResponse getForAdmin(UUID id);
+
     ConversationSummaryResponse rename(UUID userId, UUID id, String title);
 
     void delete(UUID userId, UUID id);

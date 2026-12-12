@@ -14,12 +14,18 @@ import { Route as MainRouteImport } from './routes/_main'
 import { Route as AuthLoginRouteImport } from './routes/_auth/login'
 import { Route as AuthRegisterRouteImport } from './routes/_auth/register'
 import { Route as MainIndexRouteImport } from './routes/_main/index'
+import { Route as MainAdminRouteImport } from './routes/_main/admin'
 import { Route as MainChatRouteImport } from './routes/_main/chat'
+import { Route as MainAdminIndexRouteImport } from './routes/_main/admin/index'
+import { Route as MainAdminAuditLogsRouteImport } from './routes/_main/admin/audit-logs'
 import { Route as MainArtifactsIndexRouteImport } from './routes/_main/artifacts/index'
 import { Route as MainArtifactsIdRouteImport } from './routes/_main/artifacts/$id'
 import { Route as MainToolsIndexRouteImport } from './routes/_main/tools/index'
 import { Route as MainToolsPdfToWordRouteImport } from './routes/_main/tools/pdf-to-word'
 import { Route as MainToolsTranslatePdfRouteImport } from './routes/_main/tools/translate-pdf'
+import { Route as MainAdminConversationsIdRouteImport } from './routes/_main/admin/conversations/$id'
+import { Route as MainAdminUsersIndexRouteImport } from './routes/_main/admin/users/index'
+import { Route as MainAdminUsersIdRouteImport } from './routes/_main/admin/users/$id'
 
 const AuthRoute = AuthRouteImport.update({
   id: '/_auth',
@@ -44,10 +50,25 @@ const MainIndexRoute = MainIndexRouteImport.update({
   path: '/',
   getParentRoute: () => MainRoute,
 } as any)
+const MainAdminRoute = MainAdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => MainRoute,
+} as any)
 const MainChatRoute = MainChatRouteImport.update({
   id: '/chat',
   path: '/chat',
   getParentRoute: () => MainRoute,
+} as any)
+const MainAdminIndexRoute = MainAdminIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => MainAdminRoute,
+} as any)
+const MainAdminAuditLogsRoute = MainAdminAuditLogsRouteImport.update({
+  id: '/audit-logs',
+  path: '/audit-logs',
+  getParentRoute: () => MainAdminRoute,
 } as any)
 const MainArtifactsIndexRoute = MainArtifactsIndexRouteImport.update({
   id: '/artifacts/',
@@ -74,28 +95,55 @@ const MainToolsTranslatePdfRoute = MainToolsTranslatePdfRouteImport.update({
   path: '/tools/translate-pdf',
   getParentRoute: () => MainRoute,
 } as any)
+const MainAdminConversationsIdRoute =
+  MainAdminConversationsIdRouteImport.update({
+    id: '/conversations/$id',
+    path: '/conversations/$id',
+    getParentRoute: () => MainAdminRoute,
+  } as any)
+const MainAdminUsersIndexRoute = MainAdminUsersIndexRouteImport.update({
+  id: '/users/',
+  path: '/users/',
+  getParentRoute: () => MainAdminRoute,
+} as any)
+const MainAdminUsersIdRoute = MainAdminUsersIdRouteImport.update({
+  id: '/users/$id',
+  path: '/users/$id',
+  getParentRoute: () => MainAdminRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof MainIndexRoute
   '/login': typeof AuthLoginRoute
   '/register': typeof AuthRegisterRoute
+  '/admin': typeof MainAdminRouteWithChildren
   '/chat': typeof MainChatRoute
+  '/admin/audit-logs': typeof MainAdminAuditLogsRoute
   '/artifacts/$id': typeof MainArtifactsIdRoute
   '/tools/pdf-to-word': typeof MainToolsPdfToWordRoute
   '/tools/translate-pdf': typeof MainToolsTranslatePdfRoute
+  '/admin/': typeof MainAdminIndexRoute
   '/artifacts/': typeof MainArtifactsIndexRoute
   '/tools/': typeof MainToolsIndexRoute
+  '/admin/conversations/$id': typeof MainAdminConversationsIdRoute
+  '/admin/users/$id': typeof MainAdminUsersIdRoute
+  '/admin/users/': typeof MainAdminUsersIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof MainIndexRoute
   '/login': typeof AuthLoginRoute
   '/register': typeof AuthRegisterRoute
   '/chat': typeof MainChatRoute
+  '/admin/audit-logs': typeof MainAdminAuditLogsRoute
   '/artifacts/$id': typeof MainArtifactsIdRoute
   '/tools/pdf-to-word': typeof MainToolsPdfToWordRoute
   '/tools/translate-pdf': typeof MainToolsTranslatePdfRoute
+  '/admin': typeof MainAdminIndexRoute
   '/artifacts': typeof MainArtifactsIndexRoute
   '/tools': typeof MainToolsIndexRoute
+  '/admin/conversations/$id': typeof MainAdminConversationsIdRoute
+  '/admin/users/$id': typeof MainAdminUsersIdRoute
+  '/admin/users': typeof MainAdminUsersIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -103,13 +151,19 @@ export interface FileRoutesById {
   '/_main': typeof MainRouteWithChildren
   '/_auth/login': typeof AuthLoginRoute
   '/_auth/register': typeof AuthRegisterRoute
+  '/_main/admin': typeof MainAdminRouteWithChildren
   '/_main/chat': typeof MainChatRoute
   '/_main/': typeof MainIndexRoute
+  '/_main/admin/audit-logs': typeof MainAdminAuditLogsRoute
   '/_main/artifacts/$id': typeof MainArtifactsIdRoute
   '/_main/tools/pdf-to-word': typeof MainToolsPdfToWordRoute
   '/_main/tools/translate-pdf': typeof MainToolsTranslatePdfRoute
+  '/_main/admin/': typeof MainAdminIndexRoute
   '/_main/artifacts/': typeof MainArtifactsIndexRoute
   '/_main/tools/': typeof MainToolsIndexRoute
+  '/_main/admin/conversations/$id': typeof MainAdminConversationsIdRoute
+  '/_main/admin/users/$id': typeof MainAdminUsersIdRoute
+  '/_main/admin/users/': typeof MainAdminUsersIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -117,36 +171,53 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/register'
+    | '/admin'
     | '/chat'
+    | '/admin/audit-logs'
     | '/artifacts/$id'
     | '/tools/pdf-to-word'
     | '/tools/translate-pdf'
+    | '/admin/'
     | '/artifacts/'
     | '/tools/'
+    | '/admin/conversations/$id'
+    | '/admin/users/$id'
+    | '/admin/users/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/login'
     | '/register'
     | '/chat'
+    | '/admin/audit-logs'
     | '/artifacts/$id'
     | '/tools/pdf-to-word'
     | '/tools/translate-pdf'
+    | '/admin'
     | '/artifacts'
     | '/tools'
+    | '/admin/conversations/$id'
+    | '/admin/users/$id'
+    | '/admin/users'
   id:
     | '__root__'
     | '/_auth'
     | '/_main'
     | '/_auth/login'
     | '/_auth/register'
+    | '/_main/admin'
     | '/_main/chat'
     | '/_main/'
+    | '/_main/admin/audit-logs'
     | '/_main/artifacts/$id'
     | '/_main/tools/pdf-to-word'
     | '/_main/tools/translate-pdf'
+    | '/_main/admin/'
     | '/_main/artifacts/'
     | '/_main/tools/'
+    | '/_main/admin/conversations/$id'
+    | '/_main/admin/users/$id'
+    | '/_main/admin/users/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -191,12 +262,33 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MainIndexRouteImport
       parentRoute: typeof MainRoute
     }
+    '/_main/admin': {
+      id: '/_main/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof MainAdminRouteImport
+      parentRoute: typeof MainRoute
+    }
     '/_main/chat': {
       id: '/_main/chat'
       path: '/chat'
       fullPath: '/chat'
       preLoaderRoute: typeof MainChatRouteImport
       parentRoute: typeof MainRoute
+    }
+    '/_main/admin/': {
+      id: '/_main/admin/'
+      path: '/'
+      fullPath: '/admin/'
+      preLoaderRoute: typeof MainAdminIndexRouteImport
+      parentRoute: typeof MainAdminRoute
+    }
+    '/_main/admin/audit-logs': {
+      id: '/_main/admin/audit-logs'
+      path: '/audit-logs'
+      fullPath: '/admin/audit-logs'
+      preLoaderRoute: typeof MainAdminAuditLogsRouteImport
+      parentRoute: typeof MainAdminRoute
     }
     '/_main/artifacts/': {
       id: '/_main/artifacts/'
@@ -233,6 +325,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MainToolsTranslatePdfRouteImport
       parentRoute: typeof MainRoute
     }
+    '/_main/admin/conversations/$id': {
+      id: '/_main/admin/conversations/$id'
+      path: '/conversations/$id'
+      fullPath: '/admin/conversations/$id'
+      preLoaderRoute: typeof MainAdminConversationsIdRouteImport
+      parentRoute: typeof MainAdminRoute
+    }
+    '/_main/admin/users/': {
+      id: '/_main/admin/users/'
+      path: '/users'
+      fullPath: '/admin/users/'
+      preLoaderRoute: typeof MainAdminUsersIndexRouteImport
+      parentRoute: typeof MainAdminRoute
+    }
+    '/_main/admin/users/$id': {
+      id: '/_main/admin/users/$id'
+      path: '/users/$id'
+      fullPath: '/admin/users/$id'
+      preLoaderRoute: typeof MainAdminUsersIdRouteImport
+      parentRoute: typeof MainAdminRoute
+    }
   }
 }
 
@@ -248,7 +361,28 @@ const AuthRouteChildren: AuthRouteChildren = {
 
 const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
 
+interface MainAdminRouteChildren {
+  MainAdminAuditLogsRoute: typeof MainAdminAuditLogsRoute
+  MainAdminIndexRoute: typeof MainAdminIndexRoute
+  MainAdminConversationsIdRoute: typeof MainAdminConversationsIdRoute
+  MainAdminUsersIdRoute: typeof MainAdminUsersIdRoute
+  MainAdminUsersIndexRoute: typeof MainAdminUsersIndexRoute
+}
+
+const MainAdminRouteChildren: MainAdminRouteChildren = {
+  MainAdminAuditLogsRoute: MainAdminAuditLogsRoute,
+  MainAdminIndexRoute: MainAdminIndexRoute,
+  MainAdminConversationsIdRoute: MainAdminConversationsIdRoute,
+  MainAdminUsersIdRoute: MainAdminUsersIdRoute,
+  MainAdminUsersIndexRoute: MainAdminUsersIndexRoute,
+}
+
+const MainAdminRouteWithChildren = MainAdminRoute._addFileChildren(
+  MainAdminRouteChildren,
+)
+
 interface MainRouteChildren {
+  MainAdminRoute: typeof MainAdminRouteWithChildren
   MainChatRoute: typeof MainChatRoute
   MainIndexRoute: typeof MainIndexRoute
   MainArtifactsIdRoute: typeof MainArtifactsIdRoute
@@ -259,6 +393,7 @@ interface MainRouteChildren {
 }
 
 const MainRouteChildren: MainRouteChildren = {
+  MainAdminRoute: MainAdminRouteWithChildren,
   MainChatRoute: MainChatRoute,
   MainIndexRoute: MainIndexRoute,
   MainArtifactsIdRoute: MainArtifactsIdRoute,

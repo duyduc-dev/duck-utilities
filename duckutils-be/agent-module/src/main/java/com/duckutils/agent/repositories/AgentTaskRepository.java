@@ -24,6 +24,8 @@ public interface AgentTaskRepository<T extends AgentTask> extends JpaRepository<
 
     Optional<T> findByIdAndUserId(UUID id, UUID userId);
 
+    long countByUserId(UUID userId);
+
     @Query("SELECT t.id FROM #{#entityName} t WHERE t.status IN :statuses AND t.lastContactAt < :before")
     List<UUID> findIdsNotHeardFrom(
             @Param("statuses") Collection<AgentTaskStatus> statuses,

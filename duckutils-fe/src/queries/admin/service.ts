@@ -1,0 +1,5 @@
+export const ADMIN_KEY = ["admin"];
+export const USERS_KEY = [...ADMIN_KEY, "users"];
+export const userKey = (id: string) => [...ADMIN_KEY, "user", id];
+export const userChatsKey = (id: string) => [...ADMIN_KEY, "user-chats", id];
+export const chatKey = (id: string) => [...ADMIN_KEY, "chat", id];

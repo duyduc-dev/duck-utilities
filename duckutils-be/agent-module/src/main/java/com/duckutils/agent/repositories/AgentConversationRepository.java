@@ -17,6 +17,8 @@ public interface AgentConversationRepository extends JpaRepository<AgentConversa
 
     List<AgentConversation> findByUserIdOrderByUpdatedAtDesc(UUID userId);
 
+    long countByUserId(UUID userId);
+
     /** {@code pattern} is a lower-case LIKE pattern whose wildcards the caller has escaped with '\'. */
     @Query("""
             select c from AgentConversation c

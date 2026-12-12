@@ -2,13 +2,15 @@ import { type PropsWithChildren } from "react";
 import { Separator } from "@/components/Separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/Sidebar";
 import { AppSidebar } from "@/containers/AppSidebar";
+import { ImpersonationBanner } from "@/containers/ImpersonationBanner";
 import { ThemeToggle } from "@/containers/ThemeToggle";
 
 const Layout = ({ children }: PropsWithChildren) => {
   return (
     <SidebarProvider>
       <AppSidebar />
-      <SidebarInset>
+      <SidebarInset className="min-w-0">
+        <ImpersonationBanner />
         <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b px-4">
           <div className="flex items-center gap-2">
             <SidebarTrigger className="-ml-1" />

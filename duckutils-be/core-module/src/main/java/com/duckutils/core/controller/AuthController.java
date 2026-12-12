@@ -7,9 +7,11 @@ import com.duckutils.core.dto.auth.LoginRequest;
 import com.duckutils.core.dto.auth.RegisterRequest;
 import com.duckutils.core.dto.auth.TokenResponse;
 import com.duckutils.core.dto.auth.UserResponse;
+import com.duckutils.core.facade.AdminFacade;
 import com.duckutils.core.facade.AuthFacade;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;
@@ -30,6 +32,7 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
 
     private final AuthFacade authFacade;
+    private final AdminFacade adminFacade;
 
     @PostMapping("/register")
     @Operation(summary = "Register a new user")
@@ -71,6 +74,16 @@ public class AuthController {
     public ResponseEntity<ResponseDto<UserResponse>> me(@AuthenticationPrincipal UserDetails principal) {
         UserResponse response = authFacade.getUser(principal.getUsername());
         return ResponseEntity.ok(ResponseDto.success(response));
+    }
+
+    /** An admin leaves the user they signed in as; the call carries that user's access token. */
+    @PostMapping("/impersonation/end")
+    @Operation(summary = "End an admin's session as another user")
+    public ResponseEntity<ResponseDto<Void>> endImpersonation(
+            @RequestHeader("Authorization") String authorization, HttpServletRequest http) {
+        adminFacade.endImpersonation(
+                authorization.replaceFirst("^Bearer ", ""), http.getRemoteAddr(), http.getHeader("User-Agent"));
+        return ResponseEntity.ok(new ResponseDto<>(ResponseStatus.OK, "Session ended"));
     }
 
     @Data

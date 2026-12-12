@@ -10,7 +10,13 @@ let refreshing: Promise<string> | null = null;
 async function rotateTokens(staleAccessToken: string): Promise<string> {
   // Another tab may have rotated the pair while this one waited for the lock.
   await useAuthStore.persist.rehydrate();
-  const { tokens, setTokens, clear } = useAuthStore.getState();
+  const { tokens, impersonation, setTokens, clear } = useAuthStore.getState();
+  if (impersonation) {
+    // the session as another user has no refresh: it ended, so the admin goes back to their own
+    useAuthStore.getState().endImpersonation();
+    window.location.assign("/admin/users");
+    throw new ApiError(401, "401000", "The session as this user has ended.");
+  }
   if (!tokens) throw new ApiError(401, "401000", "Your session has ended. Sign in again.");
   if (tokens.accessToken !== staleAccessToken) return tokens.accessToken;
 

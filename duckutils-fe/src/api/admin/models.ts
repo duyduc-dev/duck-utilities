@@ -1,0 +1,67 @@
+export interface AdminUser {
+  id: string;
+  email: string;
+  firstName: string | null;
+  lastName: string | null;
+  avatarUrl: string | null;
+  active: boolean;
+  emailVerified: boolean;
+  googleLinked: boolean;
+  roles: string[];
+  lastLoginAt: string | null;
+  createdAt: string;
+}
+
+export interface UserActivity {
+  conversations: number;
+  pdfTranslations: number;
+  pdfToWordJobs: number;
+}
+
+export interface AdminUserDetail {
+  user: AdminUser;
+  activity: UserActivity;
+}
+
+/** A page of the server's list; `currentPage` starts at 0. */
+export interface Page<T> {
+  content: T[];
+  currentPage: number;
+  totalPages: number;
+  totalItems: number;
+  pageSize: number;
+}
+
+export interface UserFilter {
+  query: string;
+  active: "" | "true" | "false";
+  role: string;
+  page: number;
+}
+
+export interface AuditLog {
+  id: string;
+  actorId: string | null;
+  actorEmail: string | null;
+  action: string;
+  entityType: string | null;
+  entityId: string | null;
+  oldValues: Record<string, unknown> | null;
+  newValues: Record<string, unknown> | null;
+  ipAddress: string | null;
+  userAgent: string | null;
+  createdAt: string;
+}
+
+export interface AuditFilter {
+  action: string;
+  entityId: string;
+  page: number;
+}
+
+/** A short access token of the user the admin signs in as; it has no refresh token. */
+export interface Impersonation {
+  accessToken: string;
+  expiresIn: number;
+  user: AdminUser;
+}

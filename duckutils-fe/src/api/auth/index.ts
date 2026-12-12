@@ -19,9 +19,15 @@ export const register = (values: RegisterRequest) => startSession("/auth/registe
 export const fetchCurrentUser = () => apiFetch<User>("/auth/me");
 
 export async function logout(): Promise<void> {
-  const refreshToken = useAuthStore.getState().tokens?.refreshToken;
+  const { tokens, impersonation } = useAuthStore.getState();
   useAuthStore.getState().clear();
-  if (!refreshToken) return;
+
+  // an admin signed in as a user also ends their own session; the user's access token has no refresh token
+  const refreshTokens = [tokens?.refreshToken, impersonation?.adminTokens.refreshToken].filter(Boolean);
   // The local session is already gone; revoking on the server is best effort.
-  await request("/auth/logout", { method: "POST", data: { refreshToken } }).catch(() => {});
+  await Promise.all(
+    refreshTokens.map((refreshToken) =>
+      request("/auth/logout", { method: "POST", data: { refreshToken } }).catch(() => {}),
+    ),
+  );
 }
