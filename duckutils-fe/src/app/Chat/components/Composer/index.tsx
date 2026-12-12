@@ -24,7 +24,6 @@ import { ATTACHMENT_ACCEPT } from "@/utilities/attachments";
 import { askAboutSelection, useAskAiSelection } from "@/utilities/askAi";
 import { AttachmentTray } from "./AttachmentTray";
 import { MentionList } from "./MentionList";
-import { ModelPicker } from "./ModelPicker";
 
 const MAX_MENTION_OPTIONS = 6;
 
@@ -36,6 +35,8 @@ interface ComposerProps {
   focus: { id: string; title: string } | null;
   onDropFocus: () => void;
   choice: ModelChoice;
+  /** A taller box, for a chat with no messages yet. */
+  tall?: boolean;
   /** First text in the box, such as a chosen suggestion (the parent re-keys to change it). */
   seed: string;
   onSend: (input: SendInput) => void;
@@ -49,6 +50,7 @@ export function Composer({
   focus,
   onDropFocus,
   choice,
+  tall = false,
   seed,
   onSend,
   onStop,
@@ -247,7 +249,7 @@ export function Composer({
             onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
             onKeyDown={handleKey}
             onPaste={handlePaste}
-            className="min-h-[42px] max-h-32 w-full resize-none overflow-y-auto rounded-xl border border-border bg-card px-3 py-2.5 text-sm leading-5 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 [field-sizing:content]"
+            className={`${tall ? "min-h-28" : "min-h-[42px]"} max-h-48 w-full resize-none overflow-y-auto rounded-xl border border-border bg-card px-3 py-2.5 text-sm leading-5 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 [field-sizing:content]`}
           />
         </div>
         <div className="grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-1 sm:grid-cols-[1fr_auto_1fr]">
@@ -266,7 +268,6 @@ export function Composer({
             Answers can be wrong. Check anything important.
           </p>
           <div className="col-start-2 row-start-1 flex items-center justify-end gap-1 sm:col-start-3">
-            <ModelPicker {...choice} />
             {streaming ? (
               <Button
                 variant="outline"

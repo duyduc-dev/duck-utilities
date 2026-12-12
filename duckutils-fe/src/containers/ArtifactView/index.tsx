@@ -7,6 +7,7 @@ import { useArtifact } from "@/queries/artifacts/detail";
 import { askAboutSelection } from "@/utilities/askAi";
 import { ArtifactEditing } from "./ArtifactEditing";
 import { ArtifactHeader } from "./ArtifactHeader";
+import { ArtifactTitle } from "./ArtifactHeader/ArtifactTitle";
 import { AssistantEditBar } from "./AssistantEditBar";
 import type { ArtifactMode, ArtifactViewVariant, AssistantEdit } from "./models";
 
@@ -78,7 +79,12 @@ export function ArtifactView({
       >
         <article className={cn(variant === "page" ? "mx-auto w-full max-w-3xl py-10" : "")}>
           {variant === "page" ? (
-            <h1 className="mb-6 px-6 text-base font-semibold">{artifact.data.title}</h1>
+            <h1 className="mb-6 px-4">
+              <ArtifactTitle
+                artifact={artifact.data}
+                className="w-full px-2 py-1.5 text-base font-semibold"
+              />
+            </h1>
           ) : null}
           {mode === "editing" ? (
             <ArtifactEditing

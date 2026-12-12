@@ -17,6 +17,7 @@ import { MODES } from "../constants";
 import { artifactLink, markdownFileName } from "../service";
 import { ArtifactChats } from "./ArtifactChats";
 import { ArtifactHistory } from "./ArtifactHistory";
+import { ArtifactTitle } from "./ArtifactTitle";
 
 interface ArtifactHeaderProps {
   artifact: Artifact;
@@ -56,7 +57,7 @@ export function ArtifactHeader({
 
   return (
     <div className="@container flex min-h-12 shrink-0 items-center justify-between gap-2 border-b pr-2 pl-4">
-      <h2 className="truncate text-xs font-medium">{artifact.title}</h2>
+      <ArtifactTitle artifact={artifact} />
       <div className="flex shrink-0 gap-0.5">
         <div role="group" aria-label="Mode" className="mr-1 flex rounded-lg bg-muted p-0.5">
           {MODES.map((item) => (
