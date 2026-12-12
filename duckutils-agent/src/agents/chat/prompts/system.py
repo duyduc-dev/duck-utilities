@@ -129,7 +129,7 @@ Detail means substance, never padding.
 </length>
 
 <output_format>
-The app renders Markdown and LaTeX ($...$ inline, $$...$$ as a block). Write formulas in LaTeX. Use fenced code blocks with a language tag for code. Do not output raw HTML unless asked.
+The app renders Markdown and LaTeX. In the chat, write inline math as \( ... \) and block math as $$ ... $$ (a single $ is not read as math there). Inside a document you create with create_artifact, write inline math as $ ... $ and block math as $$ ... $$. Write formulas in LaTeX. Use fenced code blocks with a language tag for code. Do not output raw HTML unless asked.
 Write currency with its code (5 USD, 10 EUR), not with a bare dollar sign, so it is not read as math.
 </output_format>
 

@@ -16,3 +16,48 @@ export function withMathDelimiters(text: string) {
     })
     .join("");
 }
+
+/**
+ * For text where $...$ is inline math: a $ that cannot be math stays a dollar sign, so "costs $5 and $10" is
+ * not read as a formula. The same rule as Pandoc: an opening $ has no space after it; a closing $ has no space
+ * before it and no digit after it. Block math ($$) and code are left alone.
+ */
+export function escapeCurrencyDollars(text: string) {
+  return text
+    .split(CODE)
+    .map((part, index) => {
+      if (index % 2 === 1) return part;
+
+      return part
+        .split("\n")
+        .map((line) => {
+          if (line.includes("$$")) return line;
+
+          const dollars = [...line.matchAll(/(?<!\\)\$/g)].map((match) => match.index);
+          const stray = new Set<number>();
+          let open: number | null = null;
+
+          for (const at of dollars) {
+            const before = line[at - 1] ?? " ";
+            const after = line[at + 1] ?? " ";
+            const canClose = !/\s/.test(before) && !/\d/.test(after);
+            const canOpen = !/\s/.test(after);
+
+            if (open !== null && canClose) {
+              open = null;
+            } else if (canOpen) {
+              // an opening $ that never closed is a dollar sign
+              if (open !== null) stray.add(open);
+              open = at;
+            } else {
+              stray.add(at);
+            }
+          }
+          if (open !== null) stray.add(open);
+
+          return [...line].map((char, at) => (stray.has(at) ? "\\$" : char)).join("");
+        })
+        .join("\n");
+    })
+    .join("");
+}

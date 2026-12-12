@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { assetIdOf } from "@/utilities/artifactAssets";
 import { CodeBlock } from "./CodeBlock";
 import { MarkdownImage } from "./MarkdownImage";
-import { withMathDelimiters } from "./service";
+import { escapeCurrencyDollars, withMathDelimiters } from "./service";
 import type { MarkdownFile } from "./models";
 
 interface MarkdownProps {
@@ -16,9 +16,14 @@ interface MarkdownProps {
   onOpenFile?: (file: MarkdownFile) => void;
   /** Extra classes on the wrapper; they win over the defaults. */
   className?: string;
+  /**
+   * Read $...$ as inline math. A document is written that way by its editor; in a chat a single $ stays text,
+   * so prices like "$5 and $10" are not read as math.
+   */
+  inlineDollarMath?: boolean;
 }
 
-export function Markdown({ children, onOpenFile, className }: MarkdownProps) {
+export function Markdown({ children, onOpenFile, className, inlineDollarMath = false }: MarkdownProps) {
   const components: Components = {
     pre: ({ children: block }) => <>{block}</>,
     code: ({ className, children: code }) => {
@@ -55,14 +60,13 @@ export function Markdown({ children, onOpenFile, className }: MarkdownProps) {
       )}
     >
       <ReactMarkdown
-        // a single $ stays text, so prices like "$5 and $10" are not read as math
-        remarkPlugins={[remarkGfm, [remarkMath, { singleDollarTextMath: false }]]}
+        remarkPlugins={[remarkGfm, [remarkMath, { singleDollarTextMath: inlineDollarMath }]]}
         rehypePlugins={[rehypeKatex]}
         components={components}
         // the images of a document are written asset:{id}; every other address is checked as usual
         urlTransform={(url) => (assetIdOf(url) ? url : defaultUrlTransform(url))}
       >
-        {withMathDelimiters(children)}
+        {withMathDelimiters(inlineDollarMath ? escapeCurrencyDollars(children) : children)}
       </ReactMarkdown>
     </div>
   );

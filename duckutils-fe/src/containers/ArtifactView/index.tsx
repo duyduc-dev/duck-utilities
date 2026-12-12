@@ -99,7 +99,9 @@ export function ArtifactView({
             />
           ) : (
             <div className="px-6 py-2">
-              <Markdown className="text-[13px] [&_h1]:text-base [&_h2]:text-[15px] [&_h3]:text-sm">
+              <Markdown
+                inlineDollarMath
+                className="text-[13px] [&_h1]:text-base [&_h2]:text-[15px] [&_h3]:text-sm">
                 {artifact.data.contentText}
               </Markdown>
             </div>
