@@ -125,7 +125,7 @@
     @apply bg-background text-foreground;
     }
   html {
-    @apply font-mono;
+    @apply overflow-hidden font-mono;
     }
   button:not(:disabled, [aria-disabled="true"]),
   [role="button"]:not([aria-disabled="true"]) {
