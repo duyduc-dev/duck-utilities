@@ -1,4 +1,4 @@
-import { apiDownload, apiFetch } from "@/lib/http";
+import { apiDownload, apiFetch, apiPostForBlob } from "@/lib/http";
 import type {
   Artifact,
   ArtifactAsset,
@@ -53,3 +53,6 @@ export const uploadArtifactAsset = ({ artifactId, file }: { artifactId: string; 
 
 export const downloadArtifactAsset = (id: string) =>
   apiDownload(`/v1/artifact-assets/${encodeURIComponent(id)}`);
+
+/** The PDF of a self-contained HTML page, printed by the server. */
+export const printArtifactPdf = (html: string) => apiPostForBlob("/v1/artifacts/pdf", { html });

@@ -93,3 +93,8 @@ export async function apiDownload(url: string) {
   const fileName = parseFileName(typeof disposition === "string" ? disposition : null);
   return { blob: response.data, fileName };
 }
+
+/** POSTs JSON and returns a raw file response (no envelope). */
+export async function apiPostForBlob(url: string, data: unknown) {
+  return (await http.post<Blob>(url, data, { responseType: "blob" })).data;
+}

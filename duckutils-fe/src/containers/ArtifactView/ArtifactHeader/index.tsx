@@ -5,16 +5,26 @@ import {
   CheckIcon,
   CopyIcon,
   DownloadSimpleIcon,
+  FilePdfIcon,
+  FileTextIcon,
+  SpinnerGapIcon,
   LinkSimpleIcon,
   XIcon,
 } from "@phosphor-icons/react";
 import type { Artifact } from "@/api/artifacts/models";
 import { Button, buttonVariants } from "@/components/Button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/DropdownMenu";
+import { useArtifactPdf } from "@/queries/artifacts/pdf";
 import { useCopy } from "@/hooks/useCopy";
 import { saveBlob } from "@/utilities/jobs";
 import type { ArtifactMode, ArtifactViewVariant } from "../models";
 import { MODES } from "../constants";
-import { artifactLink, markdownFileName } from "../service";
+import { artifactLink, markdownFileName, pdfFileName } from "../service";
 import { ArtifactChats } from "./ArtifactChats";
 import { ArtifactHistory } from "./ArtifactHistory";
 import { ArtifactTitle } from "./ArtifactTitle";
@@ -39,6 +49,7 @@ export function ArtifactHeader({
 }: ArtifactHeaderProps) {
   const text = useCopy();
   const link = useCopy();
+  const pdf = useArtifactPdf();
 
   function handleCopyText() {
     text.copy(artifact.contentText);
@@ -52,6 +63,13 @@ export function ArtifactHeader({
     saveBlob(
       new Blob([artifact.contentText], { type: "text/markdown" }),
       markdownFileName(artifact.title),
+    );
+  }
+
+  function handleDownloadPdf() {
+    pdf.mutate(
+      { title: artifact.title, markdown: artifact.contentText },
+      { onSuccess: (blob) => saveBlob(blob, pdfFileName(artifact.title)) },
     );
   }
 
@@ -82,10 +100,30 @@ export function ArtifactHeader({
           {text.copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
           <span className="@max-2xl:sr-only">{text.copied ? "Copied" : "Copy"}</span>
         </Button>
-        <Button variant="ghost" size="sm" onClick={handleDownload}>
-          <DownloadSimpleIcon aria-hidden />
-          <span className="@max-2xl:sr-only">Download</span>
-        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button variant="ghost" size="sm" disabled={pdf.isPending}>
+                {pdf.isPending ? (
+                  <SpinnerGapIcon aria-hidden className="animate-spin" />
+                ) : (
+                  <DownloadSimpleIcon aria-hidden />
+                )}
+                <span className="@max-2xl:sr-only">Download</span>
+              </Button>
+            }
+          />
+          <DropdownMenuContent align="end" className="w-auto min-w-56">
+            <DropdownMenuItem onClick={handleDownload}>
+              <FileTextIcon />
+              Markdown (.md)
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={handleDownloadPdf}>
+              <FilePdfIcon />
+              {pdf.isError ? "PDF (failed, retry)" : "PDF (.pdf)"}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
         {variant === "panel" ? (
           <>
             <Link
