@@ -24,6 +24,8 @@ duckutils-be/target/
 duckutils-be/.mvn/
 
 # Python
+**/__pycache__/
+*.py[cod]
 duckutils-agent/.venv/
 duckutils-agent/__pycache__/
 duckutils-agent/*.egg-info/
