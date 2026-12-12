@@ -18,7 +18,7 @@ use ratatui::{
 };
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
-const CLAUDE_ORANGE: Color = Color::Rgb(233, 30, 99);
+const CLAUDE_ORANGE: Color = Color::Rgb(206, 206, 212);
 const PROMPT_POINTER: &str = "\u{276f}";
 
 // ---------------------------------------------------------------------------
@@ -3023,7 +3023,7 @@ struct KeywordGradient {
 /// Claurst-red gradient for `ultracode` (matches the `/effort` selector's red
 /// theme): the signature red fading into a deeper red. Unchanged.
 const ULTRACODE_GRADIENT: KeywordGradient = KeywordGradient {
-    start: (233, 30, 99),
+    start: (206, 206, 212),
     end: (140, 20, 45),
     dither: false,
 };
@@ -5018,7 +5018,7 @@ mod tests {
         let spans = styled_spans_with_keyword_gradient("ultracode", base);
         let first = spans.first().unwrap().style.fg;
         let last = spans.last().unwrap().style.fg;
-        assert_eq!(first, Some(Color::Rgb(233, 30, 99)));
+        assert_eq!(first, Some(Color::Rgb(206, 206, 212)));
         assert_eq!(last, Some(Color::Rgb(140, 20, 45)));
     }
 

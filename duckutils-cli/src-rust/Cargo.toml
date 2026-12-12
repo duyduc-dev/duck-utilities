@@ -10,7 +10,7 @@ members = [
     "crates/mcp",
     "crates/bridge",
     "crates/cli",
-    # Duckutils downstream addition: separate backend client while TUI integration is pending.
+    # Duckutils downstream addition: the client of the Duckutils backend.
     "crates/duckutils",
     "crates/buddy",
     "crates/plugins",

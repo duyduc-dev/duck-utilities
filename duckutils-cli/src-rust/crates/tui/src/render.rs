@@ -73,7 +73,7 @@ const SPINNER: &[char] = &[
     '\u{00b7}', '\u{2722}', '\u{2733}', '\u{2736}', '\u{273b}', '\u{273d}', '\u{273d}', '\u{273b}',
     '\u{2736}', '\u{2733}', '\u{2722}', '\u{00b7}',
 ];
-const CLAUDE_ORANGE: Color = Color::Rgb(233, 30, 99);
+const CLAUDE_ORANGE: Color = Color::Rgb(206, 206, 212);
 const WELCOME_BOX_HEIGHT: u16 = 9;
 const STATUS_THINKING: &str = "thinking";
 const STATUS_THINKING_ELLIPSIS: &str = "thinking\u{2026}";
@@ -1921,7 +1921,7 @@ fn render_welcome_box(frame: &mut Frame, app: &App, area: Rect) {
         // Too small: fall back to a single line
         let line = Line::from(vec![
             Span::styled(
-                "Claurst ",
+                "Duckutils ",
                 Style::default()
                     .fg(CLAUDE_ORANGE)
                     .add_modifier(Modifier::BOLD),
@@ -1941,7 +1941,7 @@ fn render_welcome_box(frame: &mut Frame, app: &App, area: Rect) {
         height: box_height,
     };
 
-    // Outer border with title "Claurst vX.Y"
+    // Outer border with title "Duckutils vX.Y"
     let accent = app.accent_color;
     let outer_block = Block::default()
         .borders(Borders::ALL)
@@ -1949,7 +1949,7 @@ fn render_welcome_box(frame: &mut Frame, app: &App, area: Rect) {
         .border_style(Style::default().fg(accent))
         .title(Line::from(vec![
             Span::styled(
-                " Claurst ",
+                " Duckutils ",
                 Style::default().fg(accent).add_modifier(Modifier::BOLD),
             ),
             Span::styled(
@@ -2011,7 +2011,7 @@ fn render_welcome_box(frame: &mut Frame, app: &App, area: Rect) {
     )));
     left_lines.push(Line::from(""));
     // Center mascot in left column
-    let mascot_indent = left_w.saturating_sub(11) / 2;
+    let mascot_indent = left_w.saturating_sub(12) / 2;
     let pad = " ".repeat(mascot_indent as usize);
     for cl in &rustle {
         let mut spans = vec![Span::raw(pad.clone())];
@@ -2076,14 +2076,14 @@ fn welcome_banner_lines(app: &App, width: u16) -> Vec<Line<'static>> {
         .filter(|u| !u.is_empty());
     let greeting = match username {
         Some(ref name) => format!("Welcome back, {}!", name),
-        None => "Welcome to Claurst".to_string(),
+        None => "Welcome to Duckutils".to_string(),
     };
 
     // Too narrow for a bordered box: fall back to a single title line + notices.
     if width < 24 {
         let mut lines = vec![Line::from(vec![
             Span::styled(
-                "Claurst ",
+                "Duckutils ",
                 Style::default().fg(accent).add_modifier(Modifier::BOLD),
             ),
             Span::styled(
@@ -2099,14 +2099,14 @@ fn welcome_banner_lines(app: &App, width: u16) -> Vec<Line<'static>> {
     let box_w = width as usize;
     let inner_w = box_w.saturating_sub(4); // "│ " + content + " │"
 
-    // Top border with an embedded title: ╭─ Claurst vX.Y ─…─╮
-    // Span widths: "╭─"=2, " Claurst "=9, "v{ver} "=ver+2, dashes=fill, "╮"=1.
-    let used = 2 + 9 + (APP_VERSION.len() + 2) + 1;
+    // Top border with an embedded title: ╭─ Duckutils vX.Y ─…─╮
+    // Span widths: "╭─"=2, " Duckutils "=11, "v{ver} "=ver+2, dashes=fill, "╮"=1.
+    let used = 2 + 11 + (APP_VERSION.len() + 2) + 1;
     let fill = box_w.saturating_sub(used);
     let top = Line::from(vec![
         Span::styled("\u{256d}\u{2500}", Style::default().fg(accent)),
         Span::styled(
-            " Claurst ",
+            " Duckutils ",
             Style::default().fg(accent).add_modifier(Modifier::BOLD),
         ),
         Span::styled(

@@ -351,7 +351,7 @@ pub fn setup_terminal(mouse_capture: bool) -> io::Result<Terminal<CrosstermBacke
     // and the app keeps assuming it is focused, so it never alerts.
     let _ = execute!(io::stdout(), EnableFocusChange);
 
-    set_terminal_title("\u{1f980} Claurst");
+    set_terminal_title("\u{1f986} Duckutils");
     let backend = CrosstermBackend::new(stdout);
     let terminal = Terminal::new(backend)?;
     Ok(terminal)
@@ -581,8 +581,8 @@ pub fn clear_program_status() {
 /// Format: "🦀 | <topic>" or just "🦀 Claurst" when no topic is set.
 pub fn update_terminal_title(topic: Option<&str>) {
     match topic {
-        Some(t) if !t.is_empty() => set_terminal_title(&format!("\u{1f980} | {}", t)),
-        _ => set_terminal_title("\u{1f980} Claurst"),
+        Some(t) if !t.is_empty() => set_terminal_title(&format!("\u{1f986} | {}", t)),
+        _ => set_terminal_title("\u{1f986} Duckutils"),
     }
 }
 
@@ -1062,7 +1062,7 @@ mod tests {
             .join("");
 
         // The compact banner (title + hint) and the message both render.
-        assert!(rendered.contains("Claurst"));
+        assert!(rendered.contains("Duckutils"));
         assert!(rendered.contains("? for shortcuts"));
         assert!(rendered.contains("hello"));
         // The full welcome box's recent-activity panel must NOT be drawn during

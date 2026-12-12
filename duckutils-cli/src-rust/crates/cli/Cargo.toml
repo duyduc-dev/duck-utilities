@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [[bin]]
-name = "claurst"
+name = "duckutils"
 path = "src/main.rs"
 
 [features]
@@ -12,6 +12,8 @@ default = ["voice"]
 voice = ["claurst-core/voice", "claurst-tui/voice"]
 
 [dependencies]
+duckutils-client = { path = "../duckutils" }
+tempfile = { workspace = true }
 claurst-core = { workspace = true }
 claurst-api = { workspace = true }
 claurst-acp = { workspace = true }
@@ -35,6 +37,7 @@ tokio-util = { workspace = true }
 chrono = { workspace = true }
 reqwest = { workspace = true }
 url = { workspace = true }
+rpassword = "7"
 crossterm = { workspace = true }
 parking_lot = { workspace = true }
 dirs = { workspace = true }
@@ -45,7 +48,6 @@ urlencoding = "2"
 xxhash-rust = { version = "0.8", features = ["xxh64"] }
 
 [dev-dependencies]
-tempfile = { workspace = true }
 futures = { workspace = true }
 
 [target.'cfg(unix)'.dependencies]

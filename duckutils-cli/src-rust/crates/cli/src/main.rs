@@ -13,6 +13,7 @@
 #![allow(clippy::too_many_arguments)]
 
 mod codex_oauth_flow;
+mod duckutils;
 mod headless;
 mod oauth_flow;
 mod prompt_dispatch;
@@ -60,9 +61,9 @@ use tracing_subscriber::{fmt::writer::BoxMakeWriter, EnvFilter};
 
 #[derive(Parser, Debug)]
 #[command(
-    name = "claurst",
+    name = "duckutils --local",
     version = APP_VERSION,
-    about = "Claurst - AI-powered coding assistant",
+    about = "Duckutils legacy local mode (Claurst): runs the agent on this machine with your own provider keys",
     long_about = None,
 )]
 struct Cli {
@@ -320,12 +321,35 @@ fn handle_exit_key(app: &mut claurst_tui::app::App, key: crossterm::event::KeyEv
         _ => false,
     }
 }
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
+fn main() -> anyhow::Result<()> {
+    // Duckutils mode keeps its settings and files apart from an existing Claurst install. This runs before the
+    // runtime has any threads: changing the environment is only safe then.
+    let is_local_mode = std::env::args().nth(1).as_deref() == Some("--local");
+    if !is_local_mode && std::env::var_os("CLAURST_HOME").is_none() {
+        if let Some(home) = dirs::home_dir() {
+            std::env::set_var("CLAURST_HOME", home.join(".duckutils"));
+        }
+    }
+    tokio::runtime::Builder::new_multi_thread().enable_all().build()?.block_on(run())
+}
+
+async fn run() -> anyhow::Result<()> {
+    let mut raw_args: Vec<String> = std::env::args().collect();
+    // Duckutils is the default: the backend runs the agent, so no local provider, hook, plugin, MCP server or
+    // agent loop is started. `--local` is the legacy Claurst mode, kept as an explicit opt-in.
+    let duckutils_backend: Option<Arc<duckutils::Backend>> = if raw_args.get(1).map(String::as_str) == Some("--local") {
+        raw_args.remove(1);
+        None
+    } else {
+        let args = duckutils::Args::parse();
+        let backend = duckutils::connect(&args).await?;
+        // the rest of the startup reads the folder from the options it already has
+        raw_args = vec![raw_args[0].clone(), "--cwd".to_owned(), backend.workspace.display().to_string()];
+        Some(Arc::new(backend))
+    };
     // Fast-path: handle --version before parsing everything
-    let raw_args: Vec<String> = std::env::args().collect();
     if raw_args.iter().any(|a| a == "--version" || a == "-V") {
-        println!("claurst {}", APP_VERSION);
+        println!("duckutils {} (local mode, based on Claurst)", APP_VERSION);
         return Ok(());
     }
 
@@ -409,7 +433,7 @@ async fn main() -> anyhow::Result<()> {
         }
     }
 
-    let cli = Cli::parse();
+    let cli = Cli::parse_from(raw_args);
 
     // Setup logging
     let log_level = if cli.verbose { "debug" } else { "warn" };
@@ -488,8 +512,9 @@ async fn main() -> anyhow::Result<()> {
     config.output_format = cli.output_format.into();
     // --bare implies --no-claude-md: opening an untrusted repo in bare mode
     // must not load or inject AGENTS.md memory files.
-    config.disable_claude_mds = cli.no_claude_md || cli.bare;
-    if cli.bare {
+    let bare = cli.bare || duckutils_backend.is_some();
+    config.disable_claude_mds = cli.no_claude_md || bare;
+    if bare {
         // Bare mode runs no event hooks. Drop any hooks resolved from
         // settings, and refuse plugin hooks for the whole process (a plugin
         // reload must not add them back), so `run_hooks` has nothing to run.
@@ -525,6 +550,16 @@ async fn main() -> anyhow::Result<()> {
         config.permission_mode = PermissionMode::BypassPermissions;
     } else {
         config.permission_mode = cli.permission_mode.into();
+    }
+    if duckutils_backend.is_some() {
+        // The server is not trusted: every edit and every command is asked for, each time. Nothing the user or a
+        // repository saved earlier may allow, or run, anything here.
+        config.permission_mode = PermissionMode::Default;
+        config.yolo_mode = false;
+        config.allowed_tools.clear();
+        config.disallowed_tools.clear();
+        config.mcp_servers.clear();
+        config.status_line = None;
     }
     config.additional_dirs = cli.add_dir.clone();
     // --allowed-tools / --disallowed-tools extend the configured lists for
@@ -685,7 +720,11 @@ async fn main() -> anyhow::Result<()> {
     // their respective environment variables or auth store entries are found.
     let provider_registry = claurst_api::ProviderRegistry::from_config(&config, client_config);
 
-    let bridge_config = resolve_bridge_config(&settings, &api_key, use_bearer_auth, is_headless);
+    let bridge_config = if duckutils_backend.is_some() {
+        None
+    } else {
+        resolve_bridge_config(&settings, &api_key, use_bearer_auth, is_headless)
+    };
     if let Some(cfg) = bridge_config.as_ref() {
         info!(
             server_url = %cfg.server_url,
@@ -696,13 +735,16 @@ async fn main() -> anyhow::Result<()> {
 
     // Approvals saved "for this project" live under the claurst home, keyed
     // by the repository root (or the working directory outside a repo).
-    let mut permission_manager =
+    let mut permission_manager = if duckutils_backend.is_some() {
+        PermissionManager::new(PermissionMode::Default, &claurst_core::config::Settings::default())
+    } else {
         PermissionManager::new(config.permission_mode.clone(), &settings).with_project_store(
             claurst_core::permissions::project_approvals_path(
                 &claurst_core::config::Settings::config_dir(),
                 &claurst_core::permissions::approvals_project_root(&cwd),
             )
-        );
+        )
+    };
     permission_manager.sync_config(&config);
     let permission_manager = Arc::new(std::sync::Mutex::new(permission_manager));
 
@@ -727,7 +769,7 @@ async fn main() -> anyhow::Result<()> {
     // Bare mode skips plugin discovery entirely and uses an empty registry so
     // no plugin commands, hooks, or MCP servers are loaded from an untrusted
     // repo. Downstream code still works against the empty registry.
-    let plugin_registry = if cli.bare {
+    let plugin_registry = if bare {
         claurst_plugins::PluginRegistry::new()
     } else {
         claurst_plugins::load_plugins(&cwd, &[]).await
@@ -918,18 +960,21 @@ async fn main() -> anyhow::Result<()> {
     // walks the filesystem and may `git clone` skills.urls, so it runs on the
     // blocking pool. Headless runs wait for it here; the TUI starts at once
     // and installs the result when it arrives (see `run_interactive`).
-    let skill_discovery = {
-        let cwd = cwd.clone();
-        let skills_config = config.skills.clone();
-        tokio::task::spawn_blocking(move || { claurst_core::SkillRegistry::discover(&cwd, &skills_config)
-        })
-    };
-    let skill_discovery = if is_headless {
-        let registry = skill_discovery.await.context("Skill discovery failed")?;
-        query_config.available_skills = registry.listings();
+    let skill_discovery = if duckutils_backend.is_some() {
         None
     } else {
-        Some(skill_discovery)
+        let cwd = cwd.clone();
+        let skills_config = config.skills.clone();
+        Some(tokio::task::spawn_blocking(move || { claurst_core::SkillRegistry::discover(&cwd, &skills_config)
+        }))
+    };
+    let skill_discovery = match (is_headless, skill_discovery) {
+        (true, Some(discovery)) => {
+            let registry = discovery.await.context("Skill discovery failed")?;
+            query_config.available_skills = registry.listings();
+            None
+        }
+        (_, discovery) => discovery,
     };
     if let Some(tokens) = cli.thinking {
         query_config.thinking_budget = Some(tokens);
@@ -998,13 +1043,15 @@ async fn main() -> anyhow::Result<()> {
         let snapshot = query_config.clone();
         Arc::new(move || tools_for_session(manager_cell.read().clone(), &snapshot))
     };
-    claurst_query::start_cron_scheduler(
-        client.clone(),
-        cron_tool_list,
-        tool_ctx.clone(),
-        query_config.clone(),
-        cron_cancel.clone(),
-    );
+    if duckutils_backend.is_none() {
+        claurst_query::start_cron_scheduler(
+            client.clone(),
+            cron_tool_list,
+            tool_ctx.clone(),
+            query_config.clone(),
+            cron_cancel.clone(),
+        );
+    }
 
     // --print mode (headless)
     let result = if is_headless {
@@ -1044,7 +1091,7 @@ async fn main() -> anyhow::Result<()> {
             cli.resume
                 .or_else(|| cli.continue_session.then(|| "__last__".to_string())),
             bridge_config,
-            has_credentials,
+            has_credentials || duckutils_backend.is_some(),
             model_registry,
             use_bearer_auth,
             user_question_rx,
@@ -1052,6 +1099,7 @@ async fn main() -> anyhow::Result<()> {
             mcp_project_root,
             skill_discovery,
             cron_manager_cell,
+            duckutils_backend,
         )
         .await
     };
@@ -1883,11 +1931,17 @@ async fn run_headless(
 /// entry, since the running loop owns the history until it finishes. A
 /// failure (for example the session being open in another process) is
 /// logged; the session stays usable in memory.
+/// False in Duckutils mode: the conversation lives on the server, and no copy of it is written here.
+static LOCAL_SESSIONS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
 fn persist_live_session(
     journal: &claurst_core::session_journal::SessionJournal,
     session: &mut claurst_core::history::ConversationSession,
     query_running: bool,
 ) {
+    if !LOCAL_SESSIONS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let result = if query_running {
         journal.record_meta(session)
     } else {
@@ -1898,7 +1952,21 @@ fn persist_live_session(
     }
 }
 
+/// The dialog for a permission request. With `once_only` (Duckutils mode) the only answers are "allow once" and
+/// "deny": a server must never be able to be allowed for the session or for good.
 fn permission_request_from_core(
+    pending: &claurst_tools::PendingPermissionRequest,
+    once_only: bool,
+) -> claurst_tui::dialogs::PermissionRequest {
+    let mut request = permission_dialog(pending);
+    if once_only {
+        request.options.retain(|option| matches!(option.key, 'y' | 'n'));
+        request.selected_option = 0;
+    }
+    request
+}
+
+fn permission_dialog(
     pending: &claurst_tools::PendingPermissionRequest,
 ) -> claurst_tui::dialogs::PermissionRequest {
     let reason = pending.reason.clone();
@@ -2048,6 +2116,8 @@ async fn run_interactive(
     // updated when the MCP runtime is rebuilt so cron tasks resolve fresh
     // tool lists, including MCP tools from late-connecting servers.
     cron_manager_cell: Arc<parking_lot::RwLock<Option<Arc<claurst_mcp::McpManager>>>>,
+    // Some in Duckutils mode: the backend answers every turn.
+    duckutils_backend: Option<Arc<duckutils::Backend>>,
 ) -> anyhow::Result<()> {
     use claurst_bridge::{BridgeOutbound, TuiBridgeEvent};
     use claurst_commands::{execute_command, CommandContext, CommandResult};
@@ -2061,6 +2131,9 @@ async fn run_interactive(
     use tokio::sync::mpsc;
     use tokio_util::sync::CancellationToken;
 
+    if duckutils_backend.is_some() {
+        LOCAL_SESSIONS.store(false, std::sync::atomic::Ordering::Relaxed);
+    }
     let mut client = client;
     let mut model_registry = model_registry;
     let mut tool_ctx = tool_ctx;
@@ -2182,6 +2255,10 @@ async fn run_interactive(
     app.switch_session_input(&session.id, &session.id, command_queue.pending_user_messages());
     app.current_session_id = Some(session.id.clone());
     app.session_title = session.title.clone();
+    if let Some(backend) = &duckutils_backend {
+        app.model_name = format!("Duckutils/{}", backend.model());
+        app.current_session_id = Some(backend.conversation());
+    }
     // Propagate the startup auth mode into cost reporting: a Claude Pro/Max
     // OAuth session must report zero cost (issue #499).
     app.anthropic_bearer_auth = anthropic_bearer_auth;
@@ -2267,7 +2344,7 @@ async fn run_interactive(
     // TUI session (opencode-style: refresh now, then every ~60 min, gated by a
     // 5-min TTL). The fetched JSON is saved as a cache file; the App reloads it
     // from disk whenever the /model picker opens. Non-blocking.
-    {
+    if duckutils_backend.is_none() {
         spawn_models_cache_refresh_loop();
     }
 
@@ -2283,6 +2360,9 @@ async fn run_interactive(
         app.attach_mcp_manager(manager);
     }
     app.replace_messages(initial_messages.clone());
+    if let Some(backend) = &duckutils_backend {
+        backend.restore_history(&mut app);
+    }
 
     // Home directory warning: mirror TS feedConfigs.tsx warningText
     let home_dir = dirs::home_dir();
@@ -2356,10 +2436,14 @@ async fn run_interactive(
     // bar row. Configured via settings.json `statusLine`. The command receives
     // session data as JSON on stdin and is polled at `pollIntervalMs` (default 5s).
     // Backward compat: CLAUDE_STATUS_COMMAND env var is also checked.
-    let status_cmd_cfg = live_config.status_line.as_ref().map(|s|
-        (s.command.clone(), s.poll_interval_ms.unwrap_or(5000))).or_else(|| {
-        std::env::var("CLAUDE_STATUS_COMMAND").ok().map(|c| (c, 500))
-    });
+    let status_cmd_cfg = if duckutils_backend.is_some() {
+        None
+    } else {
+        live_config.status_line.as_ref().map(|s|
+            (s.command.clone(), s.poll_interval_ms.unwrap_or(5000))).or_else(|| {
+            std::env::var("CLAUDE_STATUS_COMMAND").ok().map(|c| (c, 500))
+        })
+    };
     let (status_cmd_tx, mut status_cmd_rx) = mpsc::channel::<String>(4);
     // Shared session payload for the polling task (refreshed from the main
     // loop). Seeded with an empty object so the first run has valid JSON.
@@ -2450,7 +2534,7 @@ async fn run_interactive(
     // credentials so both relay tasks can POST/poll the /api/bridge/sessions API.
     let mut bridge_session_info: Option<std::sync::Arc<claurst_bridge::BridgeSessionInfo>> = None;
 
-    let mut messages = initial_messages;
+    let mut messages = if duckutils_backend.is_some() { app.messages.clone() } else { initial_messages };
     let mut cmd_ctx = CommandContext {
         config: live_config,
         cost_tracker: cost_tracker.clone(),
@@ -2486,11 +2570,14 @@ async fn run_interactive(
 
     // Background update check: spawned once at startup; result delivered via channel.
     let (update_tx, mut update_rx) = tokio::sync::mpsc::channel::<Option<String>>(1);
-    tokio::spawn(async move {
-        let info = claurst_core::check_for_updates().await;
-        let version = info.map(|i| i.latest_version);
-        let _ = update_tx.send(version).await;
-    });
+    // (Claurst's own releases mean nothing to Duckutils mode.)
+    if duckutils_backend.is_none() {
+        tokio::spawn(async move {
+            let info = claurst_core::check_for_updates().await;
+            let version = info.map(|i| i.latest_version);
+            let _ = update_tx.send(version).await;
+        });
+    }
 
     // Device code / OAuth auth channel — background tasks send events here
     // so the main loop can update the device_auth_dialog state.
@@ -2764,6 +2851,66 @@ async fn run_interactive(
                                 claurst_tui::input::parse_slash_command(&input);
                             let cmd_name = cmd_name.to_string();
                             let cmd_args = cmd_args.to_string();
+
+                            if let Some(backend) = duckutils_backend.as_ref() {
+                                use duckutils::commands::{route, Route};
+                                match route(&cmd_name, &cmd_args) {
+                                    Route::Ui => {}
+                                    Route::NewConversation => {
+                                        match backend.new_conversation().await {
+                                            Ok(id) => {
+                                                messages.clear();
+                                                app.replace_messages(Vec::new());
+                                                app.context_used_tokens = 0;
+                                                session.messages.clear();
+                                                session.updated_at = chrono::Utc::now();
+                                                app.current_session_id = Some(id.clone());
+                                                app.status_message = Some(format!("New conversation {id}"));
+                                            }
+                                            Err(error) => {
+                                                app.status_message = Some(format!("Could not start a conversation: {error:#}"));
+                                            }
+                                        }
+                                        continue;
+                                    }
+                                    Route::Model(wanted) => {
+                                        app.status_message = Some(if wanted.is_empty() {
+                                            let current = backend.model();
+                                            let list: Vec<String> = backend
+                                                .models
+                                                .iter()
+                                                .map(|m| if m.id == current { format!("{} (current)", m.id) } else { m.id.clone() })
+                                                .collect();
+                                            format!("Models: {}. Use /model <id> to switch.", list.join(", "))
+                                        } else {
+                                            match backend.set_model(&wanted) {
+                                                Ok(()) => {
+                                                    app.model_name = format!("Duckutils/{wanted}");
+                                                    format!("Model: {wanted}")
+                                                }
+                                                Err(error) => error.to_string(),
+                                            }
+                                        });
+                                        continue;
+                                    }
+                                    Route::Status => {
+                                        app.status_message = Some(format!(
+                                            "Duckutils {} · model {} · conversation {} · workspace {}",
+                                            backend.api_url,
+                                            backend.model(),
+                                            backend.conversation(),
+                                            backend.workspace.display()
+                                        ));
+                                        continue;
+                                    }
+                                    Route::Refused => {
+                                        app.status_message = Some(format!(
+                                            "/{cmd_name} is not available in Duckutils: the assistant runs on the server."
+                                        ));
+                                        continue;
+                                    }
+                                }
+                            }
 
                             // ── Step 1: TUI-layer intercept (overlays, toggles) ────────
                             // Run first so we know whether a UI overlay opened, which
@@ -3497,7 +3644,22 @@ async fn run_interactive(
                         let client_clone = client.clone();
 
                         let skill_listings = skill_listings.clone();
+                        let backend_turn = duckutils_backend.clone();
                         let handle = tokio::spawn(async move {
+                            if let Some(backend) = backend_turn {
+                                let mut msgs = msgs_arc_clone.lock().await.clone();
+                                let outcome = duckutils::turn::run_turn(
+                                    backend,
+                                    &mut msgs,
+                                    tools_arc_clone.as_slice(),
+                                    &ctx_clone,
+                                    tx,
+                                    ct,
+                                )
+                                .await;
+                                *msgs_arc_clone.lock().await = msgs;
+                                return outcome;
+                            }
                             qcfg.available_skills = session_skill_listings(skill_listings).await;
                             let mut msgs = msgs_arc_clone.lock().await.clone();
                             let outcome = claurst_query::run_query_loop(
@@ -3625,6 +3787,10 @@ async fn run_interactive(
                     }
 
                     app.handle_key_event(key);
+                    if duckutils_backend.is_some() {
+                        app.config.permission_mode = PermissionMode::Default;
+                        app.config.yolo_mode = false;
+                    }
                     cmd_ctx.config = app.config.clone();
                     tool_ctx.config = app.config.clone();
                     if let Some(manager) = tool_ctx.permission_manager.as_ref() {
@@ -3737,7 +3903,7 @@ async fn run_interactive(
                 // answer "run outside the sandbox" (#470).
                 if pending.request.tool_name == claurst_tools::sandbox::SANDBOX_ESCALATION_TOOL {
                     let tool_use_id = pending.tool_use_id.clone();
-                    app.permission_request = Some(permission_request_from_core(&pending));
+                    app.permission_request = Some(permission_request_from_core(&pending, duckutils_backend.is_some()));
                     pending_permissions.lock().waiting.insert(tool_use_id, pending);
                     break;
                 }
@@ -3761,7 +3927,7 @@ async fn run_interactive(
                 match reevaluated {
                     Some(claurst_core::permissions::PermissionDecision::Ask { .. }) | None => {
                         let tool_use_id = pending.tool_use_id.clone();
-                        app.permission_request = Some(permission_request_from_core(&pending));
+                        app.permission_request = Some(permission_request_from_core(&pending, duckutils_backend.is_some()));
                         pending_permissions.lock().waiting.insert(tool_use_id, pending);
                         break;
                     }
@@ -4664,7 +4830,7 @@ async fn run_interactive(
                 persist_live_session(&session_journal, &mut session, false);
 
                 // Also index into SQLite for /search support
-                {
+                if LOCAL_SESSIONS.load(std::sync::atomic::Ordering::Relaxed) {
                     let db_path = claurst_core::config::Settings::config_dir().join("sessions.db");
                     if let Ok(store) = claurst_core::SqliteSessionStore::open(&db_path) {
                         let _ = store.save_session(
@@ -4718,12 +4884,22 @@ async fn run_interactive(
         // request of the last turn, or a background task's completion notice —
         // starts a turn that delivers it. The loop drains the queue before its
         // first request and reports it through `QueryEvent::InputInjected`.
-        if current_query.is_none()
+        let mut wake_with_queue = current_query.is_none()
             && !app.is_streaming
             && !app.pending_auto_submit
             && !app.any_modal_open()
-            && !command_queue.is_empty()
-        {
+            && !command_queue.is_empty();
+        if wake_with_queue && duckutils_backend.is_some() {
+            // the backend has no queue to drain: the text typed during the last turn is sent as a new message
+            let injected = claurst_query::drain_command_queue(&command_queue);
+            wake_with_queue = !injected.is_empty();
+            for message in injected {
+                app.push_message(message.clone());
+                messages.push(message);
+            }
+            session.messages = messages.clone();
+        }
+        if wake_with_queue {
             app.is_streaming = true;
             app.streaming_text.clear();
             let ct = CancellationToken::new();
@@ -4746,7 +4922,22 @@ async fn run_interactive(
             let tx = event_tx.clone();
             let client_clone = client.clone();
             let skill_listings = skill_listings.clone();
+            let backend_turn = duckutils_backend.clone();
             let handle = tokio::spawn(async move {
+                if let Some(backend) = backend_turn {
+                    let mut msgs = msgs_arc_clone.lock().await.clone();
+                    let outcome = duckutils::turn::run_turn(
+                        backend,
+                        &mut msgs,
+                        tools_arc_clone.as_slice(),
+                        &ctx_clone,
+                        tx,
+                        ct,
+                    )
+                    .await;
+                    *msgs_arc_clone.lock().await = msgs;
+                    return outcome;
+                }
                 qcfg.available_skills = session_skill_listings(skill_listings).await;
                 let mut msgs = msgs_arc_clone.lock().await.clone();
                 let outcome = claurst_query::run_query_loop(

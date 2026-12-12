@@ -236,7 +236,7 @@ fn add_anchors(
     // native role values, so the role loop's exact matches miss them.
     fg_remap.insert(Color::Rgb(235, 235, 240), text); // CLAURST_TEXT
     fg_remap.insert(Color::Rgb(110, 110, 118), disabled); // CLAURST_MUTED
-    fg_remap.insert(Color::Rgb(233, 30, 99), accent); // CLAURST_ACCENT
+    fg_remap.insert(Color::Rgb(206, 206, 212), accent); // CLAURST_ACCENT
 
     bg_remap.insert(Color::Black, bg);
     bg_remap.insert(Color::Reset, bg);
@@ -446,7 +446,7 @@ fn native_palette() -> Theme {
         "default",
         BTreeMap::from([
             (ThemeColor::Background, Color::Black),
-            (ThemeColor::Accent, Color::Rgb(233, 30, 99)),
+            (ThemeColor::Accent, Color::Rgb(206, 206, 212)),
             (ThemeColor::SecondaryAccent, Color::Cyan),
             (ThemeColor::Error, Color::Rgb(255, 87, 51)),
             (ThemeColor::Success, Color::Rgb(76, 175, 80)),
@@ -777,7 +777,7 @@ mod tests {
 
         // Foreground: native role colors plus the wide anchors.
         assert_eq!(
-            snapshot.fg_remap.get(&Color::Rgb(233, 30, 99)),
+            snapshot.fg_remap.get(&Color::Rgb(206, 206, 212)),
             Some(&Color::Rgb(136, 192, 208)) // native accent -> nord accent
         );
         assert_eq!(

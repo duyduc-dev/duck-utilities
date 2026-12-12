@@ -12,7 +12,7 @@ use ratatui::widgets::{Block, Borders, Clear, Paragraph, Widget};
 use ratatui::Frame;
 use unicode_width::UnicodeWidthStr;
 
-pub const CLAURST_ACCENT: Color = Color::Rgb(233, 30, 99);
+pub const CLAURST_ACCENT: Color = Color::Rgb(206, 206, 212);
 pub const CLAURST_PANEL_BG: Color = Color::Rgb(20, 20, 28);
 pub const CLAURST_PANEL_BORDER: Color = Color::Rgb(72, 72, 80);
 pub const CLAURST_TEXT: Color = Color::Rgb(235, 235, 240);

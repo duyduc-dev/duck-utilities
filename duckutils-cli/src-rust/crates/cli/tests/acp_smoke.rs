@@ -1,18 +1,18 @@
-//! End-to-end smoke test: spawn the `claurst` binary in ACP mode, send a
+//! End-to-end smoke test: spawn the `duckutils` binary in its legacy local mode (`--local`) with ACP, send a
 //! short JSON-RPC conversation over its stdin, and verify the responses on
 //! stdout match what the Agent Client Protocol spec mandates.
 //!
 //! This guards the wire-format and capability surface that registry-listed
 //! ACP clients (Zed, Neovim, JetBrains, …) rely on. Runs against the
 //! debug binary produced by `cargo build` — Cargo provides the path via
-//! `CARGO_BIN_EXE_claurst`.
+//! `CARGO_BIN_EXE_duckutils`.
 
 use std::io::Write;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
 fn binary_path() -> String {
-    env!("CARGO_BIN_EXE_claurst").to_string()
+    env!("CARGO_BIN_EXE_duckutils").to_string()
 }
 
 /// A fresh scratch directory for `CLAURST_HOME`, so the smoke test neither
@@ -31,7 +31,7 @@ fn scratch_home() -> std::path::PathBuf {
 fn run_with_input(stdin: &str, timeout: Duration) -> (String, String) {
     let scratch_home = scratch_home();
     let mut child = Command::new(binary_path())
-        .arg("acp")
+        .args(["--local", "acp"])
         .env("CLAURST_HOME", &scratch_home)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

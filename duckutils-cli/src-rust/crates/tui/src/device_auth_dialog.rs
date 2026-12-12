@@ -172,7 +172,7 @@ pub fn render_device_auth_dialog(
         return;
     }
 
-    let pink = Color::Rgb(233, 30, 99);
+    let pink = Color::Rgb(206, 206, 212);
     let dim = Color::Rgb(90, 90, 90);
     let dialog_bg = CLAURST_PANEL_BG;
     let green = Color::Rgb(80, 200, 120);

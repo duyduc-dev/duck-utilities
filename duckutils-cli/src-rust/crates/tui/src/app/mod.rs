@@ -668,8 +668,8 @@ pub struct App {
     pub exit_key_sequence_start: Option<char>,
 }
 
-/// Accent color for build mode (default pink).
-pub const ACCENT_BUILD: Color = Color::Rgb(233, 30, 99);
+/// Accent color for build mode (neutral light gray, like the Duckutils logo).
+pub const ACCENT_BUILD: Color = Color::Rgb(206, 206, 212);
 
 /// Accent color for plan mode (blue).
 pub const ACCENT_PLAN: Color = Color::Rgb(66, 135, 245);

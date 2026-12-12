@@ -56,7 +56,7 @@ impl ColorPalette {
             action: Color::Cyan,
             disabled: Color::DarkGray,
             accent: Color::Cyan,
-            secondary_accent: Color::Rgb(233, 30, 99), // Magenta
+            secondary_accent: Color::Rgb(206, 206, 212), // Neutral
             text_light: Color::White,
             text_dark: Color::Black,
             border: Color::DarkGray,
