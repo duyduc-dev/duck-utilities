@@ -144,3 +144,20 @@ def test_ask_user_with_one_real_option_fails_and_the_reply_goes_on():
 
     assert asked == []
     assert answer == "I will decide."
+
+
+def test_the_models_reasoning_is_sent_as_thinking_events_and_not_as_the_answer():
+    model = Model(
+        AIMessageChunk(
+            content=[
+                {"type": "thinking", "thinking": "Add them: 2 + 3."},
+                {"type": "text", "text": "5"},
+            ],
+        )
+    )
+
+    answer, events = run(model)
+
+    assert answer == "5"
+    assert ("thinking", {"step_id": "s", "text": "Add them: 2 + 3."}) in events
+    assert all(fields.get("text") != "Add them: 2 + 3." for kind, fields in events if kind == "token")

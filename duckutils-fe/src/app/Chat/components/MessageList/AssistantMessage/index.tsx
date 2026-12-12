@@ -43,6 +43,7 @@ export function AssistantMessage({
   const streaming = isWriting(message);
   const note = NOTES[message.status];
   const calls = message.toolCalls ?? [];
+  const thinking = message.thinking ?? "";
   const artifacts = message.artifacts ?? [];
   const hasContent = message.content.length > 0;
   const images = message.attachments.filter((attachment) => attachment.kind === "image");
@@ -55,8 +56,8 @@ export function AssistantMessage({
   return (
     <div className="flex items-start">
       <div className="flex min-w-0 flex-1 flex-col gap-3">
-        {calls.length > 0 || (streaming && !hasContent) ? (
-          <Thinking calls={calls} active={streaming} hasContent={hasContent} />
+        {calls.length > 0 || thinking || (streaming && !hasContent) ? (
+          <Thinking calls={calls} thinking={thinking} active={streaming} hasContent={hasContent} />
         ) : null}
         {hasContent ? <Markdown onOpenFile={onOpenFile}>{message.content}</Markdown> : null}
         {message.question && !streaming ? (

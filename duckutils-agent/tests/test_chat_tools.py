@@ -174,7 +174,7 @@ def make_service(monkeypatch, fake_model, supports_tools=True, settings=SETTINGS
         catalog = ModelCatalog(additional_models=[catalog_model(supports_tools)])
 
     monkeypatch.setattr(run_module.JobRecorder, "start", start)
-    monkeypatch.setattr(reply_module, "get_llm", lambda settings, model=None: fake_model)
+    monkeypatch.setattr(reply_module, "get_llm", lambda settings, model=None, thinking=False: fake_model)
     return ChatRunService(AppDeps(settings=settings, llm=LLM()), settings)
 
 
@@ -993,3 +993,52 @@ def test_without_documents_in_the_conversation_the_model_gets_no_document_tools(
 
     assert model.tools == ["calculator"]
     assert "Documents of this conversation" not in model.seen[0].content
+
+
+def test_the_model_is_asked_to_think_and_called_again_without_it_when_it_refuses():
+    asked = []
+
+    class Refuses:
+        def __init__(self, thinking):
+            self.thinking = thinking
+
+        def bind_tools(self, tools):
+            return self
+
+        async def astream(self, messages):
+            if self.thinking:
+                raise RuntimeError("thinking is not supported by this model")
+            yield AIMessageChunk(content="plain answer")
+
+    def get_llm(settings, model=None, thinking=False):
+        asked.append(thinking)
+        return Refuses(thinking)
+
+    reply_module.get_llm, original = get_llm, reply_module.get_llm
+    try:
+        service = reply_module.ChatReplyService(
+            llm=SimpleNamespace(
+                catalog=SimpleNamespace(resolve=lambda model_id: asyncio.sleep(0, catalog_model(True)))
+            ),
+            settings=SETTINGS,
+        )
+        answer = asyncio.run(
+            service.answer_with_tools(
+                [{"role": "user", "content": "2+2?"}],
+                None,
+                config={"configurable": {"emit": lambda *args, **kwargs: None}},
+                step_id="s",
+            )
+        )
+    finally:
+        reply_module.get_llm = original
+
+    assert answer == "plain answer"
+    assert asked == [True, False]
+
+
+def test_thinking_is_on_by_default_and_the_system_prompt_asks_for_detail():
+    from src.agents.chat.prompts.system import SYSTEM_PROMPT
+
+    assert Settings().chat_thinking_budget_tokens > 0
+    assert "Explain the reasoning" in SYSTEM_PROMPT

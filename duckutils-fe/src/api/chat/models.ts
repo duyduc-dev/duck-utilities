@@ -46,6 +46,8 @@ export interface ChatMessage {
   toolCalls?: ToolCall[];
   /** Documents this reply made or changed. */
   artifacts?: ArtifactRef[];
+  /** What the model reasoned while writing this reply. Shown live; the server does not save it. */
+  thinking?: string;
   /** Set when the reply ended by asking the user to choose; the choice is the next message. */
   question?: ChatQuestion | null;
 }
@@ -88,6 +90,7 @@ export type ChatEvent =
       progress?: { total: number; completed: number; failed: number; pending: number } | null;
       outcome?: string | null;
     }
+  | { type: "thinking"; text: string }
   | { type: "artifact"; artifact: ArtifactRef }
   | { type: "question"; question: string; options: string[] }
   | { type: "completed"; assistantMessage: ChatMessage }

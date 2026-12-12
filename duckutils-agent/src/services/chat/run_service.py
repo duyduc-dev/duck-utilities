@@ -130,6 +130,8 @@ class ChatRunService:
             # the pieces of the reply are the user's text: they are sent, never logged
             if type_ == EventType.TOKEN:
                 events.put_nowait(("delta", {"text": fields["text"]}))
+            elif type_ == EventType.THINKING:
+                events.put_nowait(("thinking", {"text": fields["text"]}))
             elif type_ == EventType.TOOL_CALL:
                 events.put_nowait(
                     (

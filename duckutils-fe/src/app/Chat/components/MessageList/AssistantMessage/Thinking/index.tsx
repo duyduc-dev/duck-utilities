@@ -8,19 +8,23 @@ import { ThinkingSteps } from "./ThinkingSteps";
 
 interface ThinkingProps {
   calls: ToolCall[];
+  /** The model's reasoning so far, if it gave any. */
+  thinking: string;
   /** The reply is still being written. */
   active: boolean;
   /** Text has started to come: "Thinking" no longer applies when there is nothing else to show. */
   hasContent: boolean;
 }
 
-export function Thinking({ calls, active, hasContent }: ThinkingProps) {
+export function Thinking({ calls, thinking, active, hasContent }: ThinkingProps) {
   // null: follow the default; a click on the header decides from then on
   const [pinned, setPinned] = useState<boolean | null>(null);
 
   const hasSteps = calls.some((call) => call.steps?.length);
-  const canOpen = calls.length > 0;
-  const open = pinned ?? (active && hasSteps);
+  const hasReasoning = thinking.length > 0;
+  const canOpen = calls.length > 0 || hasReasoning;
+  // the reasoning is open while it is the only thing there is to read
+  const open = pinned ?? (active && (hasSteps || (hasReasoning && !hasContent)));
   const summary = buildSummary(calls, active, hasContent);
   const animated = isThinkingAnimated(calls, active, hasContent);
 
@@ -42,7 +46,12 @@ export function Thinking({ calls, active, hasContent }: ThinkingProps) {
           />
         ) : null}
       </button>
-      {open ? <ThinkingSteps calls={calls} active={active} /> : null}
+      {open && hasReasoning ? (
+        <p className="max-h-72 overflow-y-auto border-l-2 pl-3 text-xs/relaxed whitespace-pre-wrap">
+          {thinking}
+        </p>
+      ) : null}
+      {open && calls.length > 0 ? <ThinkingSteps calls={calls} active={active} /> : null}
     </div>
   );
 }

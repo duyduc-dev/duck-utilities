@@ -267,14 +267,27 @@ class ChatReplyService:
             )
             messages.append(message_class(content=content))
 
-        return await run_tool_loop(
-            get_llm(self.settings, model=info.name),
-            messages,
-            tools,
-            config=config,
-            step_id=step_id,
-            max_iterations=self.settings.chat_max_tool_rounds,
-        )
+        async def run(thinking: bool) -> str:
+            return await run_tool_loop(
+                get_llm(self.settings, model=info.name, thinking=thinking),
+                messages,
+                tools,
+                config=config,
+                step_id=step_id,
+                max_iterations=self.settings.chat_max_tool_rounds,
+            )
+
+        if not self.settings.chat_thinking_budget_tokens:
+            return await run(thinking=False)
+
+        try:
+            return await run(thinking=True)
+        except Exception as exc:
+            # a model behind the proxy that does not take the thinking setting: answer without it
+            if "thinking" not in str(exc).lower():
+                raise
+            logger.warning("thinking_refused", model=info.name, error=str(exc)[:200])
+            return await run(thinking=False)
 
     async def stream(
         self, messages: list[dict], model_id: str | None

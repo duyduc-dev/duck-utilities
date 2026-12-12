@@ -23,6 +23,7 @@ export function buildSummary(calls: ToolCall[], active: boolean, hasContent: boo
   const runningCall = active ? calls.find((call) => call.status === "running") : undefined;
   if (runningCall) return labelOf(runningCall, true);
   if (active && !hasContent) return "Thinking";
+  if (calls.length === 0) return "Thought it through";
   if (calls.length === 1) return labelOf(calls[0], false);
   return `Used ${calls.length} tools`;
 }

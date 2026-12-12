@@ -124,6 +124,18 @@ class Settings(BaseSettings):
         ge=1,
     )
 
+    # Extended thinking of the chat model: tokens it may use to reason before it answers; 0 = off.
+    # A model that refuses the setting is called again without it.
+    chat_thinking_budget_tokens: int = Field(
+        default=6000,
+        ge=0,
+    )
+    # Most tokens of one answer, on top of the thinking budget
+    chat_max_output_tokens: int = Field(
+        default=8000,
+        ge=1,
+    )
+
     # Easter egg: the photo sent when someone asks who Duc's girlfriend is (not in git)
     easter_egg_image_path: str = "assets/san.jpg"
 

@@ -8,7 +8,7 @@ from langchain_core.messages import BaseMessage, HumanMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 
-from src.agents.common.llm import message_text
+from src.agents.common.llm import message_text, thinking_text
 from src.agents.common.progress import get_emit
 from src.core.events import EventType
 from src.core.logging import get_logger
@@ -59,6 +59,9 @@ async def run_tool_loop(
         ai = None
         async for chunk in runnable.astream(messages):
             ai = chunk if ai is None else ai + chunk
+            reasoning = thinking_text(chunk.content)
+            if reasoning:
+                emit(EventType.THINKING, step_id=step_id, text=reasoning)
             text = message_text(chunk.content)
             if text:
                 emit(EventType.TOKEN, step_id=step_id, text=text)

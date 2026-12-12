@@ -174,6 +174,12 @@ export function applyEvent(messages: ChatMessage[], event: ChatEvent): ChatMessa
             }
           : message,
       );
+    case "thinking":
+      return messages.map((message) =>
+        message.status === "streaming"
+          ? { ...message, thinking: (message.thinking ?? "") + event.text }
+          : message,
+      );
     case "question":
       return messages.map((message) =>
         message.status === "streaming"
