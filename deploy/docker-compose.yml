@@ -6,7 +6,9 @@
 #       3100 frontend, 8180 backend, 8182 free-claude-code, 5434 database (tunnel only)
 #       (3000, 8080, 5432 belong to another project)
 #   - the agent publishes no port: the services reach each other by name
-#     (be -> agent:8002, agent -> be:8080, agent -> fcc:8082, both -> db:5432)
+#     (be -> agent:8002, agent -> be:8080, agent -> fcc:8082, agent -> browser:8003, both -> db:5432)
+#   - the browser opens web pages chosen by a model, so it sits alone on its own network with the agent:
+#     it cannot reach the database, the backend or the proxy
 name: duckutils
 
 x-restart: &restart
@@ -30,6 +32,8 @@ x-agent-env: &agent-env
   FREE_CLAUDE_CODE_BASE_URL: http://fcc:8082
   FREE_CLAUDE_CODE_API_KEY: ${FCC_PROXY_TOKEN:?set FCC_PROXY_TOKEN in .env}
   FREE_CLAUDE_CODE_MODEL: ${FREE_CLAUDE_CODE_MODEL:-openai/gpt-6.1-terra}
+  BROWSER_SERVICE_URL: http://browser:8003
+  BROWSER_SERVICE_API_KEY: ${BROWSER_API_KEY:?set BROWSER_API_KEY in .env}
   CORS_ALLOW_ORIGINS: https://duckutils.wcvmjs.com
 
 services:
@@ -98,6 +102,30 @@ services:
       - "127.0.0.1:8180:8080"
     mem_limit: 700m
 
+  # Opens web pages in headless Chromium for the agent's fetch_url tool. The pages are untrusted:
+  # its own network (no database, backend or proxy), no privileges, a read-only filesystem, and limits.
+  browser:
+    image: ghcr.io/duyduc-dev/duckutils-browser:latest
+    container_name: duckutils-browser
+    <<: *restart
+    environment:
+      BROWSER_API_KEY: ${BROWSER_API_KEY:?set BROWSER_API_KEY in .env}
+      MAX_CONCURRENCY: "2"
+      HOME: /tmp
+    networks:
+      - browser
+    expose:
+      - "8003"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    mem_limit: 640m
+
   # Runs the agent's database migrations (schema agent_workspace) before the agent starts, on every deploy.
   agent-migrate:
     image: ghcr.io/duyduc-dev/duckutils-agent:latest
@@ -132,6 +160,10 @@ services:
     # No published port: only the backend reaches it, as http://agent:8002
     expose:
       - "8002"
+    # the default network (db, be, fcc), and the one it shares with the browser
+    networks:
+      - default
+      - browser
     mem_limit: 640m
 
   fe:
@@ -141,6 +173,10 @@ services:
     ports:
       - "127.0.0.1:3100:80"
     mem_limit: 64m
+
+networks:
+  # the agent and the browser only; it must reach the internet, so it is not internal
+  browser:
 
 volumes:
   db_data:

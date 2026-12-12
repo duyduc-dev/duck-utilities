@@ -1,22 +1,16 @@
-"""The tool a model calls to read a web page."""
+"""The tool a model calls to read a web page.
 
-import asyncio
-import ipaddress
-import socket
-from urllib.parse import urljoin, urlsplit
+The page is opened in a real browser by the browser service (duckutils-browser), so a page built by
+JavaScript is read as a person sees it. The service also decides which addresses may be reached: the
+model chooses the URL, and it must never be able to reach the servers of our own network.
+"""
 
 import httpx
-import trafilatura
 from langchain_core.tools import BaseTool
 from pydantic import BaseModel, Field
 
+from src.core.config import Settings, get_settings
 from src.tools.registry import register
-
-_MAX_DOWNLOAD_BYTES = 2_000_000
-_MAX_REDIRECTS = 5
-_TIMEOUT_SECONDS = 20
-_USER_AGENT = "Mozilla/5.0 (compatible; DuckUtilsBot/1.0)"
-_TEXT_TYPES = ("text/plain", "text/markdown", "application/json", "application/xml", "text/xml")
 
 
 class FetchUrlInput(BaseModel):
@@ -36,89 +30,53 @@ class FetchUrlInput(BaseModel):
 class FetchUrlTool(BaseTool):
     name: str = "fetch_url"
     description: str = (
-        "Download a web page and return its main text, without menus and ads. Use it on URLs "
-        "from web_search, or a URL the user gave. It cannot read PDFs or pages that need a login."
+        "Open a web page in a real browser, with its scripts run, and return its main text. Use it on "
+        "URLs from web_search, or a URL the user gave. It reads pages that are built by JavaScript, "
+        "but not PDFs, and not pages that need a login."
     )
     args_schema: type[BaseModel] = FetchUrlInput
+    # a page can take a while: longer than the browser service's own limit
+    metadata: dict = {"timeout_seconds": 70}
+    settings: Settings | None = None
+    transport: httpx.AsyncBaseTransport | None = None
 
     async def _arun(self, url: str, max_characters: int = 12000) -> str:
-        # the model chooses the URL: never let it reach the servers of our own network
-        current_url = url
-        async with httpx.AsyncClient(
-            follow_redirects=False,
-            timeout=_TIMEOUT_SECONDS,
-            headers={"User-Agent": _USER_AGENT},
-        ) as client:
-            for _ in range(_MAX_REDIRECTS + 1):
-                parts = urlsplit(current_url)
-                if parts.scheme not in ("http", "https") or not parts.hostname:
-                    return "Error: only http and https URLs are allowed."
+        settings = self.settings or get_settings()
+        headers = {"X-API-Key": settings.browser_service_api_key} if settings.browser_service_api_key else {}
 
-                # a host this server cannot resolve is not on our network; behind a proxy, the
-                # proxy resolves it
-                try:
-                    addresses = await asyncio.to_thread(
-                        socket.getaddrinfo,
-                        parts.hostname,
-                        parts.port or 443,
-                        type=socket.SOCK_STREAM,
-                    )
-                except socket.gaierror:
-                    addresses = []
-
-                is_public = all(
-                    ipaddress.ip_address(address[4][0]).is_global for address in addresses
+        try:
+            async with httpx.AsyncClient(
+                base_url=settings.browser_service_url,
+                timeout=settings.browser_service_timeout_seconds,
+                headers=headers,
+                transport=self.transport,
+            ) as client:
+                response = await client.post(
+                    "/api/v1/render",
+                    json={
+                        "url": url,
+                        "max_characters": max_characters,
+                    },
                 )
-                if not is_public:
-                    return "Error: this address is not on the public internet."
+        except httpx.ConnectError:
+            return "Error: the browser service is not reachable, so this page cannot be read now."
+        except httpx.HTTPError as exc:
+            return f"Error: {str(exc) or type(exc).__name__}."
 
-                try:
-                    async with client.stream("GET", current_url) as response:
-                        if response.is_redirect and response.headers.get("location"):
-                            current_url = urljoin(current_url, response.headers["location"])
-                            continue
+        if response.status_code == 401:
+            return "Error: the browser service refused the agent's key."
+        if response.is_error:
+            try:
+                reason = response.json()["error"]
+            except (ValueError, KeyError, TypeError):
+                reason = f"the browser service answered HTTP {response.status_code}"
+            return f"Error: {reason}"
 
-                        if response.is_error:
-                            return f"Error: the site answered HTTP {response.status_code}."
-
-                        content_type = (
-                            response.headers.get("content-type", "").split(";")[0].strip().lower()
-                        )
-                        is_html = content_type in ("text/html", "application/xhtml+xml", "")
-                        if not is_html and content_type not in _TEXT_TYPES:
-                            return f"Error: cannot read content of type '{content_type}'."
-
-                        body = b""
-                        async for chunk in response.aiter_bytes():
-                            body += chunk
-                            if len(body) >= _MAX_DOWNLOAD_BYTES:
-                                break
-
-                        encoding = response.encoding or "utf-8"
-                except httpx.HTTPError as exc:
-                    return f"Error: {str(exc) or type(exc).__name__}."
-
-                if is_html:
-                    # extraction is CPU work on a large string
-                    text = await asyncio.to_thread(
-                        trafilatura.extract,
-                        body,
-                        include_links=False,
-                        include_comments=False,
-                        favor_recall=True,
-                    )
-                else:
-                    text = body.decode(encoding, errors="replace")
-
-                if not text:
-                    return "Error: no readable text on this page (it may need JavaScript)."
-
-                if len(text) > max_characters:
-                    return f"{text[:max_characters]}\n\n[Cut: the page has more text.]"
-
-                return text
-
-        return "Error: too many redirects."
+        page = response.json()
+        text = f"{page['title']}\n{page['url']}\n\n{page['text']}"
+        if page["truncated"]:
+            text += "\n\n[Cut: the page has more text.]"
+        return text
 
     def _run(self, *args, **kwargs) -> str:
         raise NotImplementedError("use ainvoke")

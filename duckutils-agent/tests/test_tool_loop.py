@@ -161,3 +161,13 @@ def test_the_models_reasoning_is_sent_as_thinking_events_and_not_as_the_answer()
     assert answer == "5"
     assert ("thinking", {"step_id": "s", "text": "Add them: 2 + 3."}) in events
     assert all(fields.get("text") != "Add them: 2 + 3." for kind, fields in events if kind == "token")
+
+
+def test_an_empty_answer_is_asked_again_once_and_then_given_as_it_is():
+    asked_twice = Model(AIMessageChunk(content=""), AIMessageChunk(content="Now an answer."))
+    answer, _ = run(asked_twice)
+    assert answer == "Now an answer."
+
+    empty_twice = Model(AIMessageChunk(content=""), AIMessageChunk(content=""))
+    answer, _ = run(empty_twice)
+    assert answer == ""

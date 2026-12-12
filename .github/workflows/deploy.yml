@@ -41,13 +41,14 @@ jobs:
             agent: ['duckutils-agent/**']
             fe: ['duckutils-fe/**']
             fcc: ['deploy/fcc/**']
+            browser: ['duckutils-browser/**']
       - id: pick
         env:
           ALL: ${{ github.event.inputs.all }}
           FILTER: ${{ toJSON(steps.filter.outputs) }}
         run: |
           services=$(jq -c --arg all "$ALL" '
-            [to_entries[] | select(.key | IN("be","agent","fe","fcc")) | select(.value == "true" or $all == "true") | .key]' <<<"$FILTER")
+            [to_entries[] | select(.key | IN("be","agent","fe","fcc","browser")) | select(.value == "true" or $all == "true") | .key]' <<<"$FILTER")
           echo "services=$services" >> "$GITHUB_OUTPUT"
           echo "Building: $services"
 
@@ -77,6 +78,7 @@ jobs:
             agent) echo "context=duckutils-agent" >> "$GITHUB_OUTPUT" ;;
             fe) echo "context=duckutils-fe" >> "$GITHUB_OUTPUT" ;;
             fcc) echo "context=deploy/fcc" >> "$GITHUB_OUTPUT" ;;
+            browser) echo "context=duckutils-browser" >> "$GITHUB_OUTPUT" ;;
           esac
       - uses: docker/build-push-action@v6
         with:

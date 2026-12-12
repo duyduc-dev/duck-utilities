@@ -28,6 +28,10 @@ duckutils-agent/.venv/
 duckutils-agent/__pycache__/
 duckutils-agent/*.egg-info/
 duckutils-agent/.pytest_cache/
+duckutils-browser/.venv/
+duckutils-browser/__pycache__/
+duckutils-browser/*.egg-info/
+duckutils-browser/.pytest_cache/
 duckutils-agent/.mypy_cache/
 duckutils-agent/.ruff_cache/
 # duckutils-agent/uv.lock is tracked: the Docker build installs from it

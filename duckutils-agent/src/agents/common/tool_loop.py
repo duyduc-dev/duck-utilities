@@ -55,6 +55,7 @@ async def run_tool_loop(
     tool_map = {tool.name: tool for tool in tools}
     runnable = llm.bind_tools(tools) if tools else llm
     messages = list(messages)
+    asked_again = False
     for _ in range(max_iterations):
         ai = None
         async for chunk in runnable.astream(messages):
@@ -67,10 +68,17 @@ async def run_tool_loop(
                 emit(EventType.TOKEN, step_id=step_id, text=text)
         if ai is None:
             return ""
-        messages.append(ai)
         calls = getattr(ai, "tool_calls", None) or []
         if not calls:
-            return message_text(ai.content)
+            answer = message_text(ai.content)
+
+            # a model sometimes ends with nothing at all: ask once more rather than show a blank reply
+            if not answer.strip() and not asked_again:
+                asked_again = True
+                logger.warning("empty_answer_retry")
+                continue
+            return answer
+        messages.append(ai)
         for call in calls:
             emit(
                 EventType.TOOL_CALL,

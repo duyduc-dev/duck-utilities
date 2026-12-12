@@ -14,13 +14,22 @@ def get_llm(
 ) -> BaseChatModel:
     """`model` or DEFAULT_MODEL through the free-claude-code proxy, which speaks the Anthropic API.
 
-    `thinking` lets the model reason before it answers, for as many tokens as
-    CHAT_THINKING_BUDGET_TOKENS (nothing happens when that is 0).
+    `thinking` lets the model reason before it answers: for as many tokens as
+    CHAT_THINKING_BUDGET_TOKENS (nothing happens when that is 0), or, for a Claude 5 model, at the
+    effort CHAT_THINKING_EFFORT.
     """
-    budget = settings.chat_thinking_budget_tokens if thinking else 0
+    name = model or settings.default_model
+
+    # Claude 5 models think adaptively and refuse a token budget: they take an effort level instead
+    is_claude = name.startswith("claude-")
+    budget = settings.chat_thinking_budget_tokens if thinking and not is_claude else 0
 
     # the answer needs room on top of the thinking; with thinking the API takes no temperature
-    thinking_options = {"thinking": {"type": "enabled", "budget_tokens": budget}} if budget else {}
+    thinking_options: dict = {}
+    if budget:
+        thinking_options = {"thinking": {"type": "enabled", "budget_tokens": budget}}
+    elif thinking and is_claude and settings.chat_thinking_effort:
+        thinking_options = {"effort": settings.chat_thinking_effort}
     return ChatAnthropic(
         model=model or settings.default_model,
         base_url=settings.free_claude_code_base_url,

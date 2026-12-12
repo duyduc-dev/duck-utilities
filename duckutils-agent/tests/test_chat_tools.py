@@ -303,22 +303,62 @@ def test_a_model_without_tools_streams_as_before(monkeypatch):
     assert not hasattr(model, "tools")
 
 
-@pytest.mark.parametrize(
-    "url",
-    [
-        "http://127.0.0.1:8002/",
-        "http://localhost/",
-        "http://169.254.169.254/latest/meta-data/",
-        "http://10.0.0.5/",
-        "http://[::1]/",
-        "file:///etc/passwd",
-    ],
+BROWSER_SETTINGS = Settings(
+    browser_service_url="http://browser",
+    browser_service_api_key="browser-key",
 )
-def test_fetch_url_never_reaches_our_own_network(url):
-    result = asyncio.run(FetchUrlTool().ainvoke({"url": url}))
 
-    assert result.startswith("Error: ")
-    assert "public internet" in result or "only http" in result
+
+def fetch_with(handler):
+    return FetchUrlTool(
+        settings=BROWSER_SETTINGS,
+        transport=httpx.MockTransport(handler),
+    )
+
+
+def test_fetch_url_asks_the_browser_service_and_returns_the_title_address_and_text():
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "url": "https://example.com/final",
+                "title": "Example",
+                "text": "Rendered text.",
+                "truncated": True,
+            },
+        )
+
+    result = asyncio.run(fetch_with(handler).ainvoke({"url": "https://example.com/start"}))
+
+    assert result == (
+        "Example\nhttps://example.com/final\n\nRendered text.\n\n[Cut: the page has more text.]"
+    )
+    assert seen[0].url == "http://browser/api/v1/render"
+    assert seen[0].headers["X-API-Key"] == "browser-key"
+    assert json.loads(seen[0].content) == {"url": "https://example.com/start", "max_characters": 12000}
+
+
+def test_fetch_url_passes_on_why_the_service_could_not_read_the_page():
+    def handler(request):
+        return httpx.Response(422, json={"error": "this address is not on the public internet."})
+
+    result = asyncio.run(fetch_with(handler).ainvoke({"url": "http://10.0.0.5/"}))
+
+    assert result == "Error: this address is not on the public internet."
+
+
+def test_fetch_url_says_so_when_the_browser_service_is_down_or_refuses_the_key():
+    def down(request):
+        raise httpx.ConnectError("refused")
+
+    def refused(request):
+        return httpx.Response(401, json={"detail": "Invalid API key"})
+
+    assert "not reachable" in asyncio.run(fetch_with(down).ainvoke({"url": "https://example.com"}))
+    assert "refused the agent's key" in asyncio.run(fetch_with(refused).ainvoke({"url": "https://example.com"}))
 
 
 def test_web_search_tries_the_next_engine_and_drops_links_it_cannot_open(monkeypatch):
@@ -1020,7 +1060,7 @@ def test_the_model_is_asked_to_think_and_called_again_without_it_when_it_refuses
             llm=SimpleNamespace(
                 catalog=SimpleNamespace(resolve=lambda model_id: asyncio.sleep(0, catalog_model(True)))
             ),
-            settings=SETTINGS,
+            settings=Settings(chat_tools="current_time", chat_thinking_budget_tokens=1000),
         )
         answer = asyncio.run(
             service.answer_with_tools(
@@ -1037,8 +1077,12 @@ def test_the_model_is_asked_to_think_and_called_again_without_it_when_it_refuses
     assert asked == [True, False]
 
 
-def test_thinking_is_on_by_default_and_the_system_prompt_asks_for_detail():
+def test_the_system_prompt_asks_for_detail_and_thinking_is_off_unless_set():
     from src.agents.chat.prompts.system import SYSTEM_PROMPT
 
-    assert Settings().chat_thinking_budget_tokens > 0
-    assert "Explain the reasoning" in SYSTEM_PROMPT
+    assert Settings().chat_thinking_budget_tokens == 0
+    assert "<thinking_protocol>" in SYSTEM_PROMPT
+    assert "<response_modes>" in SYSTEM_PROMPT
+    # the tools the model may call are still explained
+    for tool in ("fetch_url", "generate_image", "create_file", "read_attachment", "create_artifact", "ask_user"):
+        assert tool in SYSTEM_PROMPT

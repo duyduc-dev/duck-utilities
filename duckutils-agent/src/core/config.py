@@ -124,12 +124,16 @@ class Settings(BaseSettings):
         ge=1,
     )
 
-    # Extended thinking of the chat model: tokens it may use to reason before it answers; 0 = off.
+    # Extended thinking of the chat model: tokens it may use to reason before it answers; 0 = off (the
+    # default: the system prompt already asks for reasoned answers, and not every model returns thinking).
     # A model that refuses the setting is called again without it.
     chat_thinking_budget_tokens: int = Field(
-        default=6000,
+        default=0,
         ge=0,
     )
+    # How hard a Claude 5 model thinks (low, medium, high, xhigh, max). These models think by themselves
+    # and take no token budget; "" = the model's own default.
+    chat_thinking_effort: str = "high"
     # Most tokens of one answer, on top of the thinking budget
     chat_max_output_tokens: int = Field(
         default=8000,
@@ -180,6 +184,12 @@ class Settings(BaseSettings):
     file_storage_api_url: str = "http://localhost:8080"
     file_storage_timeout_seconds: int = 60
     file_storage_max_bytes: int = 52428800
+
+    # Browser service (duckutils-browser): opens a web page in headless Chromium, with its scripts run
+    browser_service_url: str = "http://localhost:8003"
+    browser_service_api_key: str = ""
+    # Longer than the service's own limit, so its answer ("the page took too long") arrives first
+    browser_service_timeout_seconds: int = 60
 
     # Default LLM model
     default_model: str = "claude-3-5-sonnet-20241022"
