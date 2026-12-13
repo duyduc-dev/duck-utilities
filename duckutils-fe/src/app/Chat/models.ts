@@ -20,3 +20,11 @@ export interface ModelChoice {
   selected: ChatModel | undefined;
   onPick: (id: string) => void;
 }
+
+/** The messages older than the ones loaded. */
+export interface History {
+  hasMore: boolean;
+  loading: boolean;
+  failed: boolean;
+  onLoad: () => void;
+}

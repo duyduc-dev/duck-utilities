@@ -7,6 +7,7 @@ import type {
   ChatEvent,
   ChatModel,
   ChatSummary,
+  MessagePage,
   SendMessageRequest,
 } from "./models";
 
@@ -19,9 +20,19 @@ export const listChats = (query: string) =>
 
 export const createChat = () => apiFetch<ChatSummary>("/v1/conversations", { method: "POST" });
 
+const PAGE_SIZE = 30;
+
+/** The chat with its newest messages only: polling it stays small however long the chat is. */
 export const getChat = async (id: string): Promise<Chat> => {
-  const chat = await apiFetch<Chat>(chatPath(id));
+  const chat = await apiFetch<Chat>(chatPath(id), { params: { limit: PAGE_SIZE } });
   return { ...chat, messages: (chat.messages ?? []).map(normalizeMessage) };
+};
+
+export const listOlderMessages = async (id: string, before: string): Promise<MessagePage> => {
+  const page = await apiFetch<MessagePage>(`${chatPath(id)}/messages`, {
+    params: { before, limit: PAGE_SIZE },
+  });
+  return { ...page, items: page.items.map(normalizeMessage) };
 };
 
 export const renameChat = ({ id, title }: { id: string; title: string }) =>

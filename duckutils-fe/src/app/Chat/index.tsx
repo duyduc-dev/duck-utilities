@@ -4,18 +4,19 @@ import type { ArtifactRef } from "@/api/artifacts/models";
 import { ChatView } from "@/app/Chat/components/ChatView";
 import { MODEL_STORAGE_KEY } from "@/app/Chat/constants";
 import { buildAssistantEdit, failureOf, pickModel } from "@/app/Chat/service";
-import { isWriting } from "@/utilities/chat";
+import { isWriting, PENDING_USER_ID } from "@/utilities/chat";
 import { saveDraft } from "@/utilities/draft";
 import { sayError, UserError } from "@/utilities/errorText";
 import { flushArtifact } from "@/utilities/artifactSessions";
 import type { AssistantEdit } from "@/containers/ArtifactView/models";
-import type { ModelChoice, SendInput } from "@/app/Chat/models";
+import type { History, ModelChoice, SendInput } from "@/app/Chat/models";
 import { useChatStream } from "@/hooks/useChatStream";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { useArtifact } from "@/queries/artifacts/detail";
 import { useChat } from "@/queries/chat/detail";
 import { useCreateChat } from "@/queries/chat/create";
 import { useModels } from "@/queries/chat/models";
+import { useOlderMessages } from "@/queries/chat/older";
 
 interface ChatPageProps {
   /** The open chat; none means a new one, created with the first message. */
@@ -42,6 +43,7 @@ export function ChatPage({
   const createChat = useCreateChat();
   const chat = useChat(chatId);
   const models = useModels();
+  const older = useOlderMessages(chatId);
   const [storedModel, setStoredModel] = useLocalStorage<string | null>(MODEL_STORAGE_KEY, null);
   const [sendError, setSendError] = useState("");
   // a message that failed before it could be sent at all
@@ -68,6 +70,17 @@ export function ChatPage({
   // a chat already on screen stays there when reading it again fails
   const loadError =
     chat.error && !chat.data ? (missing ? "This chat was not found." : sayError(chat.error)) : "";
+
+  const history: History = {
+    hasMore: !!chat.data?.hasMoreMessages,
+    loading: older.loading,
+    failed: older.failed,
+    onLoad: () => {
+      const oldest = messages[0]?.id;
+      // a message still on its way has no id the server knows
+      if (oldest && oldest !== PENDING_USER_ID) older.load(oldest);
+    },
+  };
 
   function handleArtifact(artifact: ArtifactRef) {
     // a document the assistant just made or changed opens beside the chat
@@ -136,6 +149,7 @@ export function ChatPage({
       chatId={chatId}
       title={chat.data?.title ?? "New chat"}
       messages={messages}
+      history={history}
       loadError={loadError}
       loading={!!chatId && chat.isPending}
       streaming={streaming}

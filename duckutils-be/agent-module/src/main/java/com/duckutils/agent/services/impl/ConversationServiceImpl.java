@@ -5,6 +5,7 @@ import com.duckutils.agent.dto.ArtifactRefResponse;
 import com.duckutils.agent.dto.ConversationMessageResponse;
 import com.duckutils.agent.dto.ConversationResponse;
 import com.duckutils.agent.dto.ConversationSummaryResponse;
+import com.duckutils.agent.dto.MessagePageResponse;
 import com.duckutils.agent.dto.AttachmentView;
 import com.duckutils.agent.dto.ModelResponse;
 import com.duckutils.agent.entities.AgentConversation;
@@ -19,9 +20,12 @@ import com.duckutils.common.dto.response.ResponseStatus;
 import com.duckutils.common.exceptions.ApiException;
 import com.duckutils.common.exceptions.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -30,6 +34,9 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class ConversationServiceImpl implements ConversationService {
+
+    private static final int DEFAULT_PAGE_SIZE = 30;
+    private static final int MAX_PAGE_SIZE = 100;
 
     private final AgentConversationRepository conversations;
     private final AgentConversationMessageRepository messages;
@@ -57,31 +64,74 @@ public class ConversationServiceImpl implements ConversationService {
 
     @Override
     @Transactional(readOnly = true)
-    public ConversationResponse get(UUID userId, UUID id) {
-        return withMessages(find(userId, id));
+    public ConversationResponse get(UUID userId, UUID id, Integer limit) {
+        if (limit != null) {
+            checkPageSize(limit);
+        }
+        AgentConversation conversation = find(userId, id);
+        if (limit == null) {
+            return response(conversation, messages.findByAgentConversationIdOrderBySeqAsc(id), false);
+        }
+        // one more than asked for tells whether there are older ones
+        Page page = page(messages.findByAgentConversationIdOrderBySeqDesc(id, Limit.of(limit + 1)), limit);
+        return response(conversation, page.messages(), page.hasMore());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public MessagePageResponse messagesBefore(UUID userId, UUID id, UUID before, Integer limit) {
+        int size = limit == null ? DEFAULT_PAGE_SIZE : limit;
+        checkPageSize(size);
+        find(userId, id);
+        AgentConversationMessage cursor = messages.findById(before)
+                .filter(message -> message.getAgentConversationId().equals(id))
+                .orElseThrow(() -> new ResourceNotFoundException("Message not found"));
+        Page page = page(messages.findByAgentConversationIdAndSeqLessThanOrderBySeqDesc(
+                id, cursor.getSeq(), Limit.of(size + 1)), size);
+        return new MessagePageResponse(toResponses(page.messages()), page.hasMore());
     }
 
     @Override
     @Transactional(readOnly = true)
     public ConversationResponse getForAdmin(UUID id) {
-        return withMessages(conversations.findById(id).orElseThrow(
-                () -> new ResourceNotFoundException("Conversation not found")));
+        AgentConversation conversation = conversations.findById(id).orElseThrow(
+                () -> new ResourceNotFoundException("Conversation not found"));
+        return response(conversation, messages.findByAgentConversationIdOrderBySeqAsc(id), false);
     }
 
-    private ConversationResponse withMessages(AgentConversation conversation) {
-        List<AgentConversationMessage> saved = messages.findByAgentConversationIdOrderBySeqAsc(conversation.getId());
-        Map<UUID, List<AttachmentView>> files = attachments.ofMessages(saved.stream()
-                .map(AgentConversationMessage::getId)
-                .toList());
-        Map<UUID, List<ArtifactRefResponse>> made = artifacts.ofMessages(saved.stream()
-                .map(AgentConversationMessage::getId)
-                .toList());
-        List<ConversationMessageResponse> thread = saved.stream()
+    /** Messages oldest first. */
+    private record Page(List<AgentConversationMessage> messages, boolean hasMore) {
+    }
+
+    /** Turns what was read newest first, one more than {@code size} at most, into a page. */
+    private static Page page(List<AgentConversationMessage> newestFirst, int size) {
+        boolean hasMore = newestFirst.size() > size;
+        List<AgentConversationMessage> kept = new ArrayList<>(hasMore ? newestFirst.subList(0, size) : newestFirst);
+        Collections.reverse(kept);
+        return new Page(kept, hasMore);
+    }
+
+    private static void checkPageSize(int limit) {
+        if (limit < 1 || limit > MAX_PAGE_SIZE) {
+            throw new ApiException(ResponseStatus.BAD_REQUEST, "limit must be between 1 and " + MAX_PAGE_SIZE);
+        }
+    }
+
+    private ConversationResponse response(
+            AgentConversation conversation, List<AgentConversationMessage> saved, boolean hasMore) {
+        return new ConversationResponse(conversation.getId(), conversation.getTitle(), toResponses(saved), hasMore);
+    }
+
+    /** With their files and documents, read in one query each. */
+    private List<ConversationMessageResponse> toResponses(List<AgentConversationMessage> saved) {
+        List<UUID> ids = saved.stream().map(AgentConversationMessage::getId).toList();
+        Map<UUID, List<AttachmentView>> files = attachments.ofMessages(ids);
+        Map<UUID, List<ArtifactRefResponse>> made = artifacts.ofMessages(ids);
+        return saved.stream()
                 .map(message -> ConversationMessageResponse.from(message,
                         files.getOrDefault(message.getId(), List.of()).stream().map(AttachmentView::info).toList(),
                         made.getOrDefault(message.getId(), List.of())))
                 .toList();
-        return new ConversationResponse(conversation.getId(), conversation.getTitle(), thread);
     }
 
     @Override

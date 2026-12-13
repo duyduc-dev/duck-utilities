@@ -1,24 +1,13 @@
 import { replaceEqualDeep, useQuery } from "@tanstack/react-query";
 import { getChat } from "@/api/chat";
 import type { Chat } from "@/api/chat/models";
-import { keepLiveParts } from "@/utilities/chat";
+import { mergeChat } from "@/utilities/chat";
 import { POLL_INTERVAL_MS } from "@/utilities/jobs";
 import { chatKey } from "../service";
 
-/** A fetched chat keeps the live parts (tool steps, reasoning) of the replies this tab watched being written. */
-function merge(shown: unknown, fetched: unknown) {
-  const before = new Map(
-    (shown as Chat | undefined)?.messages.map((message) => [message.id, message]),
-  );
-  const next = fetched as Chat;
-  return replaceEqualDeep(shown, {
-    ...next,
-    messages: next.messages.map((message) => {
-      const known = before.get(message.id);
-      return known ? keepLiveParts(known, message) : message;
-    }),
-  });
-}
+/** A fetched chat keeps the older pages and the live parts of the replies this tab watched being written. */
+const merge = (shown: unknown, fetched: unknown) =>
+  replaceEqualDeep(shown, mergeChat(shown as Chat | undefined, fetched as Chat));
 
 const isReceiving = (chat: Chat | undefined) =>
   !!chat?.messages.some((message) => message.status === "streaming");

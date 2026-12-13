@@ -3,6 +3,7 @@ package com.duckutils.core.controller;
 import com.duckutils.agent.dto.AttachmentResponse;
 import com.duckutils.agent.dto.ClientToolResultRequest;
 import com.duckutils.agent.dto.ConversationResponse;
+import com.duckutils.agent.dto.MessagePageResponse;
 import com.duckutils.agent.dto.ConversationSummaryResponse;
 import com.duckutils.agent.dto.ModelResponse;
 import com.duckutils.agent.dto.SendMessageRequest;
@@ -56,8 +57,20 @@ public class ConversationController {
 
     @GetMapping("/conversations/{id}")
     public ResponseDto<ConversationResponse> get(
-            @AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id) {
-        return ResponseDto.success(conversationFacade.getConversation(user.getId(), id));
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @PathVariable UUID id,
+            @RequestParam(required = false) Integer limit) {
+        return ResponseDto.success(conversationFacade.getConversation(user.getId(), id, limit));
+    }
+
+    /** The messages just older than {@code before}, for scrolling back. */
+    @GetMapping("/conversations/{id}/messages")
+    public ResponseDto<MessagePageResponse> olderMessages(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @PathVariable UUID id,
+            @RequestParam UUID before,
+            @RequestParam(required = false) Integer limit) {
+        return ResponseDto.success(conversationFacade.olderMessages(user.getId(), id, before, limit));
     }
 
     @PatchMapping("/conversations/{id}")

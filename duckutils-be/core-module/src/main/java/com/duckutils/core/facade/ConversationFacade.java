@@ -4,6 +4,7 @@ import com.duckutils.agent.dto.AttachmentDownload;
 import com.duckutils.agent.dto.AttachmentResponse;
 import com.duckutils.agent.dto.ClientToolResultRequest;
 import com.duckutils.agent.dto.ConversationResponse;
+import com.duckutils.agent.dto.MessagePageResponse;
 import com.duckutils.agent.dto.ConversationSummaryResponse;
 import com.duckutils.agent.dto.ModelResponse;
 import com.duckutils.agent.dto.SendMessageRequest;
@@ -22,7 +23,9 @@ public interface ConversationFacade {
 
     ConversationSummaryResponse createConversation(UUID userId);
 
-    ConversationResponse getConversation(UUID userId, UUID id);
+    ConversationResponse getConversation(UUID userId, UUID id, Integer limit);
+
+    MessagePageResponse olderMessages(UUID userId, UUID id, UUID before, Integer limit);
 
     ConversationSummaryResponse renameConversation(UUID userId, UUID id, String title);
 

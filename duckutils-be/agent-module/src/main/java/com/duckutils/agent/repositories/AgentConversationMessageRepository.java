@@ -2,6 +2,7 @@ package com.duckutils.agent.repositories;
 
 import com.duckutils.agent.entities.AgentConversationMessage;
 import com.duckutils.agent.enums.MessageStatus;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -14,6 +15,13 @@ import java.util.UUID;
 public interface AgentConversationMessageRepository extends JpaRepository<AgentConversationMessage, UUID> {
 
     List<AgentConversationMessage> findByAgentConversationIdOrderBySeqAsc(UUID conversationId);
+
+    /** The newest messages, newest first. */
+    List<AgentConversationMessage> findByAgentConversationIdOrderBySeqDesc(UUID conversationId, Limit limit);
+
+    /** The messages just before {@code seq}, newest first. */
+    List<AgentConversationMessage> findByAgentConversationIdAndSeqLessThanOrderBySeqDesc(
+            UUID conversationId, Long seq, Limit limit);
 
     boolean existsByAgentConversationIdAndStatus(UUID conversationId, MessageStatus status);
 

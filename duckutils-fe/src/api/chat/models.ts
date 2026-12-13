@@ -61,7 +61,15 @@ export interface ChatMessage {
 export interface Chat {
   id: string;
   title: string;
+  /** The newest page and the older ones loaded since, oldest first. */
   messages: ChatMessage[];
+  /** There are messages older than the first one here. */
+  hasMoreMessages?: boolean;
+}
+
+export interface MessagePage {
+  items: ChatMessage[];
+  hasMore: boolean;
 }
 
 export interface Attachment {

@@ -6,7 +6,7 @@ import { Composer } from "@/app/Chat/components/Composer";
 import { EmptySuggestions } from "@/app/Chat/components/EmptyState";
 import { MessageList } from "@/app/Chat/components/MessageList";
 import { DEFAULT_PANEL_SIZE, PANEL_SIZE_STORAGE_KEY } from "@/app/Chat/constants";
-import type { ModelChoice, PanelFile, SendInput } from "@/app/Chat/models";
+import type { History, ModelChoice, PanelFile, SendInput } from "@/app/Chat/models";
 import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetTitle } from "@/components/Sheet";
 import type { AssistantEdit } from "@/containers/ArtifactView/models";
@@ -20,6 +20,7 @@ interface ChatViewProps {
   chatId: string | undefined;
   title: string;
   messages: ChatMessage[];
+  history: History;
   /** Why the chat cannot be shown (not found, network), if so. */
   loadError: string;
   loading: boolean;
@@ -50,6 +51,7 @@ export function ChatView({
   chatId,
   title,
   messages,
+  history,
   loadError,
   loading,
   streaming,
@@ -171,7 +173,9 @@ export function ChatView({
                 onNew={onNew}
               >
                 <MessageList
+                  key={chatId}
                   messages={messages}
+                  history={history}
                   busy={streaming}
                   onEdit={handleEdit}
                   onRetry={onRetry}

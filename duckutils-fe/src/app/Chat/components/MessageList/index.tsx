@@ -1,83 +1,154 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { ArrowDownIcon, SpinnerIcon } from "@phosphor-icons/react";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import type { ChatMessage } from "@/api/chat/models";
-import type { PanelFile } from "@/app/Chat/models";
-import { AssistantMessage } from "./AssistantMessage";
-import { UserMessage } from "./UserMessage";
+import type { History } from "@/app/Chat/models";
+import { Button } from "@/components/Button";
+import { PENDING_USER_ID } from "@/utilities/chat";
+import { AT_END_PX, ESTIMATED_ROW_PX, LOAD_OLDER_PX, OVERSCAN_ROWS, ROW_GAP_PX } from "./constants";
+import { MessageRow, type MessageActionsProps } from "./MessageRow";
+import { buildRangeExtractor } from "./service";
 
-interface MessageListProps {
+interface MessageListProps extends MessageActionsProps {
+  /** The newest messages and as many older pages as have been loaded. */
   messages: ChatMessage[];
-  busy: boolean;
-  onEdit: (messageId: string, text: string) => void;
-  onRetry: (assistantMessageId: string) => void;
-  onOpenFile: (file: PanelFile) => void;
-  artifactId: string | undefined;
-  onOpenArtifact: (id: string) => void;
-  onAnswer: (text: string) => void;
+  history: History;
   onWidgetSend: (text: string) => void;
 }
 
-const NEAR_BOTTOM_PX = 160;
-
-export function MessageList({
-  messages,
-  busy,
-  onEdit,
-  onRetry,
-  onOpenFile,
-  artifactId,
-  onOpenArtifact,
-  onAnswer,
-  onWidgetSend,
-}: MessageListProps) {
+/** Renders only the rows near the view. Mount one per chat: it opens at the latest message. */
+export function MessageList({ messages, history, onWidgetSend, ...actions }: MessageListProps) {
   const scroller = useRef<HTMLDivElement>(null);
-  const openedChat = useRef<string | undefined>(undefined);
-  const firstId = messages[0]?.id;
-  const last = messages.at(-1);
+  const [away, setAway] = useState(false);
+  const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
   const latestReply = messages.findLastIndex((message) => message.role === "assistant");
+  const firstId = messages[0]?.id;
+  // the message just sent and the reply it waits for
+  const justSent = messages.at(-2)?.id === PENDING_USER_ID;
+  const virtualizer = useVirtualizer({
+    count: messages.length,
+    getScrollElement: () => scroller.current,
+    getItemKey: (index) => messages[index].id,
+    estimateSize: () => ESTIMATED_ROW_PX,
+    gap: ROW_GAP_PX,
+    paddingStart: 24,
+    paddingEnd: 8,
+    overscan: OVERSCAN_ROWS,
+    rangeExtractor: buildRangeExtractor(messages, kept),
+    // older pages are added above without moving what is read; a reply is followed only from the end
+    anchorTo: "end",
+    followOnAppend: true,
+    scrollEndThreshold: AT_END_PX,
+  });
 
-  // Open at the latest message; follow new replies unless the reader has scrolled up.
-  useEffect(() => {
+  // A row wholly above the view that changes height (measured late, an image or widget arriving) moves the
+  // scroll by as much, scrolling up included, which the library leaves out. One that reaches into the view,
+  // such as a growing reply, does not.
+  useLayoutEffect(() => {
+    virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (row, _delta, instance) =>
+      row.end <= (instance.scrollOffset ?? 0);
+  }, [virtualizer]);
+
+  const handleKeep = (id: string) =>
+    setKept((current) => (current.has(id) ? current : new Set(current).add(id)));
+
+  const loadOlderIfNear = () => {
     const el = scroller.current;
-    if (!el) return;
-    const newlyOpened = openedChat.current !== firstId;
-    openedChat.current = firstId;
-    if (
-      newlyOpened ||
-      el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX ||
-      last?.role === "user"
-    ) {
-      el.scrollTo({ top: el.scrollHeight });
-    }
-  }, [firstId, messages.length, last?.content, last?.role, last?.toolCalls]);
+    if (el && el.scrollTop < LOAD_OLDER_PX && history.hasMore && !history.failed) history.onLoad();
+  };
+
+  function handleScroll() {
+    // read from the element: the virtualizer may not have seen this scroll yet
+    const el = scroller.current;
+    if (el) setAway(el.scrollHeight - el.scrollTop - el.clientHeight > AT_END_PX);
+    loadOlderIfNear();
+  }
+
+  function handleJump() {
+    virtualizer.scrollToEnd();
+  }
+
+  useLayoutEffect(() => {
+    virtualizer.scrollToEnd();
+  }, [virtualizer]);
+
+  // sending goes to the end, wherever the reader was
+  useLayoutEffect(() => {
+    if (justSent) virtualizer.scrollToEnd();
+  }, [justSent, virtualizer]);
+
+  // a first page shorter than the view cannot be scrolled to ask for more
+  const fillView = useEffectEvent(loadOlderIfNear);
+  useEffect(() => fillView(), [firstId, history.hasMore]);
 
   return (
-    <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-6 pb-2">
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      {history.loading ? (
+        <p
+          role="status"
+          className="absolute inset-x-0 top-2 z-10 mx-auto flex w-fit items-center gap-2 rounded-full border bg-background px-3 py-1 text-xs text-muted-foreground"
+        >
+          <SpinnerIcon aria-hidden className="size-3.5 animate-spin" />
+          Loading earlier messages
+        </p>
+      ) : history.failed ? (
+        <div className="absolute inset-x-0 top-2 z-10 mx-auto w-fit">
+          <Button variant="outline" size="sm" onClick={history.onLoad}>
+            Could not load earlier messages. Retry
+          </Button>
+        </div>
+      ) : null}
       <div
-        role="log"
-        aria-label="Conversation"
-        aria-live="polite"
-        className="mx-auto mt-auto flex w-full max-w-3xl flex-col gap-6 text-[13px]"
+        ref={scroller}
+        onScroll={handleScroll}
+        // the list keeps the reading position itself; the browser doing it too would move twice
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 [overflow-anchor:none]"
       >
-        {messages.map((message, index) =>
-          message.role === "user" ? (
-            <UserMessage key={message.id} message={message} busy={busy} onEdit={onEdit} />
-          ) : (
-            <AssistantMessage
-              key={message.id}
-              message={message}
-              canRetry={!busy && index === messages.length - 1}
-              onRetry={onRetry}
-              onOpenFile={onOpenFile}
-              artifactId={artifactId}
-              onOpenArtifact={onOpenArtifact}
-              answer={messages[index + 1]?.content}
-              busy={busy}
-              onAnswer={onAnswer}
-              onWidgetSend={index === latestReply && !busy ? onWidgetSend : undefined}
-            />
-          ),
-        )}
+        <div
+          role="log"
+          aria-label="Conversation"
+          aria-live="polite"
+          className="relative mt-auto w-full shrink-0 text-[13px]"
+          style={{ height: virtualizer.getTotalSize() }}
+        >
+          {virtualizer.getVirtualItems().map((row) => {
+            const message = messages[row.index];
+            return (
+              <div
+                key={row.key}
+                ref={virtualizer.measureElement}
+                data-index={row.index}
+                data-message-id={message.id}
+                className="absolute left-0 w-full"
+                // not a transform: that would pin a dialog opened from inside a row to the row
+                style={{ top: row.start }}
+              >
+                <MessageRow
+                  {...actions}
+                  message={message}
+                  canRetry={!actions.busy && row.index === messages.length - 1}
+                  answer={messages[row.index + 1]?.content}
+                  onWidgetSend={
+                    row.index === latestReply && !actions.busy ? onWidgetSend : undefined
+                  }
+                  onKeep={handleKeep}
+                />
+              </div>
+            );
+          })}
+        </div>
       </div>
+      {away ? (
+        <Button
+          variant="outline"
+          size="icon-sm"
+          aria-label="Jump to the latest message"
+          className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-background shadow-md"
+          onClick={handleJump}
+        >
+          <ArrowDownIcon aria-hidden />
+        </Button>
+      ) : null}
     </div>
   );
 }

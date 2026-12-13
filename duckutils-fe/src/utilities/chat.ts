@@ -1,4 +1,12 @@
-import type { Attachment, ChatEvent, ChatMessage, ChatSummary, ToolCall } from "@/api/chat/models";
+import type {
+  Attachment,
+  Chat,
+  ChatEvent,
+  ChatMessage,
+  ChatSummary,
+  MessagePage,
+  ToolCall,
+} from "@/api/chat/models";
 
 const GROUP_ORDER = ["Today", "Yesterday", "Previous 7 days", "Older"] as const;
 type ChatGroup = (typeof GROUP_ORDER)[number];
@@ -68,6 +76,34 @@ export function keepLiveParts(shown: ChatMessage, saved: ChatMessage): ChatMessa
     ...(shown.thinking && !saved.thinking ? { thinking: shown.thinking } : {}),
     ...(shown.revised ? { revised: true } : {}),
   };
+}
+
+/**
+ * A chat as just read from the server, which holds its newest messages only, joined to the older ones already
+ * loaded. Those are dropped when the two no longer meet (rewritten or far behind): scrolling up loads them again.
+ */
+export function mergeChat(shown: Chat | undefined, next: Chat): Chat {
+  if (!shown) return next;
+  const known = new Map(shown.messages.map((message) => [message.id, message]));
+  const at = shown.messages.findIndex((message) => message.id === next.messages[0]?.id);
+  const older = next.hasMoreMessages && at > 0 ? shown.messages.slice(0, at) : [];
+  return {
+    ...next,
+    messages: [
+      ...older,
+      ...next.messages.map((message) => {
+        const before = known.get(message.id);
+        return before ? keepLiveParts(before, message) : message;
+      }),
+    ],
+    hasMoreMessages: older.length > 0 ? shown.hasMoreMessages : next.hasMoreMessages,
+  };
+}
+
+/** `chat` with the page before its oldest message; unchanged if that is no longer the oldest. */
+export function prependOlder(chat: Chat, before: string, page: MessagePage): Chat {
+  if (chat.messages[0]?.id !== before) return chat;
+  return { ...chat, messages: [...page.items, ...chat.messages], hasMoreMessages: page.hasMore };
 }
 
 /** Messages before the one with this id (all of them if it is not found). */

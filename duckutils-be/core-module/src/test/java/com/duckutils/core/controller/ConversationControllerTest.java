@@ -23,6 +23,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -57,6 +58,34 @@ class ConversationControllerTest {
                         .content("{\"title\":\"" + "x".repeat(256) + "\"}"))
                 .andExpect(status().isBadRequest());
         verifyNoMoreInteractions(facade);
+    }
+
+    @Test
+    void passesThePageParametersOnAndWritesTheAgreedJson() throws Exception {
+        UUID userId = UUID.randomUUID();
+        UUID conversationId = UUID.randomUUID();
+        UUID before = UUID.randomUUID();
+        AuthenticatedUser user = new AuthenticatedUser(userId, "test@example.invalid", "unused", true, List.of());
+        ConversationFacade facade = mock(ConversationFacade.class);
+        when(facade.getConversation(userId, conversationId, 20)).thenReturn(
+                new com.duckutils.agent.dto.ConversationResponse(conversationId, "Long", List.of(), true));
+        when(facade.getConversation(userId, conversationId, null)).thenReturn(
+                new com.duckutils.agent.dto.ConversationResponse(conversationId, "Long", List.of(), false));
+        when(facade.olderMessages(userId, conversationId, before, null))
+                .thenReturn(new com.duckutils.agent.dto.MessagePageResponse(List.of(), true));
+        MockMvc mvc = mvc(facade, user);
+
+        mvc.perform(get("/api/v1/conversations/{id}?limit=20", conversationId))
+                .andExpect(jsonPath("$.data.hasMoreMessages").value(true))
+                .andExpect(jsonPath("$.data.messages").isArray());
+        mvc.perform(get("/api/v1/conversations/{id}", conversationId))
+                .andExpect(jsonPath("$.data.hasMoreMessages").value(false));
+        mvc.perform(get("/api/v1/conversations/{id}/messages?before={before}", conversationId, before))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items").isArray())
+                .andExpect(jsonPath("$.data.hasMore").value(true));
+        mvc.perform(get("/api/v1/conversations/{id}/messages", conversationId))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
