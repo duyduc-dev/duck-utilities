@@ -7,6 +7,7 @@ import com.duckutils.agent.dto.ArtifactResponse;
 import com.duckutils.agent.dto.ArtifactSummaryResponse;
 import com.duckutils.agent.dto.ArtifactVersionResponse;
 import com.duckutils.agent.dto.CreateArtifactRequest;
+import com.duckutils.agent.dto.PageSettings;
 import com.duckutils.agent.dto.ReplyArtifacts;
 import com.duckutils.agent.dto.RestoreArtifactRequest;
 import com.duckutils.agent.dto.SaveArtifactRequest;
@@ -65,6 +66,12 @@ public interface ArtifactService {
      * @throws com.duckutils.common.exceptions.ApiException with 400 when nothing is given, or the title is blank
      */
     ArtifactSummaryResponse update(UUID userId, UUID id, UpdateArtifactRequest request);
+
+    /**
+     * Sets how the document is laid out on the page. Like {@link #update}, it leaves the version, the content and
+     * {@code updated_at} as they are.
+     */
+    ArtifactResponse updatePageSettings(UUID userId, UUID id, PageSettings settings);
 
     /** Deletes the artifact with its versions and its links to conversations and replies. */
     void delete(UUID userId, UUID id);

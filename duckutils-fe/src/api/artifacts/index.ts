@@ -6,6 +6,7 @@ import type {
   ArtifactSummary,
   ArtifactVersion,
   CreateArtifactRequest,
+  PageSettings,
   RestoreArtifactRequest,
   SaveArtifactRequest,
   UpdateArtifactRequest,
@@ -27,7 +28,11 @@ export const saveArtifact = ({ id, ...data }: SaveArtifactRequest & { id: string
 export const updateArtifact = ({ id, ...data }: UpdateArtifactRequest & { id: string }) =>
   apiFetch<ArtifactSummary>(artifactPath(id), { method: "PATCH", data });
 
-export const deleteArtifact = (id: string) => apiFetch<void>(artifactPath(id), { method: "DELETE" });
+export const updatePageSettings = (id: string, settings: PageSettings) =>
+  apiFetch<unknown>(`${artifactPath(id)}/page-settings`, { method: "PUT", data: settings });
+
+export const deleteArtifact = (id: string) =>
+  apiFetch<void>(artifactPath(id), { method: "DELETE" });
 
 export const restoreArtifact = ({ id, ...data }: RestoreArtifactRequest & { id: string }) =>
   apiFetch<Artifact>(`${artifactPath(id)}/restore`, { method: "POST", data });

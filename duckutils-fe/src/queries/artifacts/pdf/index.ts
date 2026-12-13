@@ -1,10 +1,11 @@
 import { useMutation } from "@tanstack/react-query";
 import { printArtifactPdf } from "@/api/artifacts";
+import type { PageSettings } from "@/api/artifacts/models";
 import { buildPdfHtml } from "@/containers/ArtifactView/pdfDocument";
 
 export function useArtifactPdf() {
   return useMutation({
-    mutationFn: async ({ title, markdown }: { title: string; markdown: string }) =>
-      printArtifactPdf(await buildPdfHtml(title, markdown)),
+    mutationFn: async (document: { title: string; markdown: string; settings: PageSettings }) =>
+      printArtifactPdf(await buildPdfHtml(document.title, document.markdown, document.settings)),
   });
 }

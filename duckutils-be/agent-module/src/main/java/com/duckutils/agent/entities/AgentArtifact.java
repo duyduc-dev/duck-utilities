@@ -1,5 +1,6 @@
 package com.duckutils.agent.entities;
 
+import com.duckutils.agent.dto.PageSettings;
 import com.duckutils.agent.enums.ArtifactType;
 import com.duckutils.common.entities.BaseEntity;
 import jakarta.persistence.Column;
@@ -64,6 +65,11 @@ public class AgentArtifact extends BaseEntity {
     /** The shape of the editor's form for this type. */
     @Column(name = "schema_version", nullable = false)
     private int schemaVersion = 1;
+
+    /** Null until the user sets it. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "page_settings", columnDefinition = "jsonb")
+    private PageSettings pageSettings;
 
     @Column(name = "pinned", nullable = false)
     private boolean pinned;

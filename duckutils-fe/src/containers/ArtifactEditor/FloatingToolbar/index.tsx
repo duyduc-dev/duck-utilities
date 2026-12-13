@@ -23,7 +23,7 @@ import {
 } from "platejs/react";
 import { Separator } from "@/components/Separator";
 import { TooltipProvider } from "@/components/Tooltip";
-import { ToolbarButton } from "./ToolbarButton";
+import { ToolbarButton } from "@/containers/ToolbarButton";
 import { ColorButton, ColorPanel } from "./ColorPicker";
 import { TurnInto } from "./TurnInto";
 import { selectionMarkdown } from "../service";

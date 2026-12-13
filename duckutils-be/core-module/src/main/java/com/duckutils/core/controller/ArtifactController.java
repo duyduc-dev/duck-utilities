@@ -5,6 +5,7 @@ import com.duckutils.agent.dto.ArtifactResponse;
 import com.duckutils.agent.dto.ArtifactSummaryResponse;
 import com.duckutils.agent.dto.ArtifactVersionResponse;
 import com.duckutils.agent.dto.CreateArtifactRequest;
+import com.duckutils.agent.dto.PageSettings;
 import com.duckutils.agent.dto.RestoreArtifactRequest;
 import com.duckutils.agent.dto.SaveArtifactRequest;
 import com.duckutils.agent.dto.UpdateArtifactRequest;
@@ -86,6 +87,15 @@ public class ArtifactController {
             @PathVariable UUID id,
             @Valid @RequestBody UpdateArtifactRequest request) {
         return ResponseDto.success(artifactFacade.update(user.getId(), id, request));
+    }
+
+    /** How the document is laid out on the page; all the settings are sent each time. */
+    @PutMapping("/{id}/page-settings")
+    public ResponseDto<ArtifactResponse> updatePageSettings(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @PathVariable UUID id,
+            @Valid @RequestBody PageSettings settings) {
+        return ResponseDto.success(artifactFacade.updatePageSettings(user.getId(), id, settings));
     }
 
     /** The kept versions, newest first: who wrote each, and for the assistant's, the chat it came from. */

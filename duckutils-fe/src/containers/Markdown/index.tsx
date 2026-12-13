@@ -1,6 +1,10 @@
 import "katex/dist/katex.min.css";
 import { createContext, use } from "react";
-import ReactMarkdown, { defaultUrlTransform, type Components, type ExtraProps } from "react-markdown";
+import ReactMarkdown, {
+  defaultUrlTransform,
+  type Components,
+  type ExtraProps,
+} from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -12,6 +16,7 @@ import { escapeCurrencyDollars, isFenceClosed, withMathDelimiters } from "./serv
 import type { MarkdownFile } from "./models";
 import { WidgetBlock } from "./WidgetBlock";
 import { widgetAnchors } from "./rehypeWidgetAnchors";
+import { rehypeCaptions } from "./rehypeCaptions";
 
 interface MarkdownProps {
   children: string;
@@ -24,6 +29,8 @@ interface MarkdownProps {
    * so prices like "$5 and $10" are not read as math.
    */
   inlineDollarMath?: boolean;
+  /** The text is a document: its table and figure captions are marked. */
+  captions?: boolean;
   /** Run ```html-widget blocks as live widgets. Off, they are listed like any other code. */
   widgets?: boolean;
   /** The text is still arriving. */
@@ -41,7 +48,11 @@ interface RenderContext {
   onWidgetSend?: (text: string) => void;
 }
 
-const MarkdownContext = createContext<RenderContext>({ source: "", widgets: false, streaming: false });
+const MarkdownContext = createContext<RenderContext>({
+  source: "",
+  widgets: false,
+  streaming: false,
+});
 
 // The renderers are defined once, not per render: a new function is a new component type to React, which would
 // remount every block on each streamed piece of text and reload the widgets.
@@ -56,7 +67,8 @@ function Code({ className, children, node }: React.ComponentProps<"code"> & Extr
     const { start, end } = node?.position ?? {};
     const closed = isFenceClosed(source.slice(start?.offset, end?.offset));
     // a finished reply that never closed the fence was cut off: list it, do not run it
-    if (closed || streaming) return <WidgetBlock code={text} pending={!closed} onSend={onWidgetSend} />;
+    if (closed || streaming)
+      return <WidgetBlock code={text} pending={!closed} onSend={onWidgetSend} />;
   }
   return <CodeBlock code={text} language={language} onOpen={onOpenFile} />;
 }
@@ -74,7 +86,9 @@ const components: Components = {
       <table className="w-full border-collapse">{children}</table>
     </div>
   ),
-  img: ({ src, alt }) => <MarkdownImage src={typeof src === "string" ? src : undefined} alt={alt} />,
+  img: ({ src, alt }) => (
+    <MarkdownImage src={typeof src === "string" ? src : undefined} alt={alt} />
+  ),
 };
 
 export function Markdown({
@@ -82,6 +96,7 @@ export function Markdown({
   onOpenFile,
   className,
   inlineDollarMath = false,
+  captions = false,
   widgets = false,
   streaming = false,
   onWidgetSend,
@@ -104,7 +119,15 @@ export function Markdown({
           rehypePlugins={[
             // a formula cut off mid-reply is shown as written, not as a red error
             [rehypeKatex, { errorColor: "currentColor" }] as [typeof rehypeKatex, object],
-            ...(widgets ? [[widgetAnchors, { source, components: renderers }] as [typeof widgetAnchors, object]] : []),
+            ...(captions ? [rehypeCaptions] : []),
+            ...(widgets
+              ? [
+                  [widgetAnchors, { source, components: renderers }] as [
+                    typeof widgetAnchors,
+                    object,
+                  ],
+                ]
+              : []),
           ]}
           components={renderers}
           // the images of a document are written asset:{id}; every other address is checked as usual

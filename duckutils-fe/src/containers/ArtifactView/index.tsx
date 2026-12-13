@@ -1,14 +1,19 @@
 import { useState } from "react";
 import { ApiError } from "@/lib/http";
-import { Markdown } from "@/containers/Markdown";
 import { Skeleton } from "@/components/Skeleton";
-import { cn } from "@/lib/utils";
 import { useArtifact } from "@/queries/artifacts/detail";
+import { usePageSettings } from "@/queries/artifacts/page-settings";
+import { useLocalStorage } from "@/hooks/useLocalStorage";
+import { pageSettingsOf } from "@/utilities/pageSettings";
+import type { PageSettings } from "@/api/artifacts/models";
+import type { FormatControls } from "@/containers/ArtifactEditor/models";
 import { askAboutSelection } from "@/utilities/askAi";
-import { ArtifactEditing } from "./ArtifactEditing";
+import { ArtifactDocument } from "./ArtifactDocument";
 import { ArtifactHeader } from "./ArtifactHeader";
-import { ArtifactTitle } from "./ArtifactHeader/ArtifactTitle";
 import { AssistantEditBar } from "./AssistantEditBar";
+import { Ribbon } from "./Ribbon";
+import { HomeTab } from "./HomeTab";
+import { LayoutTab } from "./LayoutTab";
 import type { ArtifactMode, ArtifactViewVariant, AssistantEdit } from "./models";
 import { useT } from "@/i18n";
 import { messageText } from "@/utilities/message";
@@ -30,11 +35,15 @@ export function ArtifactView({
   assistantEdit,
   onAssistantEditDone,
 }: ArtifactViewProps) {
-  const { t } = useT();
-  const artifact = useArtifact(id);
+  const [setupShown, setSetupShown] = useLocalStorage("duckutils-page-setup", false);
   const [mode, setMode] = useState<ArtifactMode>("viewing");
   // the editor starts again from the restored document
   const [undone, setUndone] = useState(0);
+  // the open editor draws its commands here
+  const [formatElement, setFormatElement] = useState<HTMLDivElement | null>(null);
+  const { t } = useT();
+  const artifact = useArtifact(id);
+  const pageSetup = usePageSettings(id);
 
   if (artifact.isPending) {
     return (
@@ -55,15 +64,42 @@ export function ArtifactView({
     );
   }
 
+  const settings = pageSettingsOf(artifact.data.pageSettings);
+  function handleSettingsChange(change: Partial<PageSettings>) {
+    pageSetup.change({ ...settings, ...change });
+  }
+
+  function handleUndone() {
+    setUndone((count) => count + 1);
+    onAssistantEditDone?.();
+  }
+
+  function handleAskAi(text: string) {
+    askAboutSelection({ artifactId: id, text });
+  }
+
+  function homeTab(format?: FormatControls) {
+    return <HomeTab settings={settings} onSettingsChange={handleSettingsChange} format={format} />;
+  }
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <ArtifactHeader
         artifact={artifact.data}
+        settings={settings}
+        setupShown={setupShown}
+        onToggleSetup={() => setSetupShown((shown) => !shown)}
         variant={variant}
         mode={mode}
         onModeChange={setMode}
         onClose={onClose}
         onRestored={() => setUndone((count) => count + 1)}
+      />
+      <Ribbon
+        shown={setupShown}
+        failed={pageSetup.failed}
+        home={mode === "editing" ? <div ref={setFormatElement} className="contents" /> : homeTab()}
+        layout={<LayoutTab settings={settings} onChange={handleSettingsChange} />}
       />
       {assistantEdit &&
       assistantEdit.artifactId === id &&
@@ -71,51 +107,20 @@ export function ArtifactView({
         <AssistantEditBar
           artifact={artifact.data}
           edit={assistantEdit}
-          onUndone={() => {
-            setUndone((count) => count + 1);
-            onAssistantEditDone?.();
-          }}
+          onUndone={handleUndone}
           onDismiss={() => onAssistantEditDone?.()}
         />
       ) : null}
-      <div
-        className={cn(
-          "min-h-0 flex-1 overflow-x-hidden overflow-y-auto",
-          variant === "panel" ? "[--surface:var(--sidebar)]" : "[--surface:var(--background)]",
-        )}
-      >
-        <article className={cn(variant === "page" ? "mx-auto w-full max-w-3xl py-10" : "")}>
-          {variant === "page" ? (
-            <h1 className="mb-6 px-4">
-              <ArtifactTitle
-                artifact={artifact.data}
-                className="w-full px-2 py-1.5 text-base font-semibold"
-              />
-            </h1>
-          ) : null}
-          {mode === "editing" ? (
-            <ArtifactEditing
-              key={undone}
-              artifact={artifact.data}
-              // only beside a chat is there somewhere to send a selection to
-              onAskAi={
-                variant === "panel"
-                  ? (text) => askAboutSelection({ artifactId: id, text })
-                  : undefined
-              }
-            />
-          ) : (
-            <div className="px-6 py-2">
-              <Markdown
-                inlineDollarMath
-                className="text-[13px] [&_h1]:text-base [&_h2]:text-[15px] [&_h3]:text-sm"
-              >
-                {artifact.data.contentText}
-              </Markdown>
-            </div>
-          )}
-        </article>
-      </div>
+      <ArtifactDocument
+        artifact={artifact.data}
+        settings={settings}
+        variant={variant}
+        mode={mode}
+        editorKey={undone}
+        formatSlot={{ element: formatElement, render: homeTab }}
+        // only beside a chat is there somewhere to send a selection to
+        onAskAi={variant === "panel" ? handleAskAi : undefined}
+      />
     </div>
   );
 }

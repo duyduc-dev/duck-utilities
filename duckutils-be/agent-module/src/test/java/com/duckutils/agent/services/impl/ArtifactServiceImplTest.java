@@ -636,4 +636,32 @@ class ArtifactServiceImplTest {
         link.setId(new ConversationArtifactId(conversationId, artifact.getId()));
         return link;
     }
+
+    @Test
+    void pageSettingsAreSetOnTheOwnersArtifactWithoutANewVersion() {
+        AgentArtifact artifact = stored(userId);
+        var settings = settings();
+        artifact.setPageSettings(settings);
+        when(artifacts.setPageSettings(artifact.getId(), userId, settings)).thenReturn(1);
+        when(artifacts.findByIdAndUserId(artifact.getId(), userId)).thenReturn(Optional.of(artifact));
+
+        var response = service.updatePageSettings(userId, artifact.getId(), settings);
+
+        assertThat(response.pageSettings()).isEqualTo(settings);
+        assertThat(response.version()).isEqualTo(1);
+        verify(artifacts, never()).saveAndFlush(any());
+        org.mockito.Mockito.verifyNoInteractions(versions);
+    }
+
+    @Test
+    void pageSettingsOfAnotherUsersArtifactAreNotFound() {
+        assertThatThrownBy(() -> service.updatePageSettings(userId, UUID.randomUUID(), settings()))
+                .isInstanceOf(com.duckutils.common.exceptions.ResourceNotFoundException.class);
+    }
+
+    private static com.duckutils.agent.dto.PageSettings settings() {
+        var margin = java.math.BigDecimal.valueOf(20);
+        return new com.duckutils.agent.dto.PageSettings(
+                "arial", java.math.BigDecimal.valueOf(12), margin, margin, margin, margin, "auto", true, false);
+    }
 }

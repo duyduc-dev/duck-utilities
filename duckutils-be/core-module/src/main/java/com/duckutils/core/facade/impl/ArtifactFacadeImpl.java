@@ -7,6 +7,7 @@ import com.duckutils.agent.dto.ArtifactResponse;
 import com.duckutils.agent.dto.ArtifactSummaryResponse;
 import com.duckutils.agent.dto.ArtifactVersionResponse;
 import com.duckutils.agent.dto.CreateArtifactRequest;
+import com.duckutils.agent.dto.PageSettings;
 import com.duckutils.agent.dto.RestoreArtifactRequest;
 import com.duckutils.agent.dto.SaveArtifactRequest;
 import com.duckutils.agent.dto.UpdateArtifactForRunRequest;
@@ -53,6 +54,11 @@ public class ArtifactFacadeImpl implements ArtifactFacade {
     @Override
     public ArtifactSummaryResponse update(UUID userId, UUID id, UpdateArtifactRequest request) {
         return artifactService.update(userId, id, request);
+    }
+
+    @Override
+    public ArtifactResponse updatePageSettings(UUID userId, UUID id, PageSettings settings) {
+        return artifactService.updatePageSettings(userId, id, settings);
     }
 
     @Override

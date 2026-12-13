@@ -1,6 +1,7 @@
 package com.duckutils.agent.repositories;
 
 import com.duckutils.agent.dto.ArtifactSummaryResponse;
+import com.duckutils.agent.dto.PageSettings;
 import com.duckutils.agent.entities.AgentArtifact;
 import com.duckutils.agent.enums.ArtifactType;
 import jakarta.persistence.LockModeType;
@@ -80,6 +81,11 @@ public interface AgentArtifactRepository extends JpaRepository<AgentArtifact, UU
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update AgentArtifact a set a.pinned = :pinned where a.id = :id and a.userId = :userId")
     int setPinned(@Param("id") UUID id, @Param("userId") UUID userId, @Param("pinned") boolean pinned);
+
+    /** Sets the page layout without touching {@code updated_at} or the version. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update AgentArtifact a set a.pageSettings = :settings where a.id = :id and a.userId = :userId")
+    int setPageSettings(@Param("id") UUID id, @Param("userId") UUID userId, @Param("settings") PageSettings settings);
 
     /** Marks an artifact of {@code userId} as opened now. */
     @Modifying

@@ -112,7 +112,7 @@ class ArtifactControllerTest {
 
     private ArtifactResponse response() {
         return new ArtifactResponse(artifactId, ArtifactType.DOC, "Study notes", "# Notes", null, null, 1, false, null,
-                Instant.parse("2026-12-11T00:00:00Z"), Instant.parse("2026-12-11T00:00:00Z"));
+                Instant.parse("2026-12-11T00:00:00Z"), Instant.parse("2026-12-11T00:00:00Z"), null);
     }
 
     @Test
@@ -167,6 +167,36 @@ class ArtifactControllerTest {
                 .andExpect(jsonPath("$.data[0].title").value("Trip plan"));
 
         verify(facade).delete(userId, artifactId);
+    }
+
+    @Test
+    void pageSettingsAreTakenWholeAndChecked() throws Exception {
+        when(facade.updatePageSettings(eq(userId), eq(artifactId), any())).thenReturn(response());
+        String valid = "{\"fontFamily\":\"times\",\"fontSize\":13,\"marginTop\":20,\"marginBottom\":0,"
+                + "\"marginLeft\":2.5,\"marginRight\":60,\"pageWidth\":\"a4\",\"justify\":true,\"indent\":false}";
+
+        mvc.perform(put("/api/v1/artifacts/{id}/page-settings", artifactId)
+                        .contentType(MediaType.APPLICATION_JSON).content(valid))
+                .andExpect(status().isOk());
+        mvc.perform(put("/api/v1/artifacts/{id}/page-settings", artifactId)
+                        .contentType(MediaType.APPLICATION_JSON).content(valid.replace("times", "app")))
+                .andExpect(status().isOk());
+
+        for (String bad : List.of(
+                valid.replace("times", "comic"),
+                valid.replace(":13,", ":7,"),
+                valid.replace(":13,", ":33,"),
+                valid.replace(":13,", ":10.5,"),
+                valid.replace(":60,", ":60.5,"),
+                valid.replace(":0,", ":-1,"),
+                valid.replace("\"a4\"", "\"a5\""),
+                valid.replace(",\"indent\":false", ""),
+                "{}")) {
+            mvc.perform(put("/api/v1/artifacts/{id}/page-settings", artifactId)
+                            .contentType(MediaType.APPLICATION_JSON).content(bad))
+                    .andExpect(status().isBadRequest());
+        }
+        verify(facade, times(2)).updatePageSettings(eq(userId), eq(artifactId), any()); // only the valid ones got through
     }
 
     @Test

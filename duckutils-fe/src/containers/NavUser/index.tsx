@@ -14,10 +14,10 @@ import {
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/components/Sidebar";
 import {
   CaretUpDownIcon,
-  SparkleIcon,
-  CheckCircleIcon,
-  CreditCardIcon,
-  BellIcon,
+  // SparkleIcon,
+  // CheckCircleIcon,
+  // CreditCardIcon,
+  // BellIcon,
   SignOutIcon,
   TranslateIcon,
   DownloadSimpleIcon,
@@ -79,6 +79,7 @@ export function NavUser() {
                 </div>
               </DropdownMenuLabel>
             </DropdownMenuGroup>
+            {/* not offered yet
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <DropdownMenuItem>
@@ -101,6 +102,7 @@ export function NavUser() {
                 {t("nav:user.notifications")}
               </DropdownMenuItem>
             </DropdownMenuGroup>
+            */}
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => openModal(ModalId.IMPORT_CHATS, {})}>
               <DownloadSimpleIcon />

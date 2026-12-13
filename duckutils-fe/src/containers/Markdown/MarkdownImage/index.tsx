@@ -20,6 +20,8 @@ function AssetPicture({ id, alt }: { id: string; alt: string }) {
     return (
       <span
         role="img"
+        // the PDF export waits for these
+        data-image-loading
         aria-label={t("editor:image.loading")}
         className="block h-40 w-full max-w-md animate-pulse rounded-lg bg-muted"
       />

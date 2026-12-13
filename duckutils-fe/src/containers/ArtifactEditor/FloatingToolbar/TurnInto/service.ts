@@ -12,6 +12,7 @@ export const turnIntoOptions: TurnIntoOption[] = [
   { value: KEYS.h1, labelKey: "editor:blocks.heading_1" },
   { value: KEYS.h2, labelKey: "editor:blocks.heading_2" },
   { value: KEYS.h3, labelKey: "editor:blocks.heading_3" },
+  { value: KEYS.h4, labelKey: "editor:blocks.heading_4" },
   { value: KEYS.ul, labelKey: "editor:blocks.bulleted_list" },
   { value: KEYS.ol, labelKey: "editor:blocks.numbered_list" },
   { value: KEYS.listTodo, labelKey: "editor:blocks.todo_list" },

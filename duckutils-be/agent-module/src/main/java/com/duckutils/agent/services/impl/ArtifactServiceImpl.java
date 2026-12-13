@@ -7,6 +7,7 @@ import com.duckutils.agent.dto.ArtifactResponse;
 import com.duckutils.agent.dto.ArtifactSummaryResponse;
 import com.duckutils.agent.dto.ArtifactVersionResponse;
 import com.duckutils.agent.dto.CreateArtifactRequest;
+import com.duckutils.agent.dto.PageSettings;
 import com.duckutils.agent.dto.ReplyArtifact;
 import com.duckutils.agent.dto.ReplyArtifacts;
 import com.duckutils.agent.dto.RestoreArtifactRequest;
@@ -160,6 +161,16 @@ public class ArtifactServiceImpl implements ArtifactService {
         AgentArtifact changed = artifacts.findByIdAndUserId(id, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Artifact not found"));
         return ArtifactSummaryResponse.from(changed, links.countByIdArtifactId(id));
+    }
+
+    @Override
+    @Transactional
+    public ArtifactResponse updatePageSettings(UUID userId, UUID id, PageSettings settings) {
+        if (artifacts.setPageSettings(id, userId, settings) == 0) {
+            throw new ResourceNotFoundException("Artifact not found");
+        }
+        return ArtifactResponse.from(artifacts.findByIdAndUserId(id, userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Artifact not found")));
     }
 
     @Override

@@ -7,6 +7,7 @@ import com.duckutils.agent.dto.ArtifactResponse;
 import com.duckutils.agent.dto.ArtifactSummaryResponse;
 import com.duckutils.agent.dto.ArtifactVersionResponse;
 import com.duckutils.agent.dto.CreateArtifactRequest;
+import com.duckutils.agent.dto.PageSettings;
 import com.duckutils.agent.dto.RestoreArtifactRequest;
 import com.duckutils.agent.dto.SaveArtifactRequest;
 import com.duckutils.agent.dto.UpdateArtifactForRunRequest;
@@ -32,6 +33,8 @@ public interface ArtifactFacade {
     ArtifactResponse restore(UUID userId, UUID id, RestoreArtifactRequest request);
 
     ArtifactSummaryResponse update(UUID userId, UUID id, UpdateArtifactRequest request);
+
+    ArtifactResponse updatePageSettings(UUID userId, UUID id, PageSettings settings);
 
     void delete(UUID userId, UUID id);
 

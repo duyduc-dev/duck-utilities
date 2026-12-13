@@ -2,6 +2,10 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClientProvider } from "@tanstack/react-query";
 import katexCss from "katex/dist/katex.min.css?inline";
+import appFontCss from "@fontsource-variable/jetbrains-mono/wght.css?inline";
+import appItalicCss from "@fontsource-variable/jetbrains-mono/wght-italic.css?inline";
+import type { PageSettings } from "@/api/artifacts/models";
+import { printCss } from "@/utilities/pageSettings";
 import { Markdown } from "@/containers/Markdown";
 import { queryClient } from "@/lib/queryClient";
 import i18n from "@/i18n";
@@ -20,7 +24,8 @@ interface WorksheetQuestion {
   hasNumber: boolean;
 }
 
-let fontsCss: Promise<string> | undefined;
+/** By stylesheet, the same with its fonts inside. */
+const inlinedStyles = new Map<string, Promise<string>>();
 
 const toDataUrl = (blob: Blob) =>
   new Promise<string>((resolve, reject) => {
@@ -134,9 +139,7 @@ function layoutWorksheet(box: HTMLElement, title: string): void {
   );
   if (sourceElements.some((element) => !permittedElements.has(element))) return;
 
-  const sourceTitle = titleElement;
-  const sourceSubtitle = subtitleElement;
-  const subtitle = sourceSubtitle?.textContent?.trim() || i18n.t("artifacts:worksheet.subtitle");
+  const subtitle = subtitleElement?.textContent?.trim() || i18n.t("artifacts:worksheet.subtitle");
   const worksheet = document.createElement("div");
   worksheet.className = "pdf-worksheet";
 
@@ -147,10 +150,10 @@ function layoutWorksheet(box: HTMLElement, title: string): void {
 
     const header = document.createElement("header");
     header.className = "pdf-worksheet-header";
-    const heading = sourceTitle
-      ? (sourceTitle.cloneNode(true) as HTMLHeadingElement)
+    const heading = titleElement
+      ? (titleElement.cloneNode(true) as HTMLHeadingElement)
       : document.createElement("h1");
-    if (!sourceTitle) heading.textContent = title;
+    if (!titleElement) heading.textContent = title;
     const subheading = document.createElement("div");
     subheading.className = "pdf-worksheet-subtitle";
     subheading.textContent =
@@ -199,11 +202,14 @@ function layoutWorksheet(box: HTMLElement, title: string): void {
   box.replaceChildren(worksheet);
 }
 
-/** The KaTeX styles with their fonts inside, because the server prints with no network. */
-function katexStyles(): Promise<string> {
-  fontsCss ??= (async () => {
+/** A font stylesheet with its fonts inside, because the server prints with no network. */
+function withFontsInside(stylesheet: string): Promise<string> {
+  const known = inlinedStyles.get(stylesheet);
+  if (known) return known;
+
+  const inlining = (async () => {
     // only the woff2 file of each font: it is all Chromium needs
-    const css = katexCss
+    const css = stylesheet
       .replace(/,url\([^)]*\)\s*format\("woff"\)/g, "")
       .replace(/,url\([^)]*\)\s*format\("truetype"\)/g, "");
     const urls = [
@@ -214,8 +220,9 @@ function katexStyles(): Promise<string> {
     const inlined = new Map<string, string>();
     await Promise.all(
       urls.map(async (url) => {
-        const blob = await (await fetch(url)).blob();
-        inlined.set(url, await toDataUrl(blob));
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`a font could not be read: ${response.status}`);
+        inlined.set(url, await toDataUrl(await response.blob()));
       }),
     );
     return css.replace(
@@ -223,11 +230,10 @@ function katexStyles(): Promise<string> {
       (_, url: string) => `url(${inlined.get(url.replace(/["']/g, "")) ?? url})`,
     );
   })();
+  inlinedStyles.set(stylesheet, inlining);
   // a failure is not kept: the next try fetches again
-  fontsCss.catch(() => {
-    fontsCss = undefined;
-  });
-  return fontsCss;
+  inlining.catch(() => inlinedStyles.delete(stylesheet));
+  return inlining;
 }
 
 /** Draws the document in a hidden box, so its images load as they do on screen, and returns what was drawn. */
@@ -241,7 +247,9 @@ async function drawnDocument(markdown: string, title: string): Promise<string> {
   root.render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
-        <Markdown inlineDollarMath>{markdown}</Markdown>
+        <Markdown inlineDollarMath captions className="document-body">
+          {markdown}
+        </Markdown>
       </QueryClientProvider>
     </StrictMode>,
   );
@@ -251,7 +259,7 @@ async function drawnDocument(markdown: string, title: string): Promise<string> {
     const started = Date.now();
     for (;;) {
       await new Promise((resolve) => setTimeout(resolve, 100));
-      const loading = box.querySelector('[aria-label="Loading the image"]');
+      const loading = box.querySelector("[data-image-loading]");
       const unfinished = [...box.querySelectorAll("img")].some((image) => !image.complete);
       if (box.childElementCount > 0 && !loading && !unfinished) break;
       if (Date.now() - started > IMAGE_WAIT_MS) break;
@@ -272,19 +280,36 @@ async function drawnDocument(markdown: string, title: string): Promise<string> {
       paragraph.replaceWith(...splitAnswerLines(paragraph));
     });
 
-    layoutWorksheet(box, title || i18n.t("artifacts:worksheet.title"));
+    // a worksheet replaces what was drawn, which React still has to take down: it is laid out on a copy
+    const drawn = box.cloneNode(true) as HTMLElement;
+    layoutWorksheet(drawn, title || i18n.t("artifacts:worksheet.title"));
 
-    return box.innerHTML;
+    return drawn.innerHTML;
   } finally {
     root.unmount();
     box.remove();
   }
 }
 
-/** A page with everything inside it (text, fonts, images; the A4 layout is added by the server): the server opens it with no network. */
-export async function buildPdfHtml(title: string, markdown: string): Promise<string> {
-  const [body, fonts] = await Promise.all([drawnDocument(markdown, title), katexStyles()]);
+/**
+ * A page with everything inside it (text, fonts, images, the page setup): the server opens it with no
+ * network, after its own styles, which these override.
+ */
+export async function buildPdfHtml(
+  title: string,
+  markdown: string,
+  settings: PageSettings,
+): Promise<string> {
+  const appFont = settings.fontFamily === "app" ? [appFontCss, appItalicCss] : [];
+  const [body, ...fonts] = await Promise.all([
+    drawnDocument(markdown, title),
+    ...[katexCss, ...appFont].map(withFontsInside),
+  ]);
   const safeTitle = title.replace(/[&<>"]/g, (char) => `&#${char.charCodeAt(0)};`);
   const titleHeading = /<h1(?:\s|>)/i.test(body) ? "" : `<h1>${safeTitle}</h1>`;
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${safeTitle}</title><style>${fonts}</style></head><body>${titleHeading}${body}</body></html>`;
+  // a worksheet has a layout of its own, made to fit two questions on each page
+  const setup = body.includes('class="pdf-worksheet"')
+    ? ""
+    : `<style>${printCss(settings)}</style>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${safeTitle}</title><style>${fonts.join("\n")}</style>${setup}</head><body>${titleHeading}${body}</body></html>`;
 }

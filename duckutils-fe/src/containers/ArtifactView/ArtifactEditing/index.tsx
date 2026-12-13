@@ -2,12 +2,14 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { Artifact } from "@/api/artifacts/models";
 import { Button } from "@/components/Button";
 import { Skeleton } from "@/components/Skeleton";
-import type { EditorControls } from "@/containers/ArtifactEditor/models";
+import type { EditorControls, FormatSlot } from "@/containers/ArtifactEditor/models";
 import { useArtifact } from "@/queries/artifacts/detail";
 import { registerArtifactSession } from "@/utilities/artifactSessions";
 import { statusLabel } from "./service";
 import { useAutosave } from "./useAutosave";
+import { EditingBanner } from "./EditingBanner";
 import { useT } from "@/i18n";
+import { pageSettingsOf } from "@/utilities/pageSettings";
 
 // the editor is a large chunk that only people who edit need
 const ArtifactEditor = lazy(() =>
@@ -19,14 +21,22 @@ interface EditingSessionProps {
   artifact: Artifact;
   onReload: () => void;
   onAskAi?: (text: string) => void;
+  formatSlot: FormatSlot;
 }
 
-function EditingSession({ artifact, onReload, onAskAi }: EditingSessionProps) {
+function EditingSession({ artifact, onReload, onAskAi, formatSlot }: EditingSessionProps) {
+  const [assistantEdited, setAssistantEdited] = useState(false);
   const { t } = useT();
   const autosave = useAutosave(artifact.id, artifact.version);
   const { status, save, retry } = autosave;
   const controls = useRef<EditorControls | null>(null);
-  const [assistantEdited, setAssistantEdited] = useState(false);
+
+  function handleKeepMine() {
+    setAssistantEdited(false);
+    // saving goes on top of the assistant's version, which stays in the history
+    autosave.keepMine(artifact.version);
+    controls.current?.flush();
+  }
 
   // the chat saves what is typed before it sends a message, and tells us when the assistant changed the document
   useEffect(
@@ -46,21 +56,10 @@ function EditingSession({ artifact, onReload, onAskAi }: EditingSessionProps) {
     [artifact.id, autosave, onReload],
   );
 
-  function handleKeepMine() {
-    setAssistantEdited(false);
-    // saving goes on top of the assistant's version, which stays in the history
-    autosave.keepMine(artifact.version);
-    controls.current?.flush();
-  }
-
   return (
     <div className="flex flex-col">
       {assistantEdited ? (
-        <div
-          role="alert"
-          className="flex items-center justify-between gap-2 border-b bg-muted px-4 py-2 text-xs"
-        >
-          <span>{t("artifacts:changedByAssistant")}</span>
+        <EditingBanner message={t("artifacts:changedByAssistant")} className="bg-muted">
           <div className="flex shrink-0 gap-1">
             <Button size="sm" variant="outline" onClick={onReload}>
               {t("artifacts:useAssistant")}
@@ -69,40 +68,34 @@ function EditingSession({ artifact, onReload, onAskAi }: EditingSessionProps) {
               {t("artifacts:keepMine")}
             </Button>
           </div>
-        </div>
+        </EditingBanner>
       ) : null}
       {status === "conflict" ? (
-        <div
-          role="alert"
-          className="flex items-center justify-between gap-2 border-b bg-destructive/10 px-4 py-2 text-xs"
-        >
-          <span>{t("artifacts:conflict")}</span>
+        <EditingBanner message={t("artifacts:conflict")} className="bg-destructive/10">
           <Button size="sm" variant="outline" onClick={onReload}>
             {t("artifacts:loadLatest")}
           </Button>
-        </div>
+        </EditingBanner>
       ) : null}
       {status === "error" ? (
-        <div
-          role="alert"
-          className="flex items-center justify-between gap-2 border-b px-4 py-2 text-xs"
-        >
-          <span>{t("artifacts:save.kept")}</span>
+        <EditingBanner message={t("artifacts:save.kept")}>
           <Button size="sm" variant="outline" onClick={retry}>
             {t("common:actions.tryAgain")}
           </Button>
-        </div>
+        </EditingBanner>
       ) : null}
       <Suspense
         fallback={<Skeleton className="m-6 h-32" aria-label={t("artifacts:loadingEditor")} />}
       >
         <ArtifactEditor
           source={artifact}
+          settings={pageSettingsOf(artifact.pageSettings)}
           status={statusLabel(status, t)}
           onChange={save}
           controlsRef={controls}
           onAskAi={onAskAi}
           artifactId={artifact.id}
+          formatSlot={formatSlot}
         />
       </Suspense>
     </div>
@@ -113,11 +106,12 @@ interface ArtifactEditingProps {
   artifact: Artifact;
   /** Called with the selected passage when the user chooses "Ask AI"; without it the button is not shown. */
   onAskAi?: (text: string) => void;
+  formatSlot: FormatSlot;
 }
 
-export function ArtifactEditing({ artifact, onAskAi }: ArtifactEditingProps) {
-  const query = useArtifact(artifact.id);
+export function ArtifactEditing({ artifact, onAskAi, formatSlot }: ArtifactEditingProps) {
   const [session, setSession] = useState(0);
+  const query = useArtifact(artifact.id);
 
   async function handleReload() {
     await query.refetch();
@@ -130,6 +124,7 @@ export function ArtifactEditing({ artifact, onAskAi }: ArtifactEditingProps) {
       artifact={query.data ?? artifact}
       onReload={handleReload}
       onAskAi={onAskAi}
+      formatSlot={formatSlot}
     />
   );
 }

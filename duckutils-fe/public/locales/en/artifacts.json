@@ -69,5 +69,39 @@
     "page": "Page {{page}} of {{total}}",
     "name": "Name",
     "date": "Date"
+  },
+  "pageSetup": {
+    "title": "Page setup",
+    "font": "Font",
+    "size": "Font size (pt)",
+    "left": "Left",
+    "right": "Right",
+    "top": "Top",
+    "bottom": "Bottom",
+    "width": "Page width",
+    "auto": "Auto",
+    "paper": "Auto changes the screen only; the PDF is always A4.",
+    "justify": "Justify text",
+    "indent": "Indent first line",
+    "reset": "Reset to default",
+    "saveFailed": "The page setup could not be saved."
+  },
+  "ribbon": {
+    "home": "Home",
+    "layout": "Layout",
+    "history": "History",
+    "undo": "Undo",
+    "redo": "Redo",
+    "paragraph": "Paragraph",
+    "styles": "Styles",
+    "insert": "Insert",
+    "normal": "Normal",
+    "sizes": "Common sizes",
+    "pageSetup": "Page setup",
+    "margins": "Margins",
+    "marginDefault": "Default",
+    "marginNormal": "Normal",
+    "marginNarrow": "Narrow",
+    "marginCustom": "Custom (cm)"
   }
 }

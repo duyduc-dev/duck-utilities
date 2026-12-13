@@ -1,6 +1,22 @@
 /** Only documents can be made so far; the others are named so the types do not change later. */
 export type ArtifactType = "doc" | "sheet" | "slides" | "design" | "code";
 
+export type DocumentFont = "app" | "times" | "arial" | "courier";
+
+/** How a document is set; margins are in millimetres, the size in points. */
+export interface PageSettings {
+  fontFamily: DocumentFont;
+  fontSize: number;
+  marginTop: number;
+  marginBottom: number;
+  marginLeft: number;
+  marginRight: number;
+  /** "auto" is for the screen only: the PDF is always A4. */
+  pageWidth: "a4" | "auto";
+  justify: boolean;
+  indent: boolean;
+}
+
 export type ArtifactAction = "created" | "updated";
 
 /** An artifact a reply made or changed: the card in the reply. `version` is the one the reply wrote. */
@@ -32,6 +48,8 @@ export interface Artifact {
   originConversationId: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Null, or left out, is the default setup. */
+  pageSettings?: PageSettings | null;
 }
 
 /** A save from the editor; `expectedVersion` is the version it last read. */

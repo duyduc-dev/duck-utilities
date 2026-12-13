@@ -17,6 +17,7 @@ import {
   H1Plugin,
   H2Plugin,
   H3Plugin,
+  H4Plugin,
   HorizontalRulePlugin,
   ItalicPlugin,
   StrikethroughPlugin,
@@ -54,7 +55,7 @@ import { CalloutElement } from "./Callout";
 import { CodeBlockElement, CodeLineElement, CodeSyntaxLeaf } from "./CodeBlock";
 import { DividerElement } from "./Divider";
 import { EquationElement, InlineEquationElement } from "./Equation";
-import { H1Element, H2Element, H3Element } from "./Heading";
+import { H1Element, H2Element, H3Element, H4Element } from "./Heading";
 import { ImageElement } from "./Image";
 import { InlineCodeLeaf } from "./InlineCode";
 import { LinkElement } from "./Link";
@@ -96,6 +97,12 @@ export const editorPlugins = [
     node: { component: H3Element },
     rules: { break: { empty: "reset" } },
     shortcuts: { toggle: { keys: "mod+alt+3" } },
+  }),
+  H4Plugin.configure({
+    inputRules: [HeadingRules.markdown()],
+    node: { component: H4Element },
+    rules: { break: { empty: "reset" } },
+    shortcuts: { toggle: { keys: "mod+alt+4" } },
   }),
   BlockquotePlugin.configure({
     inputRules: [BlockquoteRules.markdown()],

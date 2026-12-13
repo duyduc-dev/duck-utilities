@@ -67,5 +67,39 @@
     "page": "Trang {{page}}/{{total}}",
     "name": "Họ và tên",
     "date": "Ngày"
+  },
+  "pageSetup": {
+    "title": "Thiết lập trang",
+    "font": "Phông chữ",
+    "size": "Cỡ chữ (pt)",
+    "left": "Trái",
+    "right": "Phải",
+    "top": "Trên",
+    "bottom": "Dưới",
+    "width": "Khổ trang",
+    "auto": "Tự động",
+    "paper": "Tự động chỉ áp dụng trên màn hình; PDF luôn là A4.",
+    "justify": "Canh đều hai bên",
+    "indent": "Thụt đầu dòng",
+    "reset": "Đặt lại mặc định",
+    "saveFailed": "Không lưu được thiết lập trang."
+  },
+  "ribbon": {
+    "home": "Trang chủ",
+    "layout": "Bố cục",
+    "history": "Lịch sử",
+    "undo": "Hoàn tác",
+    "redo": "Làm lại",
+    "paragraph": "Đoạn văn",
+    "styles": "Kiểu",
+    "insert": "Chèn",
+    "normal": "Thường",
+    "sizes": "Cỡ chữ thông dụng",
+    "pageSetup": "Thiết lập trang",
+    "margins": "Lề",
+    "marginDefault": "Mặc định",
+    "marginNormal": "Chuẩn",
+    "marginNarrow": "Hẹp",
+    "marginCustom": "Tùy chỉnh (cm)"
   }
 }
