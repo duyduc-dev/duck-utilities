@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/Tooltip";
 import { queryClient } from "@/lib/queryClient";
 import { useAuthStore } from "@/hooks/useAuthStore";
 import { routeTree } from "@/routeTree.gen";
+import { i18nReady } from "@/i18n";
 import "@/styles/globals.css";
 
 const router = createRouter({ routeTree });
@@ -23,12 +24,15 @@ useAuthStore.subscribe((state, previous) => {
   void router.invalidate(); // re-runs the route guards
 });
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <RouterProvider router={router} />
-      </TooltipProvider>
-    </QueryClientProvider>
-  </StrictMode>,
-);
+// rendered once the texts are loaded, so no key is ever on screen
+void i18nReady.then(() => {
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <RouterProvider router={router} />
+        </TooltipProvider>
+      </QueryClientProvider>
+    </StrictMode>,
+  );
+});

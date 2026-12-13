@@ -10,6 +10,8 @@ import { useArtifacts } from "@/queries/artifacts/list";
 import { useCreateArtifact } from "@/queries/artifacts/create";
 import { ArtifactCard } from "./components/ArtifactCard";
 import { groupByPinned } from "./service";
+import { useT } from "@/i18n";
+import { messageText } from "@/utilities/message";
 
 const GRID = "grid grid-cols-[repeat(auto-fill,minmax(min(260px,100%),1fr))] gap-4";
 
@@ -29,6 +31,7 @@ function ArtifactGroup({ label, artifacts }: { label: string; artifacts: Artifac
 }
 
 export function ArtifactsPage() {
+  const { t } = useT();
   const [search, setSearch] = useState("");
   const query = useDebouncedValue(search.trim());
   const { data, error, isPending, isFetching, refetch } = useArtifacts(query);
@@ -40,7 +43,7 @@ export function ArtifactsPage() {
 
   const handleCreate = () =>
     create.mutate(
-      { type: "doc", title: "Untitled" },
+      { type: "doc", title: t("artifacts:untitled") },
       {
         onSuccess: (artifact) =>
           void navigate({ to: "/artifacts/$id", params: { id: artifact.id } }),
@@ -51,18 +54,18 @@ export function ArtifactsPage() {
     <div className="flex flex-col gap-6 p-4 lg:p-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Library</h1>
-          <p className="text-muted-foreground">Documents you and the assistant have made</p>
+          <h1 className="text-3xl font-bold tracking-tight">{t("nav:library")}</h1>
+          <p className="text-muted-foreground">{t("artifacts:hint")}</p>
         </div>
         <Button disabled={create.isPending} onClick={handleCreate}>
           <PlusIcon aria-hidden />
-          New document
+          {t("artifacts:new")}
         </Button>
       </div>
 
       {create.error ? (
         <p role="alert" className="text-destructive">
-          Could not create the document. {create.error.message}
+          {t("artifacts:createFailed")} {messageText(create.error.message, t)}
         </p>
       ) : null}
 
@@ -73,8 +76,8 @@ export function ArtifactsPage() {
         />
         <Input
           type="search"
-          aria-label="Search documents"
-          placeholder="Search by title"
+          aria-label={t("artifacts:search")}
+          placeholder={t("artifacts:searchHint")}
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           className="pl-8"
@@ -82,7 +85,7 @@ export function ArtifactsPage() {
       </div>
 
       {isPending ? (
-        <div className={GRID} aria-label="Loading documents">
+        <div className={GRID} aria-label={t("artifacts:loading")}>
           {Array.from({ length: 6 }, (_, index) => (
             <Skeleton key={index} className="h-44 w-full" />
           ))}
@@ -92,30 +95,31 @@ export function ArtifactsPage() {
           role="alert"
           className="flex items-center justify-between gap-3 rounded-xl border border-destructive px-3 py-2.5 text-destructive"
         >
-          <span>Could not load your documents. {error.message}</span>
+          <span>
+            {t("artifacts:loadFailed")} {messageText(error.message, t)}
+          </span>
           <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>
-            Try again
+            {t("common:actions.tryAgain")}
           </Button>
         </div>
       ) : isEmpty ? (
         <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed px-4 py-10 text-center text-muted-foreground">
           <FileTextIcon aria-hidden className="size-6" />
-          <p>
-            {query
-              ? `No documents match “${query}”.`
-              : "No documents yet. Ask the assistant in a chat, or start one here."}
-          </p>
+          <p>{query ? t("artifacts:noMatch", { query }) : t("artifacts:empty")}</p>
           {query ? null : (
             <Button variant="outline" disabled={create.isPending} onClick={handleCreate}>
               <PlusIcon aria-hidden />
-              New document
+              {t("artifacts:new")}
             </Button>
           )}
         </div>
       ) : (
         <div className="flex flex-col gap-6">
-          <ArtifactGroup label="Pinned" artifacts={pinned} />
-          <ArtifactGroup label={pinned.length > 0 ? "Recent" : "All documents"} artifacts={others} />
+          <ArtifactGroup label={t("artifacts:pinned")} artifacts={pinned} />
+          <ArtifactGroup
+            label={pinned.length > 0 ? t("artifacts:recent") : t("artifacts:all")}
+            artifacts={others}
+          />
         </div>
       )}
     </div>

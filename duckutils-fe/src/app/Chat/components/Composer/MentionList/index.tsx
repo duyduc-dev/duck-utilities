@@ -1,6 +1,7 @@
 import { FileTextIcon } from "@phosphor-icons/react";
 import type { ArtifactSummary } from "@/api/artifacts/models";
 import { cn } from "@/lib/utils";
+import { useT } from "@/i18n";
 
 interface MentionListProps {
   items: ArtifactSummary[];
@@ -12,15 +13,16 @@ interface MentionListProps {
 
 /** The documents offered after an "@" in the message box, above it. */
 export function MentionList({ items, activeIndex, loading, onPick }: MentionListProps) {
+  const { t } = useT();
   return (
     <ul
       role="listbox"
-      aria-label="Documents"
+      aria-label={t("chat:header.documents")}
       className="absolute bottom-full left-0 z-10 mb-1 max-h-56 w-72 max-w-full overflow-y-auto rounded-lg bg-popover p-1 text-sm shadow-md ring-1 ring-foreground/10"
     >
       {items.length === 0 ? (
         <li className="px-2 py-1.5 text-muted-foreground">
-          {loading ? "Searching…" : "No documents found"}
+          {loading ? t("chat:mention.searching") : t("chat:mention.none")}
         </li>
       ) : (
         items.map((item, index) => (

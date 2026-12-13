@@ -6,6 +6,8 @@ import type { Job } from "@/api/jobs/models";
 import { useCancelJob } from "@/queries/jobs/cancel";
 import { useDownloadJob } from "@/queries/jobs/download";
 import { useRetryJob } from "@/queries/jobs/retry";
+import { useT } from "@/i18n";
+import { messageText } from "@/utilities/message";
 
 /** The wording that differs between tools. */
 export interface ActionTexts {
@@ -33,15 +35,17 @@ interface ActionErrorProps {
 }
 
 function ActionError({ error }: ActionErrorProps) {
+  const { t } = useT();
   if (!error) return null;
   return (
     <div role="alert" className="text-destructive">
-      {error.message}
+      {messageText(error.message, t)}
     </div>
   );
 }
 
 function RunningActions<T extends Job>({ api, job, texts }: ActionsProps<T>) {
+  const { t } = useT();
   const cancel = useCancelJob(api);
 
   return (
@@ -55,7 +59,7 @@ function RunningActions<T extends Job>({ api, job, texts }: ActionsProps<T>) {
           disabled={cancel.isPending}
           onClick={() => cancel.mutate(job.id)}
         >
-          Cancel
+          {t("common:actions.cancel")}
         </Button>
       </div>
       <ActionError error={cancel.error} />
@@ -92,6 +96,7 @@ function CompletedActions<T extends Job>({ api, job, texts, onNew }: ActionsProp
 
 /** For failed and cancelled jobs, the two that can be retried. */
 function StoppedActions<T extends Job>({ api, job, texts, onNew, onOpen }: ActionsProps<T>) {
+  const { t } = useT();
   const retry = useRetryJob(api);
   const failed = job.status === "failed";
 
@@ -109,13 +114,13 @@ function StoppedActions<T extends Job>({ api, job, texts, onNew, onOpen }: Actio
         <div className="min-w-0">
           <div className="font-semibold">{failed ? texts.failedTitle : texts.cancelledTitle}</div>
           <div className="break-words text-muted-foreground">
-            {failed ? `${job.error ?? "Something went wrong."} ` : ""}
+            {failed ? `${job.error ? messageText(job.error, t) : t("errors:failed")} ` : ""}
             {texts.keptNote}
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="lg" className="px-4" onClick={onNew}>
-            Start over
+            {t("jobs:startOver")}
           </Button>
           <Button size="lg" className="px-4" disabled={retry.isPending} onClick={handleRetry}>
             {texts.retryLabel}

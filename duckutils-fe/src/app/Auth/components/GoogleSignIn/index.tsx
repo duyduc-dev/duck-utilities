@@ -2,21 +2,24 @@ import { useState } from "react";
 import { GoogleOAuthProvider } from "@react-oauth/google";
 import { googleMessageFor } from "@/app/Auth/service";
 import { useGoogleLogin } from "@/queries/auth/google";
+import { useT } from "@/i18n";
+import { messageText } from "@/utilities/message";
 import { GoogleButton } from "./GoogleButton";
 
 /** "Continue with Google"; hidden when no client id is configured. */
 export function GoogleSignIn() {
   const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
   const login = useGoogleLogin();
+  const { t } = useT();
   const [scriptFailed, setScriptFailed] = useState(false);
   const [rejected, setRejected] = useState(false);
 
   if (!clientId) return null;
 
   const message = scriptFailed
-    ? "Google sign-in could not be loaded. Reload the page to try again."
+    ? "auth:errors.googleScript"
     : rejected
-      ? "Google sign-in did not finish. Try again."
+      ? "auth:errors.googleUnfinished"
       : login.error
         ? googleMessageFor(login.error)
         : "";
@@ -39,7 +42,7 @@ export function GoogleSignIn() {
             role="alert"
             className="rounded-lg border border-destructive px-2.5 py-2 text-destructive"
           >
-            {message}
+            {messageText(message, t)}
           </div>
         ) : null}
         <GoogleButton

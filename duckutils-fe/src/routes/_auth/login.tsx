@@ -7,6 +7,8 @@ import { loginSchema } from "@/app/Auth/service";
 import { useAuthForm } from "@/app/Auth/useAuthForm";
 import { SESSION_ENDED_KEY } from "@/lib/http";
 import { SIGNED_OUT } from "@/utilities/errorText";
+import { useT } from "@/i18n";
+import { messageText } from "@/utilities/message";
 
 export const Route = createFileRoute("/_auth/login")({
   component: LoginPage,
@@ -14,31 +16,37 @@ export const Route = createFileRoute("/_auth/login")({
 
 function LoginPage() {
   const search = Route.useSearch();
+  const { t } = useT();
   const { field, onSubmit, pending, serverError } = useAuthForm(loginSchema, useLogin());
   const sessionEnded = !!sessionStorage.getItem(SESSION_ENDED_KEY);
 
   return (
     <AuthCard
-      title="Sign in"
-      description={sessionEnded ? SIGNED_OUT : "Use your DuckUtils account"}
-      submitLabel="Sign in"
+      title={t("auth:login.title")}
+      description={sessionEnded ? messageText(SIGNED_OUT, t) : t("auth:login.description")}
+      submitLabel={t("auth:login.submit")}
       pending={pending}
       serverError={serverError}
       onSubmit={onSubmit}
       alternative={<GoogleSignIn />}
       footer={
         <>
-          No account?{" "}
+          {t("auth:login.noAccount")}{" "}
           <Link to="/register" search={search} className="font-medium text-foreground underline">
-            Create one
+            {t("auth:login.create")}
           </Link>
         </>
       }
     >
-      <FormField {...field("email")} label="Email" type="email" autoComplete="email" />
+      <FormField
+        {...field("email")}
+        label={t("auth:fields.email")}
+        type="email"
+        autoComplete="email"
+      />
       <FormField
         {...field("password")}
-        label="Password"
+        label={t("auth:fields.password")}
         type="password"
         autoComplete="current-password"
       />

@@ -3,6 +3,7 @@ import { Button } from "@/components/Button";
 import { useCopy } from "@/hooks/useCopy";
 import type { MarkdownFile } from "@/containers/Markdown/models";
 import { codeFileName } from "@/utilities/chat";
+import { useT } from "@/i18n";
 
 interface CodeBlockProps {
   code: string;
@@ -11,6 +12,7 @@ interface CodeBlockProps {
 }
 
 export function CodeBlock({ code, language, onOpen }: CodeBlockProps) {
+  const { t } = useT();
   const { copied, copy } = useCopy();
   const name = codeFileName(language, 0);
 
@@ -22,12 +24,17 @@ export function CodeBlock({ code, language, onOpen }: CodeBlockProps) {
           {onOpen ? (
             <Button variant="ghost" size="sm" onClick={() => onOpen({ name, code })}>
               <SidebarSimpleIcon aria-hidden />
-              Open
+              {t("common:actions.open")}
             </Button>
           ) : null}
-          <Button variant="ghost" size="sm" aria-label="Copy code" onClick={() => copy(code)}>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={t("common:actions.copyCode")}
+            onClick={() => copy(code)}
+          >
             {copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
-            {copied ? "Copied" : "Copy"}
+            {copied ? t("common:actions.copied") : t("common:actions.copy")}
           </Button>
         </span>
       </figcaption>

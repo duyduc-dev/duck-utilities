@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 
 import { Button } from "@/components/Button";
 import { XIcon } from "@phosphor-icons/react";
+import { useT } from "@/i18n";
 
 function Sheet({ ...props }: SheetPrimitive.Root.Props) {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />;
@@ -46,6 +47,7 @@ function SheetContent({
   side?: "top" | "right" | "bottom" | "left";
   showCloseButton?: boolean;
 }) {
+  const { t } = useT();
   return (
     <SheetPortal>
       <SheetOverlay />
@@ -65,7 +67,7 @@ function SheetContent({
             render={<Button variant="ghost" className="absolute top-3 right-3" size="icon-sm" />}
           >
             <XIcon />
-            <span className="sr-only">Close</span>
+            <span className="sr-only">{t("common:actions.close")}</span>
           </SheetPrimitive.Close>
         )}
       </SheetPrimitive.Popup>

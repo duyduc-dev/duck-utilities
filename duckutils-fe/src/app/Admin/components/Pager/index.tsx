@@ -1,5 +1,6 @@
 import { Button } from "@/components/Button";
 import type { Page } from "@/api/admin/models";
+import { useT } from "@/i18n";
 
 interface PagerProps {
   page: Page<unknown>;
@@ -7,13 +8,20 @@ interface PagerProps {
 }
 
 export function Pager({ page, onPage }: PagerProps) {
+  const { t, language } = useT();
   const last = Math.max(page.totalPages - 1, 0);
 
   return (
-    <nav aria-label="Pages" className="flex items-center justify-between gap-3 text-muted-foreground">
+    <nav
+      aria-label={t("admin:pager.label")}
+      className="flex items-center justify-between gap-3 text-muted-foreground"
+    >
       <span>
-        {page.totalItems} {page.totalItems === 1 ? "result" : "results"} · page{" "}
-        {page.currentPage + 1} of {last + 1}
+        {t("admin:pager.results", { count: page.totalItems })} ·{" "}
+        {t("admin:pager.page", {
+          page: (page.currentPage + 1).toLocaleString(language),
+          total: (last + 1).toLocaleString(language),
+        })}
       </span>
       <div className="flex gap-2">
         <Button
@@ -22,7 +30,7 @@ export function Pager({ page, onPage }: PagerProps) {
           disabled={page.currentPage <= 0}
           onClick={() => onPage(page.currentPage - 1)}
         >
-          Previous
+          {t("admin:pager.previous")}
         </Button>
         <Button
           variant="outline"
@@ -30,7 +38,7 @@ export function Pager({ page, onPage }: PagerProps) {
           disabled={page.currentPage >= last}
           onClick={() => onPage(page.currentPage + 1)}
         >
-          Next
+          {t("admin:pager.next")}
         </Button>
       </div>
     </nav>

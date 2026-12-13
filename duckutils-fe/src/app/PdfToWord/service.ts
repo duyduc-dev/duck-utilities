@@ -1,34 +1,30 @@
 import type { HistoryText } from "@/containers/HistoryPanel";
 import { formatPages } from "@/utilities/jobs";
-import { LAYOUT_WARNING } from "@/app/PdfToWord/constants";
+import type { Translate } from "@/i18n";
 import type { Conversion } from "@/api/pdfToWord/models";
 
-export const STATUS_BADGE: Record<Conversion["status"], string> = {
-  queued: "Queued",
-  running: "Converting",
-  completed: "Completed",
-  failed: "Failed",
-  cancelled: "Cancelled",
-};
+export const statusBadge = ({ status }: Conversion, t: Translate) =>
+  status === "running" ? t("jobs:conversion.running") : t(`jobs:status.${status}`);
 
-const HISTORY_STATUS: Record<Conversion["status"], string> = {
-  ...STATUS_BADGE,
-  completed: "✓ Completed",
-  failed: "! Failed",
-};
+function historyStatus(conversion: Conversion, t: Translate): string {
+  if (conversion.status === "completed") return `✓ ${t("jobs:status.completed")}`;
+  if (conversion.status === "failed") return `! ${t("jobs:status.failed")}`;
+  return statusBadge(conversion, t);
+}
 
-export const formatSummary = ({ pageCount }: Conversion) =>
-  pageCount === null ? "PDF → Word" : `PDF → Word · ${formatPages(pageCount)}`;
+export const formatSummary = ({ pageCount }: Conversion, t: Translate) =>
+  pageCount === null ? "PDF → Word" : `PDF → Word · ${formatPages(pageCount, t)}`;
 
-export const describeInHistory = (conversion: Conversion): HistoryText => ({
-  detail: formatSummary(conversion),
-  status: HISTORY_STATUS[conversion.status],
+export const describeInHistory = (conversion: Conversion, t: Translate): HistoryText => ({
+  detail: formatSummary(conversion, t),
+  status: historyStatus(conversion, t),
 });
 
-export function completedSummary({ pageCount, scannedPages }: Conversion): string {
-  const done = pageCount === null ? "Conversion finished." : `${formatPages(pageCount)} converted.`;
-  const scanned = scannedPages
-    ? ` ${formatPages(scannedPages)} ${scannedPages === 1 ? "was" : "were"} scanned and kept as text only.`
-    : "";
-  return `${done}${scanned} ${LAYOUT_WARNING}`;
+export function completedSummary({ pageCount, scannedPages }: Conversion, t: Translate): string {
+  const done =
+    pageCount === null
+      ? t("jobs:conversion.finished")
+      : t("jobs:conversion.converted", { pages: formatPages(pageCount, t) });
+  const scanned = scannedPages ? ` ${t("jobs:conversion.scanned", { count: scannedPages })}` : "";
+  return `${done}${scanned} ${t("jobs:conversion.layoutWarning")}`;
 }

@@ -1,6 +1,3 @@
 import type { ArtifactMode } from "./models";
 
-export const MODES: { value: ArtifactMode; label: string }[] = [
-  { value: "viewing", label: "Viewing" },
-  { value: "editing", label: "Editing" },
-];
+export const MODES: ArtifactMode[] = ["viewing", "editing"];

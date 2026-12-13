@@ -1,6 +1,7 @@
 import { useState, type ChangeEvent, type DragEvent } from "react";
 import { UploadSimpleIcon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
+import { useT } from "@/i18n";
 
 interface FileDropZoneProps {
   fileName: string | undefined;
@@ -10,6 +11,7 @@ interface FileDropZoneProps {
 }
 
 export function FileDropZone({ fileName, readyHint, onPick }: FileDropZoneProps) {
+  const { t } = useT();
   const [dragging, setDragging] = useState(false);
 
   const handleDragOver = (event: DragEvent) => {
@@ -42,12 +44,8 @@ export function FileDropZone({ fileName, readyHint, onPick }: FileDropZoneProps)
       )}
     >
       <UploadSimpleIcon className="size-7" aria-hidden />
-      <span className="text-sm font-medium break-all">
-        {fileName ?? "Drop a PDF here, or choose a file"}
-      </span>
-      <span className="text-muted-foreground">
-        {fileName ? readyHint : "PDF only, up to 50 MB"}
-      </span>
+      <span className="text-sm font-medium break-all">{fileName ?? t("jobs:drop.title")}</span>
+      <span className="text-muted-foreground">{fileName ? readyHint : t("jobs:drop.limit")}</span>
       <input type="file" accept="application/pdf" onChange={handleChange} className="sr-only" />
     </label>
   );

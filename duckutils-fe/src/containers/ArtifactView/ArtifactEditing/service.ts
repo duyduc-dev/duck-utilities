@@ -1,6 +1,7 @@
 import type { Artifact } from "@/api/artifacts/models";
 import { ApiError } from "@/lib/http";
 import type { SaveResult } from "./models";
+import type { Translate } from "@/i18n";
 
 /** Runs one save and says how it ended, so the caller does not need a try/catch. */
 export async function runSave(save: () => Promise<Artifact>): Promise<SaveResult> {
@@ -14,14 +15,14 @@ export async function runSave(save: () => Promise<Artifact>): Promise<SaveResult
   }
 }
 
-export function statusLabel(status: string): string {
+export function statusLabel(status: string, t: Translate): string {
   switch (status) {
     case "saving":
-      return "Saving…";
+      return t("artifacts:save.saving");
     case "saved":
-      return "Saved";
+      return t("artifacts:save.saved");
     case "error":
-      return "Could not save";
+      return t("artifacts:save.failed");
     default:
       return "";
   }

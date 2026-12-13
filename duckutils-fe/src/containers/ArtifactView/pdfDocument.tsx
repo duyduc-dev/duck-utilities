@@ -4,6 +4,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import katexCss from "katex/dist/katex.min.css?inline";
 import { Markdown } from "@/containers/Markdown";
 import { queryClient } from "@/lib/queryClient";
+import i18n from "@/i18n";
 
 const IMAGE_WAIT_MS = 15_000;
 
@@ -37,7 +38,7 @@ function splitAnswerLines(paragraph: HTMLParagraphElement): HTMLParagraphElement
       continue;
     }
 
-    const text = child.nodeType === Node.TEXT_NODE ? child.textContent ?? "" : undefined;
+    const text = child.nodeType === Node.TEXT_NODE ? (child.textContent ?? "") : undefined;
     if (text?.includes("\n")) {
       const parts = text.split("\n");
       for (const [index, part] of parts.entries()) {
@@ -111,7 +112,9 @@ function layoutWorksheet(box: HTMLElement, title: string): void {
       ]);
       if (lines.length !== ANSWER_LINES_PER_QUESTION) return;
 
-      const contentElements = blockElements.filter((element) => !lines.includes(element as HTMLParagraphElement));
+      const contentElements = blockElements.filter(
+        (element) => !lines.includes(element as HTMLParagraphElement),
+      );
       worksheetElements.push(...blockElements);
       questionBlocks.push({
         content: contentElements.map((element) => element.cloneNode(true)),
@@ -125,13 +128,15 @@ function layoutWorksheet(box: HTMLElement, title: string): void {
   const titleElement = documentContent.querySelector(":scope > h1");
   const subtitleElement = sourceElements.find((element) => element.tagName === "P");
   const permittedElements = new Set(
-    [titleElement, subtitleElement, ...worksheetElements].filter((element): element is Element => Boolean(element)),
+    [titleElement, subtitleElement, ...worksheetElements].filter((element): element is Element =>
+      Boolean(element),
+    ),
   );
   if (sourceElements.some((element) => !permittedElements.has(element))) return;
 
   const sourceTitle = titleElement;
   const sourceSubtitle = subtitleElement;
-  const subtitle = sourceSubtitle?.textContent?.trim() || "Write your answers in the spaces provided.";
+  const subtitle = sourceSubtitle?.textContent?.trim() || i18n.t("artifacts:worksheet.subtitle");
   const worksheet = document.createElement("div");
   worksheet.className = "pdf-worksheet";
 
@@ -149,7 +154,9 @@ function layoutWorksheet(box: HTMLElement, title: string): void {
     const subheading = document.createElement("div");
     subheading.className = "pdf-worksheet-subtitle";
     subheading.textContent =
-      pageNumber === 1 ? "Name: __________________________________    Date: __________________" : subtitle;
+      pageNumber === 1
+        ? `${i18n.t("artifacts:worksheet.name")}: __________________________________    ${i18n.t("artifacts:worksheet.date")}: __________________`
+        : subtitle;
     header.append(heading, subheading);
     page.append(header);
 
@@ -162,7 +169,8 @@ function layoutWorksheet(box: HTMLElement, title: string): void {
 
       const questionTitle = document.createElement("div");
       questionTitle.className = "pdf-worksheet-question-title";
-      if (!sourceQuestion.hasNumber) questionTitle.append(document.createTextNode(`${index + 1}. `));
+      if (!sourceQuestion.hasNumber)
+        questionTitle.append(document.createTextNode(`${index + 1}. `));
       questionTitle.append(...sourceQuestion.content.map((node) => node.cloneNode(true)));
       question.append(questionTitle);
 
@@ -180,7 +188,10 @@ function layoutWorksheet(box: HTMLElement, title: string): void {
 
     const footer = document.createElement("footer");
     footer.className = "pdf-worksheet-footer";
-    footer.textContent = `Page ${pageNumber} of ${questionBlocks.length / QUESTIONS_PER_PAGE}`;
+    footer.textContent = i18n.t("artifacts:worksheet.page", {
+      page: pageNumber,
+      total: questionBlocks.length / QUESTIONS_PER_PAGE,
+    });
     page.append(footer);
     worksheet.append(page);
   }
@@ -195,7 +206,11 @@ function katexStyles(): Promise<string> {
     const css = katexCss
       .replace(/,url\([^)]*\)\s*format\("woff"\)/g, "")
       .replace(/,url\([^)]*\)\s*format\("truetype"\)/g, "");
-    const urls = [...new Set([...css.matchAll(/url\(([^)]+)\)/g)].map((match) => match[1].replace(/["']/g, "")))];
+    const urls = [
+      ...new Set(
+        [...css.matchAll(/url\(([^)]+)\)/g)].map((match) => match[1].replace(/["']/g, "")),
+      ),
+    ];
     const inlined = new Map<string, string>();
     await Promise.all(
       urls.map(async (url) => {
@@ -203,7 +218,10 @@ function katexStyles(): Promise<string> {
         inlined.set(url, await toDataUrl(blob));
       }),
     );
-    return css.replace(/url\(([^)]+)\)/g, (_, url: string) => `url(${inlined.get(url.replace(/["']/g, "")) ?? url})`);
+    return css.replace(
+      /url\(([^)]+)\)/g,
+      (_, url: string) => `url(${inlined.get(url.replace(/["']/g, "")) ?? url})`,
+    );
   })();
   // a failure is not kept: the next try fetches again
   fontsCss.catch(() => {
@@ -254,7 +272,7 @@ async function drawnDocument(markdown: string, title: string): Promise<string> {
       paragraph.replaceWith(...splitAnswerLines(paragraph));
     });
 
-    layoutWorksheet(box, title || "Study Questions");
+    layoutWorksheet(box, title || i18n.t("artifacts:worksheet.title"));
 
     return box.innerHTML;
   } finally {

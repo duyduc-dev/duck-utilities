@@ -1,6 +1,8 @@
 import type { ComponentProps } from "react";
 import { Input } from "@/components/Input";
 import { Label } from "@/components/Label";
+import { useT } from "@/i18n";
+import { messageText } from "@/utilities/message";
 
 interface FormFieldProps extends Omit<ComponentProps<"input">, "onChange"> {
   name: string;
@@ -11,6 +13,7 @@ interface FormFieldProps extends Omit<ComponentProps<"input">, "onChange"> {
 }
 
 export function FormField({ name, label, hint, error, onChange, ...props }: FormFieldProps) {
+  const { t } = useT();
   const errorId = `${name}-error`;
 
   return (
@@ -28,7 +31,7 @@ export function FormField({ name, label, hint, error, onChange, ...props }: Form
       {hint ? <span className="text-muted-foreground">{hint}</span> : null}
       {error ? (
         <span id={errorId} role="alert" className="text-destructive">
-          {error}
+          {messageText(error, t)}
         </span>
       ) : null}
     </div>

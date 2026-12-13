@@ -4,12 +4,14 @@ import { Button } from "@/components/Button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/Popover";
 import { cn } from "@/lib/utils";
 import type { OutlineItem } from "../models";
+import { useT } from "@/i18n";
 
 interface OutlineProps {
   items: OutlineItem[];
 }
 
 export function Outline({ items }: OutlineProps) {
+  const { t } = useT();
   const editor = useEditorRef();
 
   function handleGo(item: OutlineItem) {
@@ -21,13 +23,13 @@ export function Outline({ items }: OutlineProps) {
     <Popover>
       <PopoverTrigger render={<Button variant="ghost" size="sm" />}>
         <ListDashesIcon aria-hidden />
-        Outline
+        {t("editor:outline.title")}
       </PopoverTrigger>
       <PopoverContent align="start" className="max-h-80 w-72 overflow-y-auto p-1">
         {items.length === 0 ? (
-          <p className="px-2 py-1.5 text-xs text-muted-foreground">Add a heading to see it here.</p>
+          <p className="px-2 py-1.5 text-xs text-muted-foreground">{t("editor:outline.empty")}</p>
         ) : (
-          <nav aria-label="Outline">
+          <nav aria-label={t("editor:outline.title")}>
             {items.map((item) => (
               <button
                 key={item.index}

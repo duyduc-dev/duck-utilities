@@ -22,13 +22,15 @@ import { ComposerToolbar } from "./ComposerToolbar";
 import { ContextChip } from "./ContextChip";
 import type { Mention } from "./models";
 import { findMentionTrigger, hasFiles, insertMention, mentionedIdsIn } from "./service";
+import { useT } from "@/i18n";
+import { messageText, type Message } from "@/utilities/message";
 
 const MAX_MENTION_OPTIONS = 6;
 
 interface ComposerProps {
   streaming: boolean;
   disabled: boolean;
-  error: string;
+  error: Message;
   onRetryError?: () => void;
   /** The document the message is about; shown as a chip that can be taken off. */
   focus: { id: string; title: string } | null;
@@ -57,9 +59,11 @@ export function Composer({
   onStop,
   onUploadingChange,
 }: ComposerProps) {
+  const { t } = useT();
   // text left behind by a trip to the sign-in page comes back
   const [text, setText] = useState(() => seed || readDraft("typed") || readDraft("unsent"));
-  const [problem, setProblem] = useState("");
+  // why chosen files were refused
+  const [problems, setProblems] = useState<Message[]>([]);
   const [dragging, setDragging] = useState(false);
   const [caret, setCaret] = useState(text.length);
   // the documents picked with @, whose names are in the text
@@ -80,9 +84,9 @@ export function Composer({
   const found = useArtifacts(mentionQuery, isMentioning);
   const options = (found.data ?? []).slice(0, MAX_MENTION_OPTIONS);
   const canSend = !!text.trim() && !disabled && !!choice.selected && !files.uploading;
-  const shownError = problem || error;
+  const shownError = problems.length > 0 ? problems : error;
 
-  const handleAttach = (list: File[]) => setProblem(files.add(list));
+  const handleAttach = (list: File[]) => setProblems(files.add(list));
 
   const handleSubmit = () => {
     if (!canSend || streaming) return;
@@ -96,7 +100,7 @@ export function Composer({
     setText("");
     setCaret(0);
     setMentions([]);
-    setProblem("");
+    setProblems([]);
     files.clear();
   };
 
@@ -187,24 +191,27 @@ export function Composer({
         onDrop={handleDrop}
       >
         {shownError ? (
-          <ComposerError message={shownError} onRetry={problem ? undefined : onRetryError} />
+          <ComposerError
+            message={messageText(shownError, t)}
+            onRetry={problems.length > 0 ? undefined : onRetryError}
+          />
         ) : null}
         <AttachmentTray drafts={files.drafts} onRemove={files.remove} />
         {focus ? (
           <ContextChip
             icon={<FileTextIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
-            removeLabel={`Do not edit ${focus.title}`}
+            removeLabel={t("chat:composer.doNotEdit", { title: focus.title })}
             onRemove={onDropFocus}
           >
             <span className="truncate">
-              Editing: <span className="font-medium">{focus.title}</span>
+              {t("chat:composer.editing")} <span className="font-medium">{focus.title}</span>
             </span>
           </ContextChip>
         ) : null}
         {selection ? (
           <ContextChip
             icon={<QuotesIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
-            removeLabel="Remove the selected passage"
+            removeLabel={t("chat:composer.removePassage")}
             onRemove={() => askAboutSelection(null)}
           >
             <span className="truncate italic">{selection.text.replace(/\s+/g, " ")}</span>
@@ -221,9 +228,9 @@ export function Composer({
           ) : null}
           <textarea
             ref={textarea}
-            aria-label="Message"
+            aria-label={t("chat:composer.message")}
             rows={1}
-            placeholder="Reply"
+            placeholder={t("chat:composer.placeholder")}
             value={text}
             onChange={handleChange}
             onSelect={(event) => setCaret(event.currentTarget.selectionStart)}

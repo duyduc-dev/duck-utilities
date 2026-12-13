@@ -1,0 +1,35 @@
+{
+  "locale": "en",
+  "language": {
+    "label": "Language",
+    "vi": "Tiếng Việt",
+    "en": "English"
+  },
+  "actions": {
+    "cancel": "Cancel",
+    "close": "Close",
+    "delete": "Delete",
+    "rename": "Rename",
+    "retry": "Retry",
+    "tryAgain": "Try again",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyCode": "Copy code",
+    "download": "Download",
+    "done": "Done",
+    "open": "Open",
+    "edit": "Edit",
+    "send": "Send",
+    "dismiss": "Dismiss"
+  },
+  "date": {
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "previousWeek": "Previous 7 days",
+    "older": "Older",
+    "justNow": "just now"
+  },
+  "theme": {
+    "toggle": "Toggle theme"
+  }
+}

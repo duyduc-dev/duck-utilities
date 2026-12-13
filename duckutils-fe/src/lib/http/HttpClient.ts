@@ -17,9 +17,9 @@ async function rotateTokens(staleAccessToken: string): Promise<string> {
     // the session as another user has no refresh: it ended, so the admin goes back to their own
     useAuthStore.getState().endImpersonation();
     window.location.assign("/admin/users");
-    throw new ApiError(401, "401000", "The session as this user has ended.");
+    throw new ApiError(401, "401000", "errors:impersonationEnded");
   }
-  if (!tokens) throw new ApiError(401, "401000", "Your session has ended. Sign in again.");
+  if (!tokens) throw new ApiError(401, "401000", "errors:sessionEnded");
   if (tokens.accessToken !== staleAccessToken) return tokens.accessToken;
 
   try {
@@ -29,7 +29,7 @@ async function rotateTokens(staleAccessToken: string): Promise<string> {
     });
     // The user may have logged out while the request was in flight.
     if (useAuthStore.getState().tokens?.refreshToken !== tokens.refreshToken) {
-      throw new ApiError(401, "401000", "Your session has ended. Sign in again.");
+      throw new ApiError(401, "401000", "errors:sessionEnded");
     }
     setTokens(next);
     return next.accessToken;

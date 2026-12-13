@@ -1,10 +1,12 @@
+// i18n-ignore-file: names of programming languages
 export interface CodeLanguage {
   label: string;
   value: string;
 }
 
 export const codeLanguages: CodeLanguage[] = [
-  { label: "Plain text", value: "plaintext" },
+  // named by `editor:plainText`; the others are names, written the same in every language
+  { label: "", value: "plaintext" },
   { label: "Bash", value: "bash" },
   { label: "C", value: "c" },
   { label: "C#", value: "csharp" },

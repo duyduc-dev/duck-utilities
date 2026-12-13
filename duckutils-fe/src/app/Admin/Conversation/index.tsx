@@ -2,16 +2,20 @@ import { Link } from "@tanstack/react-router";
 import { Skeleton } from "@/components/Skeleton";
 import { Markdown } from "@/containers/Markdown";
 import { useAdminChat } from "@/queries/admin/conversation";
+import { useT } from "@/i18n";
+import { messageText } from "@/utilities/message";
+import { chatTitle } from "@/utilities/chat";
 
 /** A user's chat, read only. Opening it is written to the audit log. */
 export function ConversationPage({ id }: { id: string }) {
+  const { t } = useT();
   const { data, error, isPending } = useAdminChat(id);
 
-  if (isPending) return <Skeleton className="m-6 h-48" aria-label="Loading chat" />;
+  if (isPending) return <Skeleton className="m-6 h-48" aria-label={t("chat:loading")} />;
   if (error || !data) {
     return (
       <p role="alert" className="p-6 text-destructive">
-        Could not load this chat. {error?.message}
+        {t("admin:conversation.failed")} {error ? messageText(error.message, t) : null}
       </p>
     );
   }
@@ -24,12 +28,14 @@ export function ConversationPage({ id }: { id: string }) {
           search={{ entityId: id }}
           className="text-muted-foreground hover:underline"
         >
-          This read is in the audit log →
+          {t("admin:conversation.audited")} →
         </Link>
-        <h1 className="text-2xl font-bold tracking-tight">{data.title}</h1>
+        <h1 className="text-2xl font-bold tracking-tight">{chatTitle(data.title, t)}</h1>
       </div>
 
-      {data.messages.length === 0 ? <p className="text-muted-foreground">No messages.</p> : null}
+      {data.messages.length === 0 ? (
+        <p className="text-muted-foreground">{t("admin:conversation.empty")}</p>
+      ) : null}
       <ol className="flex flex-col gap-4">
         {data.messages.map((message) => (
           <li
@@ -41,8 +47,8 @@ export function ConversationPage({ id }: { id: string }) {
             }
           >
             <span className="text-xs text-muted-foreground">
-              {message.role === "user" ? "User" : "Assistant"}
-              {message.status === "failed" ? " · failed" : ""}
+              {message.role === "user" ? t("admin:users.user") : t("admin:conversation.assistant")}
+              {message.status === "failed" ? ` · ${t("chat:thinking.failed")}` : ""}
             </span>
             <Markdown>{message.content}</Markdown>
             {message.attachments.length > 0 ? (

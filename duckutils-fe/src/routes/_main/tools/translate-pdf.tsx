@@ -6,6 +6,7 @@ import { translationApi } from "@/api/translatePdf";
 import { describeInHistory } from "@/app/TranslatePdf/service";
 import { TranslationView } from "@/app/TranslatePdf/TranslationView";
 import { UploadForm } from "@/app/TranslatePdf/UploadForm";
+import { useT } from "@/i18n";
 
 export const Route = createFileRoute("/_main/tools/translate-pdf")({
   validateSearch: validateJobSearch,
@@ -13,6 +14,7 @@ export const Route = createFileRoute("/_main/tools/translate-pdf")({
 });
 
 function TranslatePdfPage() {
+  const { t } = useT();
   const { id } = Route.useSearch();
   const navigate = Route.useNavigate();
   const handleNew = () => void navigate({ search: {} });
@@ -20,13 +22,13 @@ function TranslatePdfPage() {
 
   return (
     <ToolPage
-      title="Translate PDF"
-      description="Keeps the layout, figures, tables and references"
+      title={t("jobs:translation.title")}
+      description={t("jobs:translation.subtitle")}
       history={
         <HistoryPanel
           api={translationApi}
-          label="Translation history"
-          emptyText="Your translations will appear here."
+          label={t("jobs:translation.history")}
+          emptyText={t("jobs:translation.historyEmpty")}
           describe={describeInHistory}
           selectedId={id}
           onNew={handleNew}

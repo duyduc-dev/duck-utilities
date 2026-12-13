@@ -9,16 +9,19 @@ import { cn } from "@/lib/utils";
 import { useImageUploader } from "../Image/upload";
 import { slashGroups, type SlashItem } from "./constants";
 import { insertBlock, insertInline } from "./service";
+import { useT } from "@/i18n";
+import type { TextKey, Translate } from "@/i18n";
 
 const TRIGGER = "/";
 
-function matches(item: SlashItem, group: string, search: string): boolean {
-  return [item.value, item.label, group, ...(item.keywords ?? [])].some((term) =>
-    filterWords(term, search),
+function matches(item: SlashItem, group: TextKey, search: string, t: Translate): boolean {
+  return [item.value, String(t(item.labelKey)), String(t(group)), ...(item.keywords ?? [])].some(
+    (term) => filterWords(term, search),
   );
 }
 
 export function SlashInputElement(props: PlateElementProps<TComboboxInputElement>) {
+  const { t } = useT();
   const editor = useEditorRef();
   const inputRef = useRef<HTMLInputElement>(null);
   const cursorState = useHTMLInputCursorState(inputRef);
@@ -48,11 +51,11 @@ export function SlashInputElement(props: PlateElementProps<TComboboxInputElement
           group,
           items: items.filter(
             // images can only be added to a document that is saved
-            (item) => (item.value !== KEYS.img || uploader) && matches(item, group, search),
+            (item) => (item.value !== KEYS.img || uploader) && matches(item, group, search, t),
           ),
         }))
         .filter(({ items }) => items.length > 0),
-    [search, uploader],
+    [search, uploader, t],
   );
   const flat = useMemo(() => groups.flatMap(({ items }) => items), [groups]);
   const activeItem = flat[Math.min(active, flat.length - 1)];
@@ -120,12 +123,12 @@ export function SlashInputElement(props: PlateElementProps<TComboboxInputElement
           >
             <div id="slash-list" role="listbox">
               {flat.length === 0 ? (
-                <p className="px-2 py-1.5 text-xs text-muted-foreground">No results</p>
+                <p className="px-2 py-1.5 text-xs text-muted-foreground">{t("editor:noResults")}</p>
               ) : null}
               {groups.map(({ group, items }) => (
-                <div key={group} role="group" aria-label={group}>
+                <div key={group} role="group" aria-label={String(t(group))}>
                   <p className="px-2 pt-1.5 pb-1 text-xs font-medium text-muted-foreground">
-                    {group}
+                    {t(group)}
                   </p>
                   {items.map((item) => (
                     <div
@@ -142,7 +145,7 @@ export function SlashInputElement(props: PlateElementProps<TComboboxInputElement
                       onMouseMove={() => setActive(flat.indexOf(item))}
                     >
                       {item.icon}
-                      {item.label}
+                      {t(item.labelKey)}
                     </div>
                   ))}
                 </div>

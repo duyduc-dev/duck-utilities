@@ -6,6 +6,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/DropdownMenu";
+import { useT } from "@/i18n";
 
 interface ChatHeaderProps {
   title: string;
@@ -14,13 +15,14 @@ interface ChatHeaderProps {
 }
 
 export function ChatHeader({ title, onChooseArtifact }: ChatHeaderProps) {
+  const { t } = useT();
   return (
     <div className="flex min-h-12 shrink-0 items-center justify-between gap-2 border-b px-4">
       <h1 className="truncate text-sm font-medium">{title}</h1>
       <div className="flex shrink-0 items-center gap-2">
         <Button variant="outline" onClick={onChooseArtifact}>
           <StackIcon aria-hidden />
-          Documents
+          {t("chat:header.documents")}
         </Button>
         {/* A placeholder: sharing is not part of version 1. */}
         <DropdownMenu>
@@ -28,12 +30,12 @@ export function ChatHeader({ title, onChooseArtifact }: ChatHeaderProps) {
             render={
               <Button variant="outline">
                 <ShareNetworkIcon aria-hidden />
-                Share
+                {t("chat:header.share")}
               </Button>
             }
           />
           <DropdownMenuContent align="end" className="w-64">
-            <DropdownMenuLabel>Sharing chats is coming soon.</DropdownMenuLabel>
+            <DropdownMenuLabel>{t("chat:header.shareSoon")}</DropdownMenuLabel>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

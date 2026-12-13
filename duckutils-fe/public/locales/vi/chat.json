@@ -1,0 +1,171 @@
+{
+  "newChat": "Đoạn chat mới",
+  "list": {
+    "search": "Tìm đoạn chat",
+    "loading": "Đang tải các đoạn chat",
+    "noMatch": "Không có đoạn chat nào khớp.",
+    "empty": "Các đoạn chat của bạn sẽ hiện ở đây.",
+    "title": "Tên đoạn chat",
+    "deleteNamed": "Xóa {{title}}",
+    "confirmDelete": "Xóa?",
+    "options": "Tùy chọn cho {{title}}"
+  },
+  "header": {
+    "documents": "Tài liệu",
+    "share": "Chia sẻ",
+    "shareSoon": "Tính năng chia sẻ đoạn chat sẽ sớm có."
+  },
+  "loading": "Đang tải đoạn chat",
+  "notFound": "Không tìm thấy đoạn chat này.",
+  "unsavedDocument": "Thay đổi trong tài liệu chưa được lưu. Hãy thử lại sau giây lát.",
+  "document": "tài liệu",
+  "sidePanel": "Bảng bên",
+  "file": {
+    "panel": "Tệp",
+    "close": "Đóng bảng tệp"
+  },
+  "empty": {
+    "title": "Hôm nay tôi giúp gì được cho bạn?",
+    "hint": "Đặt câu hỏi, dán đoạn văn bản hoặc đính kèm tệp PDF."
+  },
+  "suggestions": {
+    "explain": {
+      "label": "Giải thích khái niệm",
+      "text": "Giải thích cách webhook hoạt động, kèm một ví dụ ngắn."
+    },
+    "code": {
+      "label": "Viết mã",
+      "text": "Viết một hàm Python tách tệp PDF thành từng trang."
+    },
+    "writing": {
+      "label": "Trau chuốt văn bản",
+      "text": "Viết lại đoạn văn này cho trang trọng hơn."
+    },
+    "compare": {
+      "label": "So sánh lựa chọn",
+      "text": "So sánh Postgres và SQLite cho một ứng dụng nhỏ."
+    }
+  },
+  "composer": {
+    "doNotEdit": "Không sửa {{title}}",
+    "editing": "Đang sửa:",
+    "removePassage": "Bỏ đoạn đã chọn",
+    "message": "Tin nhắn",
+    "placeholder": "Trả lời",
+    "attach": "Đính kèm ảnh hoặc tệp",
+    "disclaimer": "Câu trả lời có thể sai. Hãy kiểm tra những điều quan trọng.",
+    "stop": "Dừng tạo câu trả lời",
+    "send": "Gửi tin nhắn",
+    "model": "Mô hình"
+  },
+  "attachment": {
+    "uploadFailed": "Tải lên không thành công.",
+    "uploading": "Đang tải lên {{name}}",
+    "remove": "Bỏ {{name}}",
+    "list": "Tệp đính kèm"
+  },
+  "mention": {
+    "searching": "Đang tìm…",
+    "none": "Không tìm thấy tài liệu"
+  },
+  "tools": {
+    "calculator": {
+      "running": "Đang tính",
+      "done": "Đã tính"
+    },
+    "current_time": {
+      "running": "Đang xem giờ",
+      "done": "Đã xem giờ"
+    },
+    "translate_pdf": {
+      "running": "Đang dịch PDF",
+      "done": "Đã dịch PDF"
+    },
+    "web_search": {
+      "running": "Đang tìm trên web",
+      "done": "Đã tìm trên web"
+    },
+    "fetch_url": {
+      "running": "Đang đọc trang web",
+      "done": "Đã đọc trang web"
+    },
+    "read_attachment": {
+      "running": "Đang đọc tệp",
+      "done": "Đã đọc tệp"
+    },
+    "create_artifact": {
+      "running": "Đang tạo tài liệu",
+      "done": "Đã tạo tài liệu"
+    },
+    "create_file": {
+      "running": "Đang tạo tệp",
+      "done": "Đã tạo tệp"
+    },
+    "generate_image": {
+      "running": "Đang vẽ ảnh",
+      "done": "Đã vẽ ảnh"
+    },
+    "ask_illustrator": {
+      "running": "Đang vẽ minh họa",
+      "done": "Đã vẽ minh họa"
+    },
+    "ask_expert": {
+      "running": "Đang hỏi chuyên gia",
+      "done": "Đã hỏi chuyên gia"
+    },
+    "review_answer": {
+      "running": "Đang rà soát câu trả lời",
+      "done": "Đã rà soát câu trả lời"
+    },
+    "other": {
+      "running": "Đang dùng {{tool}}",
+      "done": "Đã dùng {{tool}}"
+    }
+  },
+  "messages": {
+    "loadingEarlier": "Đang tải tin nhắn cũ hơn",
+    "earlierFailed": "Không tải được tin nhắn cũ hơn. Thử lại",
+    "conversation": "Cuộc trò chuyện",
+    "jump": "Đến tin nhắn mới nhất",
+    "stopped": "Đã dừng.",
+    "failed": "Câu trả lời này bị lỗi.",
+    "writing": "Đang viết",
+    "edit": "Sửa tin nhắn của bạn",
+    "saveAndSend": "Lưu và gửi"
+  },
+  "document_card": {
+    "created": "Tài liệu · Đã tạo",
+    "updated": "Tài liệu · Đã cập nhật",
+    "open": "Mở {{title}}"
+  },
+  "image": {
+    "unavailable": "Không xem trước được",
+    "enlarge": "Phóng to {{name}}",
+    "closePreview": "Đóng xem trước",
+    "download": "Tải xuống {{name}}",
+    "downloadFailed": "Tải xuống không thành công"
+  },
+  "question": {
+    "choose": "Chọn câu trả lời",
+    "write": "Viết câu trả lời của bạn",
+    "own": "Câu trả lời của bạn",
+    "other": "Khác: tự viết câu trả lời"
+  },
+  "review": {
+    "running": "Đang rà soát…",
+    "adjusted": "Đã chỉnh sau khi rà soát"
+  },
+  "thinking": {
+    "running": "Đang suy nghĩ",
+    "done": "Đã suy nghĩ xong",
+    "tools_other": "Đã dùng {{count, number}} công cụ",
+    "steps": "Các bước",
+    "failed": "thất bại"
+  },
+  "widget": {
+    "building": "Đang dựng widget…",
+    "view": "Xem widget",
+    "code": "Xem mã",
+    "title": "Widget tương tác"
+  }
+}

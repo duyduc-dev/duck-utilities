@@ -1,0 +1,99 @@
+{
+  "actions": {
+    "USER_ACTIVATED": "Activated a user",
+    "USER_DEACTIVATED": "Deactivated a user",
+    "USER_ROLES_CHANGED": "Changed roles",
+    "IMPERSONATION_START": "Signed in as a user",
+    "IMPERSONATION_END": "Left a user's account",
+    "ADMIN_LIST_CONVERSATIONS": "Listed a user's chats",
+    "ADMIN_VIEW_CONVERSATION": "Read a chat"
+  },
+  "never": "Never",
+  "loading": "Loading",
+  "role": {
+    "user": "user",
+    "admin": "admin"
+  },
+  "pager": {
+    "label": "Pages",
+    "results_one": "{{count, number}} result",
+    "results_other": "{{count, number}} results",
+    "page": "page {{page}} of {{total}}",
+    "previous": "Previous",
+    "next": "Next"
+  },
+  "signInAs": {
+    "title": "Sign in as {{name}}?",
+    "description": "Everything you do is done as this user, until you go back to your account.",
+    "confirm": "Sign in as user"
+  },
+  "users": {
+    "title": "Users",
+    "hint": "Find a user, change their access, or sign in as them",
+    "search": "Search users",
+    "searchHint": "Search by name or email",
+    "status": "Status",
+    "anyStatus": "Any status",
+    "active": "Active",
+    "deactivated": "Deactivated",
+    "role": "Role",
+    "anyRole": "Any role",
+    "failed": "Could not load users.",
+    "loading": "Loading users",
+    "user": "User",
+    "roles": "Roles",
+    "lastLogin": "Last login",
+    "signInAs": "Sign in as",
+    "none": "No users match."
+  },
+  "user": {
+    "loading": "Loading user",
+    "failed": "Could not load this user.",
+    "deactivateTitle": "Deactivate {{name}}?",
+    "deactivateDescription": "They are signed out at once and cannot sign in until you activate them again.",
+    "deactivate": "Deactivate",
+    "activate": "Activate",
+    "removeAdminTitle": "Remove admin from {{name}}?",
+    "makeAdminTitle": "Make {{name}} an admin?",
+    "removeAdminDescription": "They lose access to the admin pages.",
+    "makeAdminDescription": "They can see every user and every chat, and change other users.",
+    "removeAdmin": "Remove admin",
+    "makeAdmin": "Make admin",
+    "ownAccount": "This is your own account.",
+    "signInAsThis": "Sign in as this user",
+    "signIn": "Sign-in",
+    "password": "Password",
+    "joined": "Joined",
+    "chats": "Chats",
+    "translations": "PDF translations",
+    "chatsNote": "Reading a user's chats is written to the audit log.",
+    "showChats": "Show chats",
+    "chatsFailed": "Could not load the chats.",
+    "noChats": "No chats.",
+    "seeAudit": "See what admins did to this user"
+  },
+  "audit": {
+    "title": "Audit log",
+    "hint": "What admins did, newest first",
+    "action": "Action",
+    "anyAction": "Any action",
+    "clearEntity": "Only one user or chat · Clear",
+    "failed": "Could not load the audit log.",
+    "loading": "Loading audit log",
+    "when": "When",
+    "admin": "Admin",
+    "on": "On",
+    "change": "Change",
+    "from": "From",
+    "deletedUser": "Deleted user",
+    "userEntity": "user {{id}}",
+    "chatEntity": "chat {{id}}",
+    "empty": "Nothing recorded yet."
+  },
+  "conversation": {
+    "failed": "Could not load this chat.",
+    "audited": "This read is in the audit log",
+    "empty": "No messages.",
+    "assistant": "Assistant"
+  }
+}

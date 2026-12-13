@@ -10,8 +10,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/DropdownMenu";
+import { useT } from "@/i18n";
 
 function TableMenu() {
+  const { t } = useT();
   const editor = useEditorRef();
   const { insert, remove } = editor.getTransforms(TablePlugin);
   const run = (action: () => void) => () => {
@@ -26,7 +28,7 @@ function TableMenu() {
           <Button
             variant="outline"
             size="icon-xs"
-            aria-label="Table options"
+            aria-label={t("editor:table.options")}
             className="absolute top-1 right-0 opacity-0 transition-opacity group-focus-within/table:opacity-100 group-hover/table:opacity-100"
           />
         }
@@ -35,20 +37,26 @@ function TableMenu() {
       </DropdownMenuTrigger>
       <DropdownMenuContent>
         <DropdownMenuItem onClick={run(() => insert.tableRow({ before: true }))}>
-          Insert row above
+          {t("editor:table.rowAbove")}
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={run(() => insert.tableRow())}>Insert row below</DropdownMenuItem>
+        <DropdownMenuItem onClick={run(() => insert.tableRow())}>
+          {t("editor:table.rowBelow")}
+        </DropdownMenuItem>
         <DropdownMenuItem onClick={run(() => insert.tableColumn({ before: true }))}>
-          Insert column left
+          {t("editor:table.columnLeft")}
         </DropdownMenuItem>
         <DropdownMenuItem onClick={run(() => insert.tableColumn())}>
-          Insert column right
+          {t("editor:table.columnRight")}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={run(() => remove.tableRow())}>Delete row</DropdownMenuItem>
-        <DropdownMenuItem onClick={run(() => remove.tableColumn())}>Delete column</DropdownMenuItem>
+        <DropdownMenuItem onClick={run(() => remove.tableRow())}>
+          {t("editor:table.deleteRow")}
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={run(() => remove.tableColumn())}>
+          {t("editor:table.deleteColumn")}
+        </DropdownMenuItem>
         <DropdownMenuItem variant="destructive" onClick={run(() => remove.table())}>
-          Delete table
+          {t("editor:table.delete")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

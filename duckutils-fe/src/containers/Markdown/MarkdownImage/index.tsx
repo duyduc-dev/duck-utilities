@@ -1,15 +1,17 @@
 import { ImageBrokenIcon } from "@phosphor-icons/react";
 import { useAssetUrl } from "@/hooks/useAssetUrl";
 import { assetIdOf } from "@/utilities/artifactAssets";
+import { useT } from "@/i18n";
 
 function AssetPicture({ id, alt }: { id: string; alt: string }) {
+  const { t } = useT();
   const { url, failed } = useAssetUrl(id);
 
   if (failed) {
     return (
       <span className="inline-flex items-center gap-2 text-muted-foreground">
         <ImageBrokenIcon aria-hidden className="size-4" />
-        {alt || "The image could not be loaded"}
+        {alt || t("editor:image.failed")}
       </span>
     );
   }
@@ -18,7 +20,7 @@ function AssetPicture({ id, alt }: { id: string; alt: string }) {
     return (
       <span
         role="img"
-        aria-label="Loading the image"
+        aria-label={t("editor:image.loading")}
         className="block h-40 w-full max-w-md animate-pulse rounded-lg bg-muted"
       />
     );

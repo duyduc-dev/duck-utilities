@@ -9,8 +9,11 @@ import {
   DialogTitle,
 } from "@/components/Dialog";
 import type { BaseModalProps, ConfirmModalProps } from "@/containers/ModalRoot/models";
+import { useT } from "@/i18n";
+import { messageText } from "@/utilities/message";
 
 export default function ConfirmDialog({ data, onClose }: BaseModalProps<ConfirmModalProps>) {
+  const { t } = useT();
   const { title, description, confirmLabel, destructive, onConfirm } = data;
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -26,7 +29,7 @@ export default function ConfirmDialog({ data, onClose }: BaseModalProps<ConfirmM
     try {
       await onConfirm();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Something went wrong. Try again.");
+      setError(failure instanceof Error ? failure.message : "errors:other");
       setPending(false);
       return;
     }
@@ -42,12 +45,12 @@ export default function ConfirmDialog({ data, onClose }: BaseModalProps<ConfirmM
         </DialogHeader>
         {error ? (
           <p role="alert" className="px-5 text-destructive">
-            {error}
+            {messageText(error, t)}
           </p>
         ) : null}
         <DialogFooter>
           <Button variant="outline" disabled={pending} onClick={onClose}>
-            Cancel
+            {t("common:actions.cancel")}
           </Button>
           <Button
             variant={destructive ? "destructive" : "default"}

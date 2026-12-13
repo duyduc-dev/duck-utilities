@@ -3,6 +3,7 @@ import { KEYS, PathApi } from "platejs";
 import type { PlateEditor } from "platejs/react";
 import { useUploadArtifactAsset } from "@/queries/artifacts/assets";
 import { ASSET_ACCEPT, assetProblem, assetUrl } from "@/utilities/artifactAssets";
+import type { Message } from "@/utilities/message";
 
 /** What the editor can do with images, for the parts of it that start an upload (the block menu, paste, drop). */
 export interface ImageUploader {
@@ -20,11 +21,13 @@ export const useImageUploader = () => useContext(ImageUploadContext);
 /** Uploads images of an artifact and puts them in the editor. Without an artifact there is nothing to add to. */
 export function useImageUploads(editor: PlateEditor, artifactId: string | undefined) {
   const upload = useUploadArtifactAsset();
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState<Message>("");
 
   async function insertFiles(files: File[]) {
     if (!artifactId) return;
-    const images = files.filter((file) => file.type.startsWith("image/") || /\.(png|jpe?g|webp|gif)$/i.test(file.name));
+    const images = files.filter(
+      (file) => file.type.startsWith("image/") || /\.(png|jpe?g|webp|gif)$/i.test(file.name),
+    );
 
     for (const file of images) {
       const problem = assetProblem(file);
@@ -32,7 +35,7 @@ export function useImageUploads(editor: PlateEditor, artifactId: string | undefi
         setMessage(problem);
         continue;
       }
-      setMessage("Uploading the image…");
+      setMessage("editor:image.uploading");
       try {
         const asset = await upload.mutateAsync({ artifactId, file });
         const image = {
@@ -53,7 +56,7 @@ export function useImageUploads(editor: PlateEditor, artifactId: string | undefi
         });
         setMessage("");
       } catch (error) {
-        setMessage(error instanceof Error ? error.message : "The image could not be uploaded.");
+        setMessage(error instanceof Error ? error.message : "editor:image.uploadFailed");
       }
     }
   }

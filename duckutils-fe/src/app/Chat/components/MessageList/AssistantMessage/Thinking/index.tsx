@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { Dots } from "./Dots";
 import { buildSummary, isThinkingAnimated } from "./service";
 import { ThinkingSteps } from "./ThinkingSteps";
+import { useT } from "@/i18n";
 
 interface ThinkingProps {
   calls: ToolCall[];
@@ -17,6 +18,7 @@ interface ThinkingProps {
 }
 
 export function Thinking({ calls, thinking, active, hasContent }: ThinkingProps) {
+  const { t } = useT();
   // null: follow the default; a click on the header decides from then on
   const [pinned, setPinned] = useState<boolean | null>(null);
 
@@ -25,7 +27,7 @@ export function Thinking({ calls, thinking, active, hasContent }: ThinkingProps)
   const canOpen = calls.length > 0 || hasReasoning;
   // the reasoning is open while it is the only thing there is to read
   const open = pinned ?? (active && (hasSteps || (hasReasoning && !hasContent)));
-  const summary = buildSummary(calls, active, hasContent);
+  const summary = buildSummary(calls, active, hasContent, t);
   const animated = isThinkingAnimated(calls, active, hasContent);
 
   return (

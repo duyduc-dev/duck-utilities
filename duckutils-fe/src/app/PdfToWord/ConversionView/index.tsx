@@ -4,23 +4,23 @@ import { StepList } from "@/containers/StepList";
 import { conversionApi } from "@/api/pdfToWord";
 import { PENDING_STEPS } from "@/app/PdfToWord/constants";
 import type { Conversion } from "@/api/pdfToWord/models";
-import { completedSummary, formatSummary, STATUS_BADGE } from "@/app/PdfToWord/service";
+import { completedSummary, formatSummary, statusBadge } from "@/app/PdfToWord/service";
+import type { Translate } from "@/i18n";
 
-function describe(conversion: Conversion): JobDescription {
+function describe(conversion: Conversion, t: Translate): JobDescription {
   return {
-    subtitle: formatSummary(conversion),
-    badge: STATUS_BADGE[conversion.status],
+    subtitle: formatSummary(conversion, t),
+    badge: statusBadge(conversion, t),
     steps: <StepList job={conversion} steps={stepsOf(conversion, PENDING_STEPS)} />,
     actions: {
-      runningNote:
-        "This can take several minutes. You can leave this page; the conversion keeps going.",
-      completedSummary: completedSummary(conversion),
-      anotherLabel: "Convert another",
-      downloadLabel: "Download Word file",
-      failedTitle: "Conversion failed",
-      cancelledTitle: "Conversion cancelled",
+      runningNote: t("jobs:conversion.runningNote"),
+      completedSummary: completedSummary(conversion, t),
+      anotherLabel: t("jobs:conversion.another"),
+      downloadLabel: t("jobs:conversion.download"),
+      failedTitle: t("jobs:conversion.failedTitle"),
+      cancelledTitle: t("jobs:conversion.cancelledTitle"),
       keptNote: "",
-      retryLabel: "Retry",
+      retryLabel: t("common:actions.retry"),
     },
   };
 }

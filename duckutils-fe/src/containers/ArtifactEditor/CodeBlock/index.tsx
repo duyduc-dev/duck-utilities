@@ -18,13 +18,16 @@ import {
 } from "@/components/DropdownMenu";
 import { useCopy } from "@/hooks/useCopy";
 import { codeHighlightClasses, codeLanguages } from "./constants";
+import { useT } from "@/i18n";
 
 function LanguagePicker() {
+  const { t } = useT();
   const editor = useEditorRef();
   const element = useElement<TCodeBlockElement>();
   const readOnly = useReadOnly();
   const current = codeLanguages.find((item) => item.value === element.lang);
-  const label = current?.label ?? element.lang ?? "Plain text";
+  const label =
+    current?.label || (current ? t("editor:plainText") : (element.lang ?? t("editor:plainText")));
 
   if (readOnly) {
     return (
@@ -48,7 +51,7 @@ function LanguagePicker() {
               editor.tf.setNodes<TCodeBlockElement>({ lang: item.value }, { at: element })
             }
           >
-            {item.label}
+            {item.label || t("editor:plainText")}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>
@@ -57,6 +60,7 @@ function LanguagePicker() {
 }
 
 export function CodeBlockElement(props: PlateElementProps<TCodeBlockElement>) {
+  const { t } = useT();
   const copy = useCopy();
 
   return (
@@ -73,7 +77,7 @@ export function CodeBlockElement(props: PlateElementProps<TCodeBlockElement>) {
           <Button
             variant="ghost"
             size="icon-xs"
-            aria-label="Copy code"
+            aria-label={t("common:actions.copyCode")}
             className="text-muted-foreground"
             onClick={() => copy.copy(NodeApi.string(props.element))}
           >

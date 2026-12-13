@@ -14,6 +14,8 @@ import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { ChatBody } from "./ChatBody";
 import { SidePanel } from "./SidePanel";
+import { useT } from "@/i18n";
+import type { Message } from "@/utilities/message";
 
 interface ChatViewProps {
   /** The open chat; none for a new one. */
@@ -22,10 +24,10 @@ interface ChatViewProps {
   messages: ChatMessage[];
   history: History;
   /** Why the chat cannot be shown (not found, network), if so. */
-  loadError: string;
+  loadError: Message;
   loading: boolean;
   streaming: boolean;
-  sendError: string;
+  sendError: Message;
   /** Offered with the error when the message can safely be sent again. */
   onRetrySend?: () => void;
   /** The document open in the side panel. */
@@ -71,6 +73,7 @@ export function ChatView({
   onOpenArtifact,
   onCloseArtifact,
 }: ChatViewProps) {
+  const { t } = useT();
   const [codeFile, setCodeFile] = useState<PanelFile | null>(null);
   // the composer cannot send while a file is uploading, so neither can a widget
   const uploading = useRef(false);
@@ -231,7 +234,7 @@ export function ChatView({
           showCloseButton={false}
           className="data-[side=right]:w-full data-[side=right]:sm:max-w-full"
         >
-          <SheetTitle className="sr-only">Side panel</SheetTitle>
+          <SheetTitle className="sr-only">{t("chat:sidePanel")}</SheetTitle>
           <div className="flex min-h-0 flex-1 flex-col bg-sidebar">{sidePanel}</div>
         </SheetContent>
       </Sheet>

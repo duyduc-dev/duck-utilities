@@ -1,0 +1,24 @@
+{
+  "platform": "Platform",
+  "dashboard": "Dashboard",
+  "chat": "Chat",
+  "library": "Library",
+  "tools": "Tools",
+  "admin": "Admin",
+  "user": {
+    "upgrade": "Upgrade to Pro",
+    "account": "Account",
+    "billing": "Billing",
+    "notifications": "Notifications",
+    "logOut": "Log out"
+  },
+  "impersonation": {
+    "notice": "You are signed in as {{name}} ({{email}}). Everything you do is done as this user.",
+    "back": "Back to my account"
+  },
+  "sidebar": {
+    "title": "Sidebar",
+    "description": "Displays the mobile sidebar.",
+    "toggle": "Toggle Sidebar"
+  }
+}

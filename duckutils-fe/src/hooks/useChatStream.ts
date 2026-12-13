@@ -256,9 +256,7 @@ export function useChatStream(
       const { reply } = outcome;
       if (!reply) {
         // never taken by the server: offered again, not sent by itself
-        setError(
-          content === undefined ? UNFINISHED : "Your message was not sent. Check your connection.",
-        );
+        setError(content === undefined ? UNFINISHED : "errors:notSent");
         if (content !== undefined) offerSendAgain(original, asked);
         return null;
       }

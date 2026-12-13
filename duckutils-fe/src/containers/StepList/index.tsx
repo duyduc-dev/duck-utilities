@@ -1,6 +1,8 @@
 import { cn } from "@/lib/utils";
 import type { Job, JobStep, StepPages } from "@/api/jobs/models";
 import { describeStep } from "@/utilities/jobs";
+import { useT } from "@/i18n";
+import { stepName } from "./service";
 
 interface StepRowProps {
   step: JobStep;
@@ -10,7 +12,8 @@ interface StepRowProps {
 }
 
 function StepRow({ step, number, job, pages }: StepRowProps) {
-  const { done, running, failed, note } = describeStep(step, job, pages);
+  const { t } = useT();
+  const { done, running, failed, note } = describeStep(step, job, pages, t);
 
   return (
     <li className="flex flex-col gap-2 border-b py-3">
@@ -26,13 +29,15 @@ function StepRow({ step, number, job, pages }: StepRowProps) {
         >
           {done ? "✓" : failed ? "!" : number}
         </span>
-        <span className={cn("flex-1", (running || failed) && "font-semibold")}>{step.label}</span>
+        <span className={cn("flex-1", (running || failed) && "font-semibold")}>
+          {stepName(step, t)}
+        </span>
         <span>{note}</span>
       </div>
       {running && pages && pages.total > 0 ? (
         <div
           role="progressbar"
-          aria-label="Pages translated"
+          aria-label={t("jobs:pagesTranslated")}
           aria-valuemin={0}
           aria-valuemax={pages.total}
           aria-valuenow={pages.completed}

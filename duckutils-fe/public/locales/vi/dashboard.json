@@ -1,0 +1,16 @@
+{
+  "welcome": "Chào mừng trở lại",
+  "welcomeNamed": "Chào mừng trở lại, {{name}}",
+  "hint": "Hỏi trợ lý, hoặc chọn một công cụ để bắt đầu.",
+  "assistant": {
+    "title": "Trò chuyện với trợ lý",
+    "hint": "Đặt câu hỏi, viết mã, soạn văn bản, hoặc đính kèm ảnh và tệp."
+  },
+  "recent": {
+    "title": "Đoạn chat gần đây",
+    "viewAll": "Xem tất cả",
+    "failed": "Không tải được các đoạn chat.",
+    "empty": "Chưa có đoạn chat nào.",
+    "start": "Bắt đầu trò chuyện"
+  }
+}

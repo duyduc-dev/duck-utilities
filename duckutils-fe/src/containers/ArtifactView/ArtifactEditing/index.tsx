@@ -7,6 +7,7 @@ import { useArtifact } from "@/queries/artifacts/detail";
 import { registerArtifactSession } from "@/utilities/artifactSessions";
 import { statusLabel } from "./service";
 import { useAutosave } from "./useAutosave";
+import { useT } from "@/i18n";
 
 // the editor is a large chunk that only people who edit need
 const ArtifactEditor = lazy(() =>
@@ -21,6 +22,7 @@ interface EditingSessionProps {
 }
 
 function EditingSession({ artifact, onReload, onAskAi }: EditingSessionProps) {
+  const { t } = useT();
   const autosave = useAutosave(artifact.id, artifact.version);
   const { status, save, retry } = autosave;
   const controls = useRef<EditorControls | null>(null);
@@ -58,13 +60,13 @@ function EditingSession({ artifact, onReload, onAskAi }: EditingSessionProps) {
           role="alert"
           className="flex items-center justify-between gap-2 border-b bg-muted px-4 py-2 text-xs"
         >
-          <span>The assistant changed this document while you were typing.</span>
+          <span>{t("artifacts:changedByAssistant")}</span>
           <div className="flex shrink-0 gap-1">
             <Button size="sm" variant="outline" onClick={onReload}>
-              Use the assistant&apos;s version
+              {t("artifacts:useAssistant")}
             </Button>
             <Button size="sm" variant="ghost" onClick={handleKeepMine}>
-              Keep mine
+              {t("artifacts:keepMine")}
             </Button>
           </div>
         </div>
@@ -74,11 +76,9 @@ function EditingSession({ artifact, onReload, onAskAi }: EditingSessionProps) {
           role="alert"
           className="flex items-center justify-between gap-2 border-b bg-destructive/10 px-4 py-2 text-xs"
         >
-          <span>
-            This document was changed somewhere else, so your latest edits were not saved.
-          </span>
+          <span>{t("artifacts:conflict")}</span>
           <Button size="sm" variant="outline" onClick={onReload}>
-            Load the latest
+            {t("artifacts:loadLatest")}
           </Button>
         </div>
       ) : null}
@@ -87,16 +87,18 @@ function EditingSession({ artifact, onReload, onAskAi }: EditingSessionProps) {
           role="alert"
           className="flex items-center justify-between gap-2 border-b px-4 py-2 text-xs"
         >
-          <span>Could not save. Your edits are still here.</span>
+          <span>{t("artifacts:save.kept")}</span>
           <Button size="sm" variant="outline" onClick={retry}>
-            Try again
+            {t("common:actions.tryAgain")}
           </Button>
         </div>
       ) : null}
-      <Suspense fallback={<Skeleton className="m-6 h-32" aria-label="Loading the editor" />}>
+      <Suspense
+        fallback={<Skeleton className="m-6 h-32" aria-label={t("artifacts:loadingEditor")} />}
+      >
         <ArtifactEditor
           source={artifact}
-          status={statusLabel(status)}
+          status={statusLabel(status, t)}
           onChange={save}
           controlsRef={controls}
           onAskAi={onAskAi}

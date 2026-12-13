@@ -1,16 +1,23 @@
 import { useState } from "react";
 import { LanguageSelect } from "@/containers/LanguageSelect";
 import { UploadCard } from "@/containers/UploadCard";
-import { LAYOUT_WARNING, SCAN_LANGUAGES } from "@/app/PdfToWord/constants";
+import { LANGUAGE_CODES, languageName } from "@/utilities/jobs";
 import { useCreateConversion } from "@/queries/pdfToWord/create";
+import { useT } from "@/i18n";
 
 interface UploadFormProps {
   onCreated: (id: string) => void;
 }
 
 export function UploadForm({ onCreated }: UploadFormProps) {
+  const { t } = useT();
   const [sourceLanguage, setSourceLanguage] = useState("auto");
   const create = useCreateConversion();
+  // the agent reads scanned pages as English when the language is `auto`
+  const languages = [
+    { code: "auto", label: t("jobs:conversion.automatic") },
+    ...LANGUAGE_CODES.map((code) => ({ code, label: languageName(code, t) })),
+  ];
 
   const handleSubmit = (file: File) => {
     // Passed here, not to the hook, so leaving the form during the upload cancels the jump.
@@ -22,9 +29,9 @@ export function UploadForm({ onCreated }: UploadFormProps) {
 
   return (
     <UploadCard
-      readyHint="Ready to convert. Choose again to replace it."
-      note={`It can take several minutes. ${LAYOUT_WARNING} Scanned pages keep only text.`}
-      submitLabel="Convert"
+      readyHint={t("jobs:conversion.ready")}
+      note={`${t("jobs:conversion.slow")} ${t("jobs:conversion.layoutWarning")} ${t("jobs:conversion.textOnly")}`}
+      submitLabel={t("jobs:conversion.submit")}
       pending={create.isPending}
       serverError={create.error}
       onPick={create.reset}
@@ -32,9 +39,9 @@ export function UploadForm({ onCreated }: UploadFormProps) {
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <LanguageSelect
-          label="Language (used for scanned pages only)"
+          label={t("jobs:conversion.language")}
           value={sourceLanguage}
-          options={SCAN_LANGUAGES}
+          options={languages}
           onChange={setSourceLanguage}
         />
       </div>

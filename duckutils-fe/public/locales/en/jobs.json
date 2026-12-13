@@ -1,0 +1,118 @@
+{
+  "pages_one": "{{count, number}} page",
+  "pages_other": "{{count, number}} pages",
+  "step": {
+    "waiting": "Waiting",
+    "done": "Done",
+    "failed": "Failed",
+    "stopped": "Stopped",
+    "inProgress": "In progress",
+    "pages": "{{completed}} of {{total}} pages"
+  },
+  "language": {
+    "en": "English",
+    "vi": "Vietnamese",
+    "ja": "Japanese",
+    "zh": "Chinese",
+    "ko": "Korean",
+    "fr": "French",
+    "de": "German",
+    "es": "Spanish"
+  },
+  "pagesTranslated": "Pages translated",
+  "steps": {
+    "download_pdf": "Download PDF",
+    "extract_pdf_content": "Extract content",
+    "translate_content": "Translate content",
+    "rebuild_pdf": "Rebuild PDF",
+    "upload_pdf": "Upload PDF",
+    "convert_to_word": "Convert to Word",
+    "upload_word": "Upload Word file"
+  },
+  "status": {
+    "queued": "Queued",
+    "completed": "Completed",
+    "failed": "Failed",
+    "cancelled": "Cancelled"
+  },
+  "statusFailed": "Could not update the status.",
+  "startOver": "Start over",
+  "uploading": "Uploading…",
+  "history": {
+    "title": "History",
+    "new": "New",
+    "loading": "Loading history"
+  },
+  "drop": {
+    "title": "Drop a PDF here, or choose a file",
+    "limit": "PDF only, up to 50 MB"
+  },
+  "tools": {
+    "title": "Tools",
+    "hint": "Pick a tool to get started",
+    "more": "More tools coming",
+    "translatePdf": {
+      "title": "Translate PDF",
+      "description": "Translate a document and keep its layout, figures and tables."
+    },
+    "pdfToWord": {
+      "title": "PDF to Word",
+      "description": "Turn a PDF into an editable Word file. The layout is approximate."
+    }
+  },
+  "translation": {
+    "title": "Translate PDF",
+    "subtitle": "Keeps the layout, figures, tables and references",
+    "history": "Translation history",
+    "historyEmpty": "Your translations will appear here.",
+    "loading": "Loading translation",
+    "notFound": "This translation was not found.",
+    "new": "New translation",
+    "auto": "Auto",
+    "detect": "Detect language",
+    "running": "Translating",
+    "progress": "Translating {{completed}}/{{total}}",
+    "finished": "Translation finished.",
+    "translated": "{{pages}} translated.",
+    "missed": "{{pages}} could not be translated.",
+    "check": "Check names, numbers and terms before you share it.",
+    "runningNote": "You can leave this page; the translation keeps going.",
+    "another": "Translate another",
+    "download": "Download PDF",
+    "failedTitle": "Translation failed",
+    "cancelledTitle": "Translation cancelled",
+    "keptNote": "Pages already translated are kept.",
+    "retryRemaining": "Retry remaining pages",
+    "ready": "Ready to translate. Choose again to replace it.",
+    "note": "A long paper takes a few minutes.",
+    "submit": "Translate",
+    "from": "From",
+    "to": "To"
+  },
+  "conversion": {
+    "title": "PDF to Word",
+    "subtitle": "Turns a PDF into an editable .docx file",
+    "history": "Conversion history",
+    "historyEmpty": "Your conversions will appear here.",
+    "loading": "Loading conversion",
+    "notFound": "This conversion was not found.",
+    "new": "New conversion",
+    "running": "Converting",
+    "finished": "Conversion finished.",
+    "converted": "{{pages}} converted.",
+    "scanned_one": "{{count}} page was scanned and kept as text only.",
+    "scanned_other": "{{count}} pages were scanned and kept as text only.",
+    "layoutWarning": "The layout is approximate, so check the result: two-column pages, charts and formulas differ most.",
+    "runningNote": "This can take several minutes. You can leave this page; the conversion keeps going.",
+    "another": "Convert another",
+    "download": "Download Word file",
+    "failedTitle": "Conversion failed",
+    "cancelledTitle": "Conversion cancelled",
+    "automatic": "Automatic (read as English)",
+    "ready": "Ready to convert. Choose again to replace it.",
+    "slow": "It can take several minutes.",
+    "textOnly": "Scanned pages keep only text.",
+    "submit": "Convert",
+    "language": "Language (used for scanned pages only)"
+  }
+}

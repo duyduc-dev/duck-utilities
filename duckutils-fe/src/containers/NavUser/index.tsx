@@ -6,6 +6,9 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/DropdownMenu";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/components/Sidebar";
@@ -16,17 +19,21 @@ import {
   CreditCardIcon,
   BellIcon,
   SignOutIcon,
+  TranslateIcon,
 } from "@phosphor-icons/react";
 import { useCurrentUser } from "@/queries/auth/authUser";
 import { useLogout } from "@/queries/auth/logout";
 import { displayNameOf } from "@/app/Auth/service";
+import { LanguageOptions } from "@/containers/LanguageOptions";
+import { useT } from "@/i18n";
 
 export function NavUser() {
   const { isMobile } = useSidebar();
   const { data: user } = useCurrentUser();
   const logout = useLogout();
+  const { t } = useT();
 
-  const { name, email, initials, avatarUrl } = displayNameOf(user);
+  const { name, email, initials, avatarUrl } = displayNameOf(user, t("nav:user.account"));
 
   return (
     <SidebarMenu>
@@ -71,28 +78,38 @@ export function NavUser() {
             <DropdownMenuGroup>
               <DropdownMenuItem>
                 <SparkleIcon />
-                Upgrade to Pro
+                {t("nav:user.upgrade")}
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <DropdownMenuItem>
                 <CheckCircleIcon />
-                Account
+                {t("nav:user.account")}
               </DropdownMenuItem>
               <DropdownMenuItem>
                 <CreditCardIcon />
-                Billing
+                {t("nav:user.billing")}
               </DropdownMenuItem>
               <DropdownMenuItem>
                 <BellIcon />
-                Notifications
+                {t("nav:user.notifications")}
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <TranslateIcon />
+                {t("common:language.label")}
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent className="w-44">
+                <LanguageOptions />
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+            <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => logout.mutate()}>
               <SignOutIcon />
-              Log out
+              {t("nav:user.logOut")}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

@@ -1,3 +1,5 @@
+import type { Message } from "@/utilities/message";
+
 /** A document refers to an image it holds as `asset:{id}`; the image is loaded with the session token. */
 const ASSET_PREFIX = "asset:";
 
@@ -17,11 +19,11 @@ export const MAX_ASSET_BYTES = 5 * 1024 * 1024;
 export const ASSET_ACCEPT = ".png,.jpg,.jpeg,.webp,.gif";
 
 /** Why an image cannot be uploaded, or an empty string if it can. */
-export function assetProblem(file: File): string {
+export function assetProblem(file: File): Message {
   if (!/\.(png|jpe?g|webp|gif)$/i.test(file.name)) {
-    return `${file.name}: only png, jpg, webp and gif images can be added.`;
+    return { key: "errors:file.notImage", values: { name: file.name } };
   }
-  if (file.size === 0) return `${file.name}: this file is empty.`;
-  if (file.size > MAX_ASSET_BYTES) return `${file.name}: larger than 5 MB.`;
+  if (file.size === 0) return { key: "errors:file.namedEmpty", values: { name: file.name } };
+  if (file.size > MAX_ASSET_BYTES) return { key: "errors:file.over5", values: { name: file.name } };
   return "";
 }

@@ -11,6 +11,7 @@ import {
 } from "platejs/react";
 import { Button } from "@/components/Button";
 import { cn } from "@/lib/utils";
+import { useT } from "@/i18n";
 
 const SLASH_TRIGGER = "/";
 
@@ -32,6 +33,7 @@ function DropLine() {
 const AddBlockButton = memo(function AddBlockButton() {
   const editor = useEditorRef();
   const element = useElement();
+  const { t } = useT();
 
   // a new empty paragraph under the block with "/" typed in it opens the block menu
   function handleAdd() {
@@ -47,7 +49,7 @@ const AddBlockButton = memo(function AddBlockButton() {
     <Button
       variant="ghost"
       size="icon-xs"
-      aria-label="Add a block below"
+      aria-label={t("editor:block.add")}
       className="text-muted-foreground"
       onMouseDown={(event) => event.preventDefault()}
       onClick={handleAdd}
@@ -58,6 +60,7 @@ const AddBlockButton = memo(function AddBlockButton() {
 });
 
 function Draggable({ children, element }: PlateElementProps) {
+  const { t } = useT();
   const { isDragging, nodeRef, previewRef, handleRef } = useDraggable({ element });
 
   return (
@@ -71,7 +74,7 @@ function Draggable({ children, element }: PlateElementProps) {
           ref={handleRef}
           variant="ghost"
           size="icon-xs"
-          aria-label="Drag to move"
+          aria-label={t("editor:block.drag")}
           className="cursor-grab text-muted-foreground active:cursor-grabbing"
         >
           <DotsSixVerticalIcon aria-hidden />

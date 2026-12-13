@@ -1,6 +1,8 @@
 import type { FormEvent, ReactNode } from "react";
 import { Button } from "@/components/Button";
 import { Card, CardContent } from "@/components/Card";
+import { useT } from "@/i18n";
+import { messageText } from "@/utilities/message";
 
 interface AuthCardProps {
   title: string;
@@ -26,6 +28,8 @@ export function AuthCard({
   footer,
   children,
 }: AuthCardProps) {
+  const { t } = useT();
+
   return (
     <Card className="w-full max-w-[380px] py-6">
       <CardContent className="flex flex-col gap-5 px-6">
@@ -39,7 +43,7 @@ export function AuthCard({
               role="alert"
               className="rounded-lg border border-destructive px-2.5 py-2 text-destructive"
             >
-              {serverError}
+              {messageText(serverError, t)}
             </div>
           ) : null}
           {children}
@@ -51,7 +55,7 @@ export function AuthCard({
           <>
             <div role="separator" className="flex items-center gap-3 text-muted-foreground">
               <span className="h-px flex-1 bg-border" />
-              or
+              {t("auth:or")}
               <span className="h-px flex-1 bg-border" />
             </div>
             {alternative}

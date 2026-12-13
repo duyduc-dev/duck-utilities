@@ -9,6 +9,8 @@ import { MessageActions } from "./MessageActions";
 import { QuestionCard } from "./QuestionCard";
 import { ReviewStatus } from "./ReviewStatus";
 import { Thinking } from "./Thinking";
+import { useT } from "@/i18n";
+import type { TextKey } from "@/i18n";
 
 interface AssistantMessageProps {
   message: ChatMessage;
@@ -27,9 +29,9 @@ interface AssistantMessageProps {
   onWidgetSend?: (text: string) => void;
 }
 
-const NOTES: Partial<Record<ChatMessage["status"], string>> = {
-  stopped: "Stopped.",
-  failed: "This reply failed.",
+const NOTES: Partial<Record<ChatMessage["status"], TextKey>> = {
+  stopped: "chat:messages.stopped",
+  failed: "chat:messages.failed",
 };
 
 export function AssistantMessage({
@@ -44,6 +46,7 @@ export function AssistantMessage({
   onAnswer,
   onWidgetSend,
 }: AssistantMessageProps) {
+  const { t } = useT();
   const streaming = isWriting(message);
   const note = NOTES[message.status];
   const calls = message.toolCalls ?? [];
@@ -104,11 +107,11 @@ export function AssistantMessage({
         ) : null}
         {streaming && hasContent && !reviewing ? (
           <span
-            aria-label="Writing"
+            aria-label={t("chat:messages.writing")}
             className="inline-block h-3.5 w-1.5 animate-pulse bg-foreground"
           />
         ) : null}
-        {note ? <p className="text-muted-foreground">{note}</p> : null}
+        {note ? <p className="text-muted-foreground">{t(note)}</p> : null}
         {streaming ? null : (
           <MessageActions content={message.content} canRetry={canRetry} onRetry={handleRetry} />
         )}

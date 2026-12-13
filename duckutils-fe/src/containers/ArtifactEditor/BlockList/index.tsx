@@ -5,8 +5,10 @@ import type { PlateElementProps, RenderNodeWrapper } from "platejs/react";
 import { useReadOnly } from "platejs/react";
 import { Checkbox } from "@/components/Checkbox";
 import { cn } from "@/lib/utils";
+import { useT } from "@/i18n";
 
 function TodoMarker(props: PlateElementProps) {
+  const { t } = useT();
   const state = useTodoListElementState({ element: props.element });
   const { checkboxProps } = useTodoListElement(state);
   const readOnly = useReadOnly();
@@ -17,7 +19,7 @@ function TodoMarker(props: PlateElementProps) {
         className={cn("absolute top-1 -left-6", readOnly && "pointer-events-none")}
         checked={checkboxProps.checked}
         onCheckedChange={checkboxProps.onCheckedChange}
-        aria-label="Done"
+        aria-label={t("common:actions.done")}
       />
     </div>
   );

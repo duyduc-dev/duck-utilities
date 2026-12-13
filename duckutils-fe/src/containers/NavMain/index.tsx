@@ -6,6 +6,7 @@ import {
   SidebarMenuItem,
 } from "@/components/Sidebar";
 import { Link, useRouterState } from "@tanstack/react-router";
+import { useT } from "@/i18n";
 
 interface NavItem {
   title: string;
@@ -20,12 +21,13 @@ interface NavMainProps {
 
 export function NavMain({ items }: NavMainProps) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const { t } = useT();
   return (
     <SidebarGroup>
-      <SidebarGroupLabel>Platform</SidebarGroupLabel>
+      <SidebarGroupLabel>{t("nav:platform")}</SidebarGroupLabel>
       <SidebarMenu>
         {items.map((item) => (
-          <SidebarMenuItem key={item.title}>
+          <SidebarMenuItem key={item.url}>
             <SidebarMenuButton
               tooltip={item.title}
               render={<Link to={item.url} />}

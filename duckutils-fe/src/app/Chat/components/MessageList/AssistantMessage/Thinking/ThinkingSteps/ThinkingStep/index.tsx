@@ -7,6 +7,7 @@ import {
 } from "@/app/Chat/components/MessageList/AssistantMessage/Thinking/service";
 import { TOOL_ICONS } from "@/app/Chat/components/MessageList/AssistantMessage/Thinking/constants";
 import { ToolStatusIcon } from "./ToolStatusIcon";
+import { useT } from "@/i18n";
 
 interface ThinkingStepProps {
   call: ToolCall;
@@ -14,6 +15,7 @@ interface ThinkingStepProps {
 }
 
 export function ThinkingStep({ call, active }: ThinkingStepProps) {
+  const { t } = useT();
   const running = active && call.status === "running";
   const extra = detailOf(call);
   const job = buildToolJob(call, running);
@@ -27,11 +29,13 @@ export function ThinkingStep({ call, active }: ThinkingStepProps) {
           <ToolStatusIcon status={call.status} running={running} />
           {Icon ? <Icon aria-hidden className="size-4 shrink-0" /> : null}
           <span className="min-w-0">
-            {labelOf(call, running)}
-            {call.status === "failed" ? " failed" : ""}
+            {labelOf(call, running, t)}
+            {call.status === "failed" ? ` ${t("chat:thinking.failed")}` : ""}
           </span>
         </span>
-        {extra ? <code className="min-w-0 flex-1 basis-40 truncate font-mono text-xs">{extra}</code> : null}
+        {extra ? (
+          <code className="min-w-0 flex-1 basis-40 truncate font-mono text-xs">{extra}</code>
+        ) : null}
       </div>
       {call.steps?.length ? (
         <div className="max-w-md text-foreground">

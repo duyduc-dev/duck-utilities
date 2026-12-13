@@ -7,14 +7,20 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/DropdownMenu";
+import { useT } from "@/i18n";
 
 export function ModelPicker({ models, selected, onPick }: ModelChoice) {
+  const { t } = useT();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <Button variant="ghost" aria-label="Model" disabled={models.length === 0}>
-            {selected?.name ?? "Model"}
+          <Button
+            variant="ghost"
+            aria-label={t("chat:composer.model")}
+            disabled={models.length === 0}
+          >
+            {selected?.name ?? t("chat:composer.model")}
             <CaretDownIcon aria-hidden />
           </Button>
         }

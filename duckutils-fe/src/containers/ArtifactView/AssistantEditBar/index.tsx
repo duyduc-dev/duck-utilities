@@ -6,6 +6,8 @@ import { artifactKey } from "@/queries/artifacts/service";
 import { useRestoreArtifact } from "@/queries/artifacts/restore";
 import { flushArtifact } from "@/utilities/artifactSessions";
 import type { AssistantEdit } from "../models";
+import { useT } from "@/i18n";
+import { messageText } from "@/utilities/message";
 
 interface AssistantEditBarProps {
   artifact: Artifact;
@@ -17,6 +19,7 @@ interface AssistantEditBarProps {
 
 /** "Updated by the assistant · Undo", shown while the document is still the assistant's version. */
 export function AssistantEditBar({ artifact, edit, onUndone, onDismiss }: AssistantEditBarProps) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const restore = useRestoreArtifact();
 
@@ -38,14 +41,26 @@ export function AssistantEditBar({ artifact, edit, onUndone, onDismiss }: Assist
   return (
     <div className="flex shrink-0 items-center justify-between gap-2 border-b bg-muted px-4 py-1.5 text-xs">
       <span role="status">
-        {restore.error ? `Could not undo. ${restore.error.message}` : "Updated by the assistant"}
+        {restore.error
+          ? `${t("artifacts:undoFailed")} ${messageText(restore.error.message, t)}`
+          : t("artifacts:updatedByAssistant")}
       </span>
       <div className="flex shrink-0 items-center gap-1">
-        <Button size="xs" variant="outline" disabled={restore.isPending} onClick={() => void handleUndo()}>
+        <Button
+          size="xs"
+          variant="outline"
+          disabled={restore.isPending}
+          onClick={() => void handleUndo()}
+        >
           <ArrowUUpLeftIcon aria-hidden />
-          Undo
+          {t("artifacts:undo")}
         </Button>
-        <Button size="icon-xs" variant="ghost" aria-label="Dismiss" onClick={onDismiss}>
+        <Button
+          size="icon-xs"
+          variant="ghost"
+          aria-label={t("common:actions.dismiss")}
+          onClick={onDismiss}
+        >
           <XIcon aria-hidden />
         </Button>
       </div>

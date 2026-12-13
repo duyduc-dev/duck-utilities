@@ -4,6 +4,7 @@ import type { ChatMessage } from "@/api/chat/models";
 import { Button } from "@/components/Button";
 import { useCopy } from "@/hooks/useCopy";
 import { AttachmentGrid } from "./AttachmentGrid";
+import { useT } from "@/i18n";
 
 interface UserMessageProps {
   message: ChatMessage;
@@ -12,6 +13,7 @@ interface UserMessageProps {
 }
 
 export function UserMessage({ message, busy, onEdit }: UserMessageProps) {
+  const { t } = useT();
   const [draft, setDraft] = useState<string | null>(null);
   const { copied, copy } = useCopy();
   const attachments = message.attachments ?? [];
@@ -27,7 +29,7 @@ export function UserMessage({ message, busy, onEdit }: UserMessageProps) {
     return (
       <div className="flex flex-col gap-2 rounded-2xl bg-card p-3 ring-1 ring-foreground">
         <textarea
-          aria-label="Edit your message"
+          aria-label={t("chat:messages.edit")}
           rows={2}
           autoFocus
           value={draft}
@@ -36,10 +38,10 @@ export function UserMessage({ message, busy, onEdit }: UserMessageProps) {
         />
         <div className="flex justify-end gap-2">
           <Button variant="outline" size="lg" onClick={() => setDraft(null)}>
-            Cancel
+            {t("common:actions.cancel")}
           </Button>
           <Button size="lg" disabled={!draft.trim()} onClick={handleSave}>
-            Save and send
+            {t("chat:messages.saveAndSend")}
           </Button>
         </div>
       </div>
@@ -60,7 +62,7 @@ export function UserMessage({ message, busy, onEdit }: UserMessageProps) {
           onClick={() => copy(message.content)}
         >
           {copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
-          {copied ? "Copied" : "Copy"}
+          {copied ? t("common:actions.copied") : t("common:actions.copy")}
         </Button>
         <Button
           variant="ghost"
@@ -70,7 +72,7 @@ export function UserMessage({ message, busy, onEdit }: UserMessageProps) {
           onClick={() => setDraft(message.content)}
         >
           <PencilSimpleIcon aria-hidden />
-          Edit
+          {t("common:actions.edit")}
         </Button>
       </div>
     </div>

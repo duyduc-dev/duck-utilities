@@ -1,0 +1,24 @@
+{
+  "platform": "Nền tảng",
+  "dashboard": "Tổng quan",
+  "chat": "Trò chuyện",
+  "library": "Thư viện",
+  "tools": "Công cụ",
+  "admin": "Quản trị",
+  "user": {
+    "upgrade": "Nâng cấp lên Pro",
+    "account": "Tài khoản",
+    "billing": "Thanh toán",
+    "notifications": "Thông báo",
+    "logOut": "Đăng xuất"
+  },
+  "impersonation": {
+    "notice": "Bạn đang đăng nhập dưới tên {{name}} ({{email}}). Mọi thao tác của bạn đều được thực hiện thay người dùng này.",
+    "back": "Về tài khoản của tôi"
+  },
+  "sidebar": {
+    "title": "Thanh bên",
+    "description": "Hiển thị thanh bên trên di động.",
+    "toggle": "Ẩn/hiện thanh bên"
+  }
+}

@@ -1,0 +1,172 @@
+{
+  "newChat": "New chat",
+  "list": {
+    "search": "Search chats",
+    "loading": "Loading chats",
+    "noMatch": "No chats match your search.",
+    "empty": "Your chats will appear here.",
+    "title": "Chat title",
+    "deleteNamed": "Delete {{title}}",
+    "confirmDelete": "Delete?",
+    "options": "Options for {{title}}"
+  },
+  "header": {
+    "documents": "Documents",
+    "share": "Share",
+    "shareSoon": "Sharing chats is coming soon."
+  },
+  "loading": "Loading chat",
+  "notFound": "This chat was not found.",
+  "unsavedDocument": "Your changes to the document are not saved yet. Try again in a moment.",
+  "document": "document",
+  "sidePanel": "Side panel",
+  "file": {
+    "panel": "File",
+    "close": "Close file panel"
+  },
+  "empty": {
+    "title": "How can I help today?",
+    "hint": "Ask a question, paste some text, or attach a PDF."
+  },
+  "suggestions": {
+    "explain": {
+      "label": "Explain a concept",
+      "text": "Explain how webhooks work, with a short example."
+    },
+    "code": {
+      "label": "Write code",
+      "text": "Write a Python function that splits a PDF into single pages."
+    },
+    "writing": {
+      "label": "Improve writing",
+      "text": "Rewrite this paragraph so it sounds more formal."
+    },
+    "compare": {
+      "label": "Compare options",
+      "text": "Compare Postgres and SQLite for a small app."
+    }
+  },
+  "composer": {
+    "doNotEdit": "Do not edit {{title}}",
+    "editing": "Editing:",
+    "removePassage": "Remove the selected passage",
+    "message": "Message",
+    "placeholder": "Reply",
+    "attach": "Attach images or files",
+    "disclaimer": "Answers can be wrong. Check anything important.",
+    "stop": "Stop generating",
+    "send": "Send message",
+    "model": "Model"
+  },
+  "attachment": {
+    "uploadFailed": "Upload failed.",
+    "uploading": "Uploading {{name}}",
+    "remove": "Remove {{name}}",
+    "list": "Attachments"
+  },
+  "mention": {
+    "searching": "Searching…",
+    "none": "No documents found"
+  },
+  "tools": {
+    "calculator": {
+      "running": "Calculating",
+      "done": "Calculated"
+    },
+    "current_time": {
+      "running": "Checking the time",
+      "done": "Checked the time"
+    },
+    "translate_pdf": {
+      "running": "Translating the PDF",
+      "done": "Translated the PDF"
+    },
+    "web_search": {
+      "running": "Searching the web",
+      "done": "Searched the web"
+    },
+    "fetch_url": {
+      "running": "Reading a page",
+      "done": "Read a page"
+    },
+    "read_attachment": {
+      "running": "Reading the file",
+      "done": "Read the file"
+    },
+    "create_artifact": {
+      "running": "Creating a document",
+      "done": "Created a document"
+    },
+    "create_file": {
+      "running": "Creating a file",
+      "done": "Created a file"
+    },
+    "generate_image": {
+      "running": "Drawing an image",
+      "done": "Drew an image"
+    },
+    "ask_illustrator": {
+      "running": "Drawing an illustration",
+      "done": "Drew an illustration"
+    },
+    "ask_expert": {
+      "running": "Consulting a specialist",
+      "done": "Consulted a specialist"
+    },
+    "review_answer": {
+      "running": "Reviewing the answer",
+      "done": "Reviewed the answer"
+    },
+    "other": {
+      "running": "Using {{tool}}",
+      "done": "Used {{tool}}"
+    }
+  },
+  "messages": {
+    "loadingEarlier": "Loading earlier messages",
+    "earlierFailed": "Could not load earlier messages. Retry",
+    "conversation": "Conversation",
+    "jump": "Jump to the latest message",
+    "stopped": "Stopped.",
+    "failed": "This reply failed.",
+    "writing": "Writing",
+    "edit": "Edit your message",
+    "saveAndSend": "Save and send"
+  },
+  "document_card": {
+    "created": "Document · Created",
+    "updated": "Document · Updated",
+    "open": "Open {{title}}"
+  },
+  "image": {
+    "unavailable": "Preview unavailable",
+    "enlarge": "Enlarge {{name}}",
+    "closePreview": "Close preview",
+    "download": "Download {{name}}",
+    "downloadFailed": "Download failed"
+  },
+  "question": {
+    "choose": "Choose an answer",
+    "write": "Write your own answer",
+    "own": "Your own answer",
+    "other": "Other: write your own answer"
+  },
+  "review": {
+    "running": "Reviewing…",
+    "adjusted": "Adjusted after review"
+  },
+  "thinking": {
+    "running": "Thinking",
+    "done": "Thought it through",
+    "tools_one": "Used {{count, number}} tool",
+    "tools_other": "Used {{count, number}} tools",
+    "steps": "Steps",
+    "failed": "failed"
+  },
+  "widget": {
+    "building": "Building widget…",
+    "view": "View widget",
+    "code": "View code",
+    "title": "Interactive widget"
+  }
+}

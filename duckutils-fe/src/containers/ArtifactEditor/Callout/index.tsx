@@ -6,6 +6,7 @@ import {
   DEFAULT_CALLOUT_VARIANT,
   type CalloutVariant,
 } from "./constants";
+import { useT } from "@/i18n";
 
 interface CalloutNode {
   variant?: CalloutVariant;
@@ -13,11 +14,13 @@ interface CalloutNode {
 
 /** A highlighted box with an icon, like Notion's callout. Clicking the icon goes to the next kind. */
 export function CalloutElement(props: PlateElementProps) {
+  const { t } = useT();
   const editor = useEditorRef();
   const readOnly = useReadOnly();
   const stored = (props.element as CalloutNode).variant;
-  const variant: CalloutVariant = stored && stored in CALLOUT_VARIANTS ? stored : DEFAULT_CALLOUT_VARIANT;
-  const { icon, label, tone } = CALLOUT_VARIANTS[variant];
+  const variant: CalloutVariant =
+    stored && stored in CALLOUT_VARIANTS ? stored : DEFAULT_CALLOUT_VARIANT;
+  const { icon, tone } = CALLOUT_VARIANTS[variant];
 
   function handleNext() {
     const next = CALLOUT_ORDER[(CALLOUT_ORDER.indexOf(variant) + 1) % CALLOUT_ORDER.length];
@@ -29,7 +32,7 @@ export function CalloutElement(props: PlateElementProps) {
       <span contentEditable={false} className="select-none">
         <button
           type="button"
-          aria-label={`${label} callout: change the kind`}
+          aria-label={t("editor:callout.change", { kind: t(`editor:callout.${variant}`) })}
           disabled={readOnly}
           onClick={handleNext}
           className="size-6 rounded-md text-base leading-6 outline-none hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring disabled:hover:bg-transparent"

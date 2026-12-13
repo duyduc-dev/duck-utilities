@@ -3,12 +3,14 @@ import { ImageBrokenIcon } from "@phosphor-icons/react";
 import type { Attachment } from "@/api/chat/models";
 import { Lightbox } from "@/app/Chat/components/MessageList/UserMessage/AttachmentGrid";
 import { useAttachmentUrl } from "@/hooks/useAttachmentUrl";
+import { useT } from "@/i18n";
 
 interface GeneratedImageProps {
   image: Attachment;
 }
 
 export function GeneratedImage({ image }: GeneratedImageProps) {
+  const { t } = useT();
   const { url, failed } = useAttachmentUrl(image.id);
   const [open, setOpen] = useState(false);
 
@@ -24,7 +26,7 @@ export function GeneratedImage({ image }: GeneratedImageProps) {
   if (url) {
     preview = <img src={url} alt={image.fileName} className="max-h-96 max-w-full object-contain" />;
   } else if (failed) {
-    preview = <ImageBrokenIcon aria-label="Preview unavailable" className="m-6 size-6" />;
+    preview = <ImageBrokenIcon aria-label={t("chat:image.unavailable")} className="m-6 size-6" />;
   }
 
   return (
@@ -32,7 +34,7 @@ export function GeneratedImage({ image }: GeneratedImageProps) {
       <button
         type="button"
         disabled={!url}
-        aria-label={`Enlarge ${image.fileName}`}
+        aria-label={t("chat:image.enlarge", { name: image.fileName })}
         onClick={handleOpen}
         className="w-fit max-w-full overflow-hidden rounded-xl border border-border bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default"
       >

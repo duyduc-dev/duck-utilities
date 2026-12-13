@@ -4,7 +4,7 @@ import type { ArtifactRef } from "@/api/artifacts/models";
 import { ChatView } from "@/app/Chat/components/ChatView";
 import { MODEL_STORAGE_KEY } from "@/app/Chat/constants";
 import { buildAssistantEdit, failureOf, pickModel } from "@/app/Chat/service";
-import { isWriting, PENDING_USER_ID } from "@/utilities/chat";
+import { chatTitle, isWriting, PENDING_USER_ID } from "@/utilities/chat";
 import { saveDraft } from "@/utilities/draft";
 import { sayError, UserError } from "@/utilities/errorText";
 import { flushArtifact } from "@/utilities/artifactSessions";
@@ -17,6 +17,8 @@ import { useChat } from "@/queries/chat/detail";
 import { useCreateChat } from "@/queries/chat/create";
 import { useModels } from "@/queries/chat/models";
 import { useOlderMessages } from "@/queries/chat/older";
+import { useT } from "@/i18n";
+import type { Message } from "@/utilities/message";
 
 interface ChatPageProps {
   /** The open chat; none means a new one, created with the first message. */
@@ -37,6 +39,7 @@ export function ChatPage({
   onOpenArtifact,
   onCloseArtifact,
 }: ChatPageProps) {
+  const { t } = useT();
   const [assistantEdit, setAssistantEdit] = useState<AssistantEdit | null>(null);
 
   const stream = useChatStream(chatId, handleArtifact);
@@ -45,7 +48,7 @@ export function ChatPage({
   const models = useModels();
   const older = useOlderMessages(chatId);
   const [storedModel, setStoredModel] = useLocalStorage<string | null>(MODEL_STORAGE_KEY, null);
-  const [sendError, setSendError] = useState("");
+  const [sendError, setSendError] = useState<Message>("");
   // a message that failed before it could be sent at all
   const [unsent, setUnsent] = useState<SendInput | null>(null);
   // a message on its way, before its reply starts to arrive
@@ -56,7 +59,9 @@ export function ChatPage({
   // messages are about the open document, unless the user took it off with the chip
   const focusId = artifactId && artifactId !== dismissedFocus ? artifactId : undefined;
   const focusedArtifact = useArtifact(focusId);
-  const focus = focusId ? { id: focusId, title: focusedArtifact.data?.title ?? "document" } : null;
+  const focus = focusId
+    ? { id: focusId, title: focusedArtifact.data?.title ?? t("chat:document") }
+    : null;
 
   const modelList = models.data ?? [];
   const choice: ModelChoice = {
@@ -69,7 +74,7 @@ export function ChatPage({
   const missing = chat.error instanceof ApiError && chat.error.httpStatus === 404;
   // a chat already on screen stays there when reading it again fails
   const loadError =
-    chat.error && !chat.data ? (missing ? "This chat was not found." : sayError(chat.error)) : "";
+    chat.error && !chat.data ? (missing ? "chat:notFound" : sayError(chat.error)) : "";
 
   const history: History = {
     hasMore: !!chat.data?.hasMoreMessages,
@@ -102,9 +107,7 @@ export function ChatPage({
     const failed = await failureOf(async () => {
       // what is typed in the open document is saved first, so the assistant works on what the user sees
       if (artifactId && !(await flushArtifact(artifactId))) {
-        throw new UserError(
-          "Your changes to the document are not saved yet. Try again in a moment.",
-        );
+        throw new UserError("chat:unsavedDocument");
       }
 
       let id = chatId;
@@ -147,7 +150,7 @@ export function ChatPage({
   return (
     <ChatView
       chatId={chatId}
-      title={chat.data?.title ?? "New chat"}
+      title={chat.data ? chatTitle(chat.data.title, t) : t("chat:newChat")}
       messages={messages}
       history={history}
       loadError={loadError}

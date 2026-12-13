@@ -1,0 +1,16 @@
+{
+  "welcome": "Welcome back",
+  "welcomeNamed": "Welcome back, {{name}}",
+  "hint": "Ask the assistant, or pick a tool to get started.",
+  "assistant": {
+    "title": "Chat with the assistant",
+    "hint": "Ask questions, write code, draft text, or attach images and files."
+  },
+  "recent": {
+    "title": "Recent chats",
+    "viewAll": "View all",
+    "failed": "Could not load your chats.",
+    "empty": "No chats yet.",
+    "start": "Start a chat"
+  }
+}

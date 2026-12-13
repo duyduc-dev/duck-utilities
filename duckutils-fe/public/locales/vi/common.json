@@ -1,0 +1,35 @@
+{
+  "locale": "vi",
+  "language": {
+    "label": "Ngôn ngữ",
+    "vi": "Tiếng Việt",
+    "en": "English"
+  },
+  "actions": {
+    "cancel": "Hủy",
+    "close": "Đóng",
+    "delete": "Xóa",
+    "rename": "Đổi tên",
+    "retry": "Thử lại",
+    "tryAgain": "Thử lại",
+    "copy": "Sao chép",
+    "copied": "Đã sao chép",
+    "copyCode": "Sao chép mã",
+    "download": "Tải xuống",
+    "done": "Xong",
+    "open": "Mở",
+    "edit": "Sửa",
+    "send": "Gửi",
+    "dismiss": "Bỏ qua"
+  },
+  "date": {
+    "today": "Hôm nay",
+    "yesterday": "Hôm qua",
+    "previousWeek": "7 ngày trước",
+    "older": "Cũ hơn",
+    "justNow": "vừa xong"
+  },
+  "theme": {
+    "toggle": "Đổi giao diện sáng/tối"
+  }
+}

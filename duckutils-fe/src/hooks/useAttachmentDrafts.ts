@@ -4,6 +4,7 @@ import type { Attachment } from "@/api/chat/models";
 import { ApiError } from "@/lib/http";
 import { sayError } from "@/utilities/errorText";
 import { MAX_ATTACHMENTS, attachmentProblem, isImageName } from "@/utilities/attachments";
+import type { Message } from "@/utilities/message";
 
 export interface AttachmentDraft {
   key: string;
@@ -14,7 +15,7 @@ export interface AttachmentDraft {
   /** 0 to 1. */
   progress: number;
   attachment?: Attachment;
-  error?: string;
+  error?: Message;
 }
 
 let nextKey = 0;
@@ -69,8 +70,9 @@ export function useAttachmentDrafts() {
     runUpload(file, key, uploads.current, (change) => patch(key, change));
 
   /** Starts uploading what fits; returns a message about whatever was refused. */
-  const add = (files: File[]): string => {
-    const problems: string[] = [];
+  const add = (files: File[]): Message[] => {
+    const problems: Message[] = [];
+    let overLimit = false;
     const accepted: File[] = [];
     let room = MAX_ATTACHMENTS - latest.current.length;
     for (const file of files) {
@@ -79,8 +81,9 @@ export function useAttachmentDrafts() {
       else if (room > 0) {
         accepted.push(file);
         room -= 1;
-      } else if (!problems.some((text) => text.startsWith("You can attach"))) {
-        problems.push(`You can attach up to ${MAX_ATTACHMENTS} files to a message.`);
+      } else if (!overLimit) {
+        overLimit = true;
+        problems.push({ key: "errors:file.limit", values: { count: MAX_ATTACHMENTS } });
       }
     }
     const added = accepted.map<AttachmentDraft>((file) => ({
@@ -94,7 +97,7 @@ export function useAttachmentDrafts() {
       update((list) => [...list, ...added]);
       for (const draft of added) void upload(draft.key, draft.file);
     }
-    return problems.join(" ");
+    return problems;
   };
 
   const release = (draft: AttachmentDraft) => {

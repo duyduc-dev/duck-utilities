@@ -1,6 +1,7 @@
 import { FileTextIcon } from "@phosphor-icons/react";
 import type { ArtifactSummary } from "@/api/artifacts/models";
 import { relativeTime } from "@/utilities/chat";
+import { useT } from "@/i18n";
 
 interface ArtifactOptionProps {
   artifact: ArtifactSummary;
@@ -8,6 +9,7 @@ interface ArtifactOptionProps {
 }
 
 export function ArtifactOption({ artifact, onPick }: ArtifactOptionProps) {
+  const { t, language } = useT();
   return (
     <li>
       <button
@@ -18,7 +20,7 @@ export function ArtifactOption({ artifact, onPick }: ArtifactOptionProps) {
         <FileTextIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
         <span className="min-w-0 flex-1 truncate">{artifact.title}</span>
         <span className="shrink-0 text-[11px] text-muted-foreground">
-          {relativeTime(artifact.lastOpenedAt ?? artifact.updatedAt)}
+          {relativeTime(artifact.lastOpenedAt ?? artifact.updatedAt, t, language)}
         </span>
       </button>
     </li>

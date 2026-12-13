@@ -3,6 +3,8 @@ import { Button } from "@/components/Button";
 import { Card, CardContent } from "@/components/Card";
 import { FileDropZone } from "@/containers/FileDropZone";
 import { fileProblem, uploadMessage } from "@/utilities/jobs";
+import { useT } from "@/i18n";
+import { messageText } from "@/utilities/message";
 
 interface UploadCardProps {
   readyHint: string;
@@ -26,8 +28,9 @@ export function UploadCard({
   onSubmit,
   children,
 }: UploadCardProps) {
+  const { t } = useT();
   const [file, setFile] = useState<File>();
-  const [problem, setProblem] = useState("");
+  const [problem, setProblem] = useState<ReturnType<typeof fileProblem>>("");
   const error = problem || (serverError ? uploadMessage(serverError) : "");
 
   const handlePick = (picked: File) => {
@@ -46,7 +49,7 @@ export function UploadCard({
             role="alert"
             className="rounded-lg border border-destructive px-2.5 py-2 text-destructive"
           >
-            {error}
+            {messageText(error, t)}
           </div>
         ) : null}
         {children}
@@ -58,7 +61,7 @@ export function UploadCard({
             disabled={!file || pending}
             onClick={() => file && onSubmit(file)}
           >
-            {pending ? "Uploading…" : submitLabel}
+            {pending ? t("jobs:uploading") : submitLabel}
           </Button>
         </div>
       </CardContent>

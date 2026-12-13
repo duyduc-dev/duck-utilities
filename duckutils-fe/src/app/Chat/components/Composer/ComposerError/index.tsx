@@ -1,4 +1,5 @@
 import { Button } from "@/components/Button";
+import { useT } from "@/i18n";
 
 interface ComposerErrorProps {
   message: string;
@@ -7,6 +8,7 @@ interface ComposerErrorProps {
 }
 
 export function ComposerError({ message, onRetry }: ComposerErrorProps) {
+  const { t } = useT();
   return (
     <div
       role="alert"
@@ -15,7 +17,7 @@ export function ComposerError({ message, onRetry }: ComposerErrorProps) {
       {message}
       {onRetry ? (
         <Button variant="outline" size="sm" onClick={onRetry}>
-          Retry
+          {t("common:actions.retry")}
         </Button>
       ) : null}
     </div>

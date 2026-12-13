@@ -27,6 +27,7 @@ import { ToolbarButton } from "./ToolbarButton";
 import { ColorButton, ColorPanel } from "./ColorPicker";
 import { TurnInto } from "./TurnInto";
 import { selectionMarkdown } from "../service";
+import { useT } from "@/i18n";
 
 /** The backend takes at most 20000 characters of a selection. */
 const MAX_SELECTION_CHARACTERS = 20_000;
@@ -54,10 +55,11 @@ function MarkButton({
 }
 
 function LinkButton() {
+  const { t } = useT();
   const { props } = useLinkToolbarButton(useLinkToolbarButtonState());
   return (
     <ToolbarButton
-      label="Link"
+      label={t("editor:format.link")}
       pressed={props.pressed}
       onClick={props.onClick}
       onMouseDown={props.onMouseDown}
@@ -74,6 +76,7 @@ interface FloatingToolbarProps {
 
 /** Shows over the selected text, like Notion's. It is hidden while the link box is open. */
 export function FloatingToolbar({ onAskAi }: FloatingToolbarProps) {
+  const { t } = useT();
   const editor = useEditorRef();
   const editorId = useEditorId();
   const focusedEditorId = useEventEditorValue("focus");
@@ -105,54 +108,60 @@ export function FloatingToolbar({ onAskAi }: FloatingToolbarProps) {
         <div
           ref={ref}
           role="toolbar"
-          aria-label="Formatting"
+          aria-label={t("editor:format.toolbar")}
           {...props}
           className="absolute z-50 max-w-[80vw] overflow-x-auto rounded-lg bg-popover whitespace-nowrap text-popover-foreground shadow-md ring-1 ring-foreground/10"
         >
           <div className="flex items-center gap-0.5 p-1">
-          {onAskAi ? (
-            <>
-              <ToolbarButton
-                label="Ask AI about this passage"
-                size="sm"
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => {
-                  const text = selectionMarkdown(editor);
-                  if (text) onAskAi(text.slice(0, MAX_SELECTION_CHARACTERS));
-                }}
-              >
-                <SparkleIcon aria-hidden />
-                Ask AI
-              </ToolbarButton>
-              <Separator orientation="vertical" className="mx-0.5 h-5" />
-            </>
-          ) : null}
-          <TurnInto />
-          <Separator orientation="vertical" className="mx-0.5 h-5" />
-          <MarkButton nodeType={KEYS.bold} label="Bold (Ctrl+B)">
-            <TextBolderIcon aria-hidden />
-          </MarkButton>
-          <MarkButton nodeType={KEYS.italic} label="Italic (Ctrl+I)">
-            <TextItalicIcon aria-hidden />
-          </MarkButton>
-          <MarkButton nodeType={KEYS.underline} label="Underline (Ctrl+U)">
-            <TextUnderlineIcon aria-hidden />
-          </MarkButton>
-          <MarkButton nodeType={KEYS.strikethrough} label="Strikethrough (Ctrl+Shift+X)">
-            <TextStrikethroughIcon aria-hidden />
-          </MarkButton>
-          <MarkButton nodeType={KEYS.code} label="Code (Ctrl+E)">
-            <CodeSimpleIcon aria-hidden />
-          </MarkButton>
-          <ToolbarButton
-            label="Inline equation"
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => insertInlineEquation(editor, "", { select: true })}
-          >
-            <RadicalIcon aria-hidden />
-          </ToolbarButton>
-          <LinkButton />
-          <ColorButton open={showColors} onToggle={() => setShowColors((current) => !current)} />
+            {onAskAi ? (
+              <>
+                <ToolbarButton
+                  label={t("editor:format.askAbout")}
+                  size="sm"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => {
+                    const text = selectionMarkdown(editor);
+                    if (text) onAskAi(text.slice(0, MAX_SELECTION_CHARACTERS));
+                  }}
+                >
+                  <SparkleIcon aria-hidden />
+                  {t("editor:format.askAi")}
+                </ToolbarButton>
+                <Separator orientation="vertical" className="mx-0.5 h-5" />
+              </>
+            ) : null}
+            <TurnInto />
+            <Separator orientation="vertical" className="mx-0.5 h-5" />
+            <MarkButton nodeType={KEYS.bold} label={`${t("editor:format.bold")} (Ctrl+B)`}>
+              <TextBolderIcon aria-hidden />
+            </MarkButton>
+            <MarkButton nodeType={KEYS.italic} label={`${t("editor:format.italic")} (Ctrl+I)`}>
+              <TextItalicIcon aria-hidden />
+            </MarkButton>
+            <MarkButton
+              nodeType={KEYS.underline}
+              label={`${t("editor:format.underline")} (Ctrl+U)`}
+            >
+              <TextUnderlineIcon aria-hidden />
+            </MarkButton>
+            <MarkButton
+              nodeType={KEYS.strikethrough}
+              label={`${t("editor:format.strikethrough")} (Ctrl+Shift+X)`}
+            >
+              <TextStrikethroughIcon aria-hidden />
+            </MarkButton>
+            <MarkButton nodeType={KEYS.code} label={`${t("editor:format.code")} (Ctrl+E)`}>
+              <CodeSimpleIcon aria-hidden />
+            </MarkButton>
+            <ToolbarButton
+              label={t("editor:blocks.inline_equation")}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => insertInlineEquation(editor, "", { select: true })}
+            >
+              <RadicalIcon aria-hidden />
+            </ToolbarButton>
+            <LinkButton />
+            <ColorButton open={showColors} onToggle={() => setShowColors((current) => !current)} />
           </div>
           {showColors ? <ColorPanel /> : null}
         </div>

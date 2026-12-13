@@ -6,6 +6,9 @@ import type { JobApi } from "@/api/jobs";
 import type { Job } from "@/api/jobs/models";
 import { useJobs } from "@/queries/jobs/list";
 import { formatDay } from "@/utilities/jobs";
+import { useT } from "@/i18n";
+import { messageText } from "@/utilities/message";
+import type { Translate } from "@/i18n";
 
 export interface HistoryText {
   detail: string;
@@ -20,6 +23,7 @@ interface HistoryItemProps {
 }
 
 function HistoryItem({ job, text, selected, onOpen }: HistoryItemProps) {
+  const { t, language } = useT();
   const handleClick = () => onOpen(String(job.id));
 
   return (
@@ -37,7 +41,7 @@ function HistoryItem({ job, text, selected, onOpen }: HistoryItemProps) {
         <span className="text-muted-foreground">{text.detail}</span>
         <span className="flex w-full flex-wrap justify-between gap-1">
           <span className={cn(job.status === "failed" && "text-destructive")}>{text.status}</span>
-          <span className="text-muted-foreground">{formatDay(job.createdAt)}</span>
+          <span className="text-muted-foreground">{formatDay(job.createdAt, t, language)}</span>
         </span>
       </button>
     </li>
@@ -48,7 +52,7 @@ interface HistoryPanelProps<T extends Job> {
   api: JobApi<T>;
   label: string;
   emptyText: string;
-  describe: (job: T) => HistoryText;
+  describe: (job: T, t: Translate) => HistoryText;
   selectedId: string | undefined;
   onNew: () => void;
   onOpen: (id: string) => void;
@@ -63,6 +67,7 @@ export function HistoryPanel<T extends Job>({
   onNew,
   onOpen,
 }: HistoryPanelProps<T>) {
+  const { t } = useT();
   const { data: jobs, error, refetch } = useJobs(api);
 
   return (
@@ -71,21 +76,23 @@ export function HistoryPanel<T extends Job>({
       className="flex max-h-72 shrink-0 flex-col gap-3 overflow-auto border-b bg-sidebar p-3 text-xs lg:max-h-none lg:w-72 lg:border-r lg:border-b-0"
     >
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-medium">History</h2>
+        <h2 className="text-sm font-medium">{t("jobs:history.title")}</h2>
         <Button variant="outline" size="sm" onClick={onNew}>
           <PlusIcon aria-hidden />
-          New
+          {t("jobs:history.new")}
         </Button>
       </div>
       {error ? (
         <div role="alert" className="flex flex-col items-start gap-2 text-destructive">
-          {error.message}
+          {messageText(error.message, t)}
           <Button variant="outline" size="sm" onClick={() => void refetch()}>
-            Try again
+            {t("common:actions.tryAgain")}
           </Button>
         </div>
       ) : null}
-      {!jobs && !error ? <Skeleton className="h-16 w-full" aria-label="Loading history" /> : null}
+      {!jobs && !error ? (
+        <Skeleton className="h-16 w-full" aria-label={t("jobs:history.loading")} />
+      ) : null}
       {jobs?.length === 0 ? (
         <p className="rounded-xl border border-dashed px-3 py-6 text-center text-muted-foreground">
           {emptyText}
@@ -96,7 +103,7 @@ export function HistoryPanel<T extends Job>({
           <HistoryItem
             key={job.id}
             job={job}
-            text={describe(job)}
+            text={describe(job, t)}
             selected={String(job.id) === selectedId}
             onOpen={onOpen}
           />

@@ -1,6 +1,7 @@
 import { CaretRightIcon } from "@phosphor-icons/react";
 import { PlateElement, type PlateElementProps, useEditorRef } from "platejs/react";
 import { cn } from "@/lib/utils";
+import { useT } from "@/i18n";
 
 interface ToggleNode {
   open?: boolean;
@@ -21,6 +22,7 @@ const SUMMARY_SIZES = {
  * content. It is open unless `open` is false. The content is hidden with CSS, so it stays in the document.
  */
 export function ToggleElement(props: PlateElementProps) {
+  const { t } = useT();
   const editor = useEditorRef();
   const open = (props.element as ToggleNode).open !== false;
 
@@ -40,12 +42,15 @@ export function ToggleElement(props: PlateElementProps) {
       <span contentEditable={false} className="absolute top-0.5 left-0 select-none">
         <button
           type="button"
-          aria-label={open ? "Close the toggle" : "Open the toggle"}
+          aria-label={open ? t("editor:toggle.close") : t("editor:toggle.open")}
           aria-expanded={open}
           onClick={handleToggle}
           className="flex size-6 items-center justify-center rounded-md outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <CaretRightIcon aria-hidden className={cn("size-3.5 transition-transform", open && "rotate-90")} />
+          <CaretRightIcon
+            aria-hidden
+            className={cn("size-3.5 transition-transform", open && "rotate-90")}
+          />
         </button>
       </span>
       {props.children}

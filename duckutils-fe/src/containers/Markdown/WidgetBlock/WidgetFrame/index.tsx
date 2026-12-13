@@ -10,6 +10,7 @@ import {
   widgetDocument,
   type WidgetInput,
 } from "../service";
+import { useT } from "@/i18n";
 
 const START_HEIGHT = 160;
 
@@ -23,6 +24,7 @@ interface WidgetFrameProps {
 }
 
 export function WidgetFrame({ code, hidden, onActiveChange, onSend }: WidgetFrameProps) {
+  const { t } = useT();
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(START_HEIGHT);
   const theme = useDocumentTheme();
@@ -79,7 +81,7 @@ export function WidgetFrame({ code, hidden, onActiveChange, onSend }: WidgetFram
   return (
     <iframe
       ref={frame}
-      title="Interactive widget"
+      title={t("chat:widget.title")}
       sandbox={WIDGET_SANDBOX}
       srcDoc={widgetDocument(code, initialTheme)}
       onLoad={sendTheme}

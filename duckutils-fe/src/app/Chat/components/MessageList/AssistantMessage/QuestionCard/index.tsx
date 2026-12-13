@@ -3,6 +3,7 @@ import { PencilSimpleIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/Button";
 import { Input } from "@/components/Input";
 import { cn } from "@/lib/utils";
+import { useT } from "@/i18n";
 
 interface QuestionCardProps {
   options: string[];
@@ -17,6 +18,7 @@ const OPTION_CLASS =
 
 /** The options of a question, and always last one where the user writes an answer that is not listed. */
 export function QuestionCard({ options, answer, disabled, onAnswer }: QuestionCardProps) {
+  const { t } = useT();
   const [writing, setWriting] = useState(false);
   const [text, setText] = useState("");
   const answered = answer !== undefined;
@@ -30,7 +32,11 @@ export function QuestionCard({ options, answer, disabled, onAnswer }: QuestionCa
   }
 
   return (
-    <div role="group" aria-label="Choose an answer" className="flex w-full max-w-md flex-col gap-1.5">
+    <div
+      role="group"
+      aria-label={t("chat:question.choose")}
+      className="flex w-full max-w-md flex-col gap-1.5"
+    >
       {options.map((option) => (
         <button
           key={option}
@@ -49,13 +55,13 @@ export function QuestionCard({ options, answer, disabled, onAnswer }: QuestionCa
             autoFocus
             value={text}
             disabled={locked}
-            placeholder="Write your own answer"
-            aria-label="Your own answer"
+            placeholder={t("chat:question.write")}
+            aria-label={t("chat:question.own")}
             onChange={(event) => setText(event.target.value)}
             className="h-9"
           />
           <Button type="submit" disabled={locked || !text.trim()} className="h-9">
-            Send
+            {t("common:actions.send")}
           </Button>
         </form>
       ) : (
@@ -67,7 +73,7 @@ export function QuestionCard({ options, answer, disabled, onAnswer }: QuestionCa
           className={cn(OPTION_CLASS, "text-muted-foreground aria-pressed:border-ring")}
         >
           <PencilSimpleIcon aria-hidden className="size-4 shrink-0" />
-          {wroteOther ? answer : "Other: write your own answer"}
+          {wroteOther ? answer : t("chat:question.other")}
         </button>
       )}
     </div>

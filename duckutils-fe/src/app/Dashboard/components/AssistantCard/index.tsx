@@ -1,8 +1,10 @@
 import { ChatCircleIcon, PlusIcon } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
 import { buttonVariants } from "@/components/Button";
+import { useT } from "@/i18n";
 
 export function AssistantCard() {
+  const { t } = useT();
   return (
     <section
       aria-labelledby="assistant-heading"
@@ -13,15 +15,13 @@ export function AssistantCard() {
       </div>
       <div className="flex flex-1 flex-col gap-1">
         <h2 id="assistant-heading" className="text-base font-medium">
-          Chat with the assistant
+          {t("dashboard:assistant.title")}
         </h2>
-        <p className="text-muted-foreground">
-          Ask questions, write code, draft text, or attach images and files.
-        </p>
+        <p className="text-muted-foreground">{t("dashboard:assistant.hint")}</p>
       </div>
       <Link to="/chat" search={{}} className={buttonVariants({ size: "lg" })}>
         <PlusIcon aria-hidden />
-        New chat
+        {t("chat:newChat")}
       </Link>
     </section>
   );

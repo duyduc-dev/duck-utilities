@@ -1,22 +1,23 @@
 import type { ToolCall } from "@/api/chat/models";
 import type { Job } from "@/api/jobs/models";
-import { TOOL_LABELS } from "./constants";
+import { KNOWN_TOOLS } from "./constants";
+import type { Translate } from "@/i18n";
 
 const MAX_ROLE_LENGTH = 40;
 
 const textOf = (value: unknown) => (typeof value === "string" ? value : "");
 
-function baseLabelOf(call: ToolCall, running: boolean): string {
-  const labels = TOOL_LABELS[call.tool] ?? {
-    running: `Using ${call.tool}`,
-    done: `Used ${call.tool}`,
-  };
-  return running ? labels.running : labels.done;
+function baseLabelOf(call: ToolCall, running: boolean, t: Translate): string {
+  const state = running ? "running" : "done";
+  const known = KNOWN_TOOLS.find((tool) => tool === call.tool);
+  return known
+    ? t(`chat:tools.${known}.${state}`)
+    : t(`chat:tools.other.${state}`, { tool: call.tool });
 }
 
 /** The label of one step; a specialist is named by its role, when the call says one. */
-export function labelOf(call: ToolCall, running: boolean): string {
-  const label = baseLabelOf(call, running);
+export function labelOf(call: ToolCall, running: boolean, t: Translate): string {
+  const label = baseLabelOf(call, running, t);
   const role = call.tool === "ask_expert" ? call.args.role : undefined;
   if (typeof role !== "string" || !role.trim()) return label;
   const name = role.trim();
@@ -24,14 +25,16 @@ export function labelOf(call: ToolCall, running: boolean): string {
 }
 
 /** One line for the calls running at once: each kind of tool once, with how many. */
-function runningSummary(running: ToolCall[]): string {
-  if (running.length === 1) return labelOf(running[0], true);
+function runningSummary(running: ToolCall[], t: Translate): string {
+  if (running.length === 1) return labelOf(running[0], true, t);
   const counts = new Map<string, number>();
   for (const call of running) {
-    const label = baseLabelOf(call, true);
+    const label = baseLabelOf(call, true, t);
     counts.set(label, (counts.get(label) ?? 0) + 1);
   }
-  return [...counts].map(([label, count]) => (count > 1 ? `${label} (${count})` : label)).join(" · ");
+  return [...counts]
+    .map(([label, count]) => (count > 1 ? `${label} (${count})` : label))
+    .join(" · ");
 }
 
 export function detailOf(call: ToolCall): string {
@@ -48,13 +51,18 @@ export function detailOf(call: ToolCall): string {
 }
 
 /** "Thinking" while nothing has come yet; once text is written the line sums up what was done. */
-export function buildSummary(calls: ToolCall[], active: boolean, hasContent: boolean): string {
+export function buildSummary(
+  calls: ToolCall[],
+  active: boolean,
+  hasContent: boolean,
+  t: Translate,
+): string {
   const running = active ? calls.filter((call) => call.status === "running") : [];
-  if (running.length > 0) return runningSummary(running);
-  if (active && !hasContent) return "Thinking";
-  if (calls.length === 0) return "Thought it through";
-  if (calls.length === 1) return labelOf(calls[0], false);
-  return `Used ${calls.length} tools`;
+  if (running.length > 0) return runningSummary(running, t);
+  if (active && !hasContent) return t("chat:thinking.running");
+  if (calls.length === 0) return t("chat:thinking.done");
+  if (calls.length === 1) return labelOf(calls[0], false, t);
+  return t("chat:thinking.tools", { count: calls.length });
 }
 
 export function isThinkingAnimated(calls: ToolCall[], active: boolean, hasContent: boolean) {

@@ -13,9 +13,12 @@ import { useCurrentUser } from "@/queries/auth/authUser";
 import { UserCell } from "@/app/Admin/components/UserCell";
 import { ADMIN_ROLE } from "@/app/Admin/constants";
 import { dateTime, fullName, roleLabel } from "@/app/Admin/service";
-import { relativeTime } from "@/utilities/chat";
+import { chatTitle, relativeTime } from "@/utilities/chat";
+import { useT } from "@/i18n";
+import { messageText } from "@/utilities/message";
 
 export function UserDetailPage({ id }: { id: string }) {
+  const { t, language } = useT();
   const { data, error, isPending } = useAdminUser(id);
   const { data: me } = useCurrentUser();
   const setActive = useSetUserActive();
@@ -24,11 +27,11 @@ export function UserDetailPage({ id }: { id: string }) {
   const chats = useAdminUserChats(id, showChats);
   const openModal = useModalStore(selectOpenModal);
 
-  if (isPending) return <Skeleton className="m-6 h-48" aria-label="Loading user" />;
+  if (isPending) return <Skeleton className="m-6 h-48" aria-label={t("admin:user.loading")} />;
   if (error || !data) {
     return (
       <p role="alert" className="p-6 text-destructive">
-        Could not load this user. {error?.message}
+        {t("admin:user.failed")} {error ? messageText(error.message, t) : null}
       </p>
     );
   }
@@ -45,9 +48,9 @@ export function UserDetailPage({ id }: { id: string }) {
       return;
     }
     openModal(ModalId.CONFIRM, {
-      title: `Deactivate ${fullName(user)}?`,
-      description: "They are signed out at once and cannot sign in until you activate them again.",
-      confirmLabel: "Deactivate",
+      title: t("admin:user.deactivateTitle", { name: fullName(user) }),
+      description: t("admin:user.deactivateDescription"),
+      confirmLabel: t("admin:user.deactivate"),
       destructive: true,
       onConfirm: () => setActive.mutateAsync({ id: user.id, active: false }),
     });
@@ -58,11 +61,13 @@ export function UserDetailPage({ id }: { id: string }) {
       ? user.roles.filter((role) => role !== ADMIN_ROLE)
       : [...user.roles, ADMIN_ROLE];
     openModal(ModalId.CONFIRM, {
-      title: isAdmin ? `Remove admin from ${fullName(user)}?` : `Make ${fullName(user)} an admin?`,
+      title: isAdmin
+        ? t("admin:user.removeAdminTitle", { name: fullName(user) })
+        : t("admin:user.makeAdminTitle", { name: fullName(user) }),
       description: isAdmin
-        ? "They lose access to the admin pages."
-        : "They can see every user and every chat, and change other users.",
-      confirmLabel: isAdmin ? "Remove admin" : "Make admin",
+        ? t("admin:user.removeAdminDescription")
+        : t("admin:user.makeAdminDescription"),
+      confirmLabel: isAdmin ? t("admin:user.removeAdmin") : t("admin:user.makeAdmin"),
       destructive: isAdmin,
       // a user always keeps the base role
       onConfirm: () =>
@@ -72,9 +77,9 @@ export function UserDetailPage({ id }: { id: string }) {
 
   function handleSignInAs() {
     openModal(ModalId.CONFIRM, {
-      title: `Sign in as ${fullName(user)}?`,
-      description: "Everything you do is done as this user, until you go back to your account.",
-      confirmLabel: "Sign in as user",
+      title: t("admin:signInAs.title", { name: fullName(user) }),
+      description: t("admin:signInAs.description"),
+      confirmLabel: t("admin:signInAs.confirm"),
       onConfirm: () => impersonate(user.id),
     });
   }
@@ -84,23 +89,23 @@ export function UserDetailPage({ id }: { id: string }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
           <Link to="/admin/users" className="text-muted-foreground hover:underline">
-            ← Users
+            ← {t("admin:users.title")}
           </Link>
           <h1 className="text-2xl font-bold tracking-tight">{fullName(user)}</h1>
           <UserCell user={user} />
         </div>
         {isMe ? (
-          <p className="text-muted-foreground">This is your own account.</p>
+          <p className="text-muted-foreground">{t("admin:user.ownAccount")}</p>
         ) : (
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" disabled={setActive.isPending} onClick={handleToggleActive}>
-              {user.active ? "Deactivate" : "Activate"}
+              {user.active ? t("admin:user.deactivate") : t("admin:user.activate")}
             </Button>
             <Button variant="outline" disabled={setRoles.isPending} onClick={handleToggleAdmin}>
-              {isAdmin ? "Remove admin" : "Make admin"}
+              {isAdmin ? t("admin:user.removeAdmin") : t("admin:user.makeAdmin")}
             </Button>
             {user.active && !isAdmin ? (
-              <Button onClick={handleSignInAs}>Sign in as this user</Button>
+              <Button onClick={handleSignInAs}>{t("admin:user.signInAsThis")}</Button>
             ) : null}
           </div>
         )}
@@ -108,50 +113,52 @@ export function UserDetailPage({ id }: { id: string }) {
 
       {mutationError ? (
         <p role="alert" className="text-destructive">
-          {mutationError.message}
+          {messageText(mutationError.message, t)}
         </p>
       ) : null}
 
       <dl className="grid max-w-2xl grid-cols-[auto_1fr] gap-x-6 gap-y-2">
-        <dt className="text-muted-foreground">Status</dt>
+        <dt className="text-muted-foreground">{t("admin:users.status")}</dt>
         <dd className={user.active ? "" : "text-destructive"}>
-          {user.active ? "Active" : "Deactivated"}
+          {user.active ? t("admin:users.active") : t("admin:users.deactivated")}
         </dd>
-        <dt className="text-muted-foreground">Roles</dt>
-        <dd>{user.roles.map(roleLabel).join(", ")}</dd>
-        <dt className="text-muted-foreground">Sign-in</dt>
-        <dd>{user.googleLinked ? "Google" : "Password"}</dd>
-        <dt className="text-muted-foreground">Joined</dt>
-        <dd>{dateTime(user.createdAt)}</dd>
-        <dt className="text-muted-foreground">Last login</dt>
-        <dd>{dateTime(user.lastLoginAt)}</dd>
-        <dt className="text-muted-foreground">Chats</dt>
-        <dd>{activity.conversations}</dd>
-        <dt className="text-muted-foreground">PDF translations</dt>
-        <dd>{activity.pdfTranslations}</dd>
-        <dt className="text-muted-foreground">PDF to Word</dt>
-        <dd>{activity.pdfToWordJobs}</dd>
+        <dt className="text-muted-foreground">{t("admin:users.roles")}</dt>
+        <dd>{user.roles.map((role) => roleLabel(role, t)).join(", ")}</dd>
+        <dt className="text-muted-foreground">{t("admin:user.signIn")}</dt>
+        <dd>{user.googleLinked ? "Google" : t("admin:user.password")}</dd>
+        <dt className="text-muted-foreground">{t("admin:user.joined")}</dt>
+        <dd>{dateTime(user.createdAt, t, language)}</dd>
+        <dt className="text-muted-foreground">{t("admin:users.lastLogin")}</dt>
+        <dd>{dateTime(user.lastLoginAt, t, language)}</dd>
+        <dt className="text-muted-foreground">{t("admin:user.chats")}</dt>
+        <dd>{activity.conversations.toLocaleString(language)}</dd>
+        <dt className="text-muted-foreground">{t("admin:user.translations")}</dt>
+        <dd>{activity.pdfTranslations.toLocaleString(language)}</dd>
+        <dt className="text-muted-foreground">{t("jobs:conversion.title")}</dt>
+        <dd>{activity.pdfToWordJobs.toLocaleString(language)}</dd>
       </dl>
 
-      <section aria-label="Chats" className="flex max-w-2xl flex-col gap-2">
-        <h2 className="text-sm font-semibold">Chats</h2>
+      <section aria-label={t("admin:user.chats")} className="flex max-w-2xl flex-col gap-2">
+        <h2 className="text-sm font-semibold">{t("admin:user.chats")}</h2>
         {showChats ? null : (
           <div className="flex flex-col items-start gap-2">
-            <p className="text-muted-foreground">
-              Reading a user&apos;s chats is written to the audit log.
-            </p>
+            <p className="text-muted-foreground">{t("admin:user.chatsNote")}</p>
             <Button variant="outline" onClick={() => setShowChats(true)}>
-              Show chats
+              {t("admin:user.showChats")}
             </Button>
           </div>
         )}
-        {chats.isPending && showChats ? <Skeleton className="h-16" aria-label="Loading chats" /> : null}
+        {chats.isPending && showChats ? (
+          <Skeleton className="h-16" aria-label={t("chat:list.loading")} />
+        ) : null}
         {chats.error ? (
           <p role="alert" className="text-destructive">
-            Could not load the chats. {chats.error.message}
+            {t("admin:user.chatsFailed")} {messageText(chats.error.message, t)}
           </p>
         ) : null}
-        {chats.data?.length === 0 ? <p className="text-muted-foreground">No chats.</p> : null}
+        {chats.data?.length === 0 ? (
+          <p className="text-muted-foreground">{t("admin:user.noChats")}</p>
+        ) : null}
         <ul className="flex flex-col gap-1">
           {chats.data?.map((chat) => (
             <li key={chat.id}>
@@ -160,9 +167,9 @@ export function UserDetailPage({ id }: { id: string }) {
                 params={{ id: chat.id }}
                 className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2 hover:bg-muted"
               >
-                <span className="truncate">{chat.title}</span>
+                <span className="truncate">{chatTitle(chat.title, t)}</span>
                 <span className="shrink-0 text-xs text-muted-foreground">
-                  {relativeTime(chat.updatedAt)}
+                  {relativeTime(chat.updatedAt, t, language)}
                 </span>
               </Link>
             </li>
@@ -175,7 +182,7 @@ export function UserDetailPage({ id }: { id: string }) {
         search={{ entityId: user.id }}
         className="w-fit text-muted-foreground hover:underline"
       >
-        See what admins did to this user →
+        {t("admin:user.seeAudit")} →
       </Link>
     </div>
   );

@@ -1,6 +1,7 @@
 import { type PropsWithChildren } from "react";
 import { Logo } from "@/components/Logo";
 import { ThemeToggle } from "@/containers/ThemeToggle";
+import { LanguageMenu } from "@/containers/LanguageMenu";
 
 const AuthLayout = ({ children }: PropsWithChildren) => (
   <div className="flex h-svh flex-col">
@@ -9,9 +10,14 @@ const AuthLayout = ({ children }: PropsWithChildren) => (
         <Logo className="size-6" />
         DuckUtils
       </span>
-      <ThemeToggle />
+      <div className="flex items-center gap-1">
+        <LanguageMenu />
+        <ThemeToggle />
+      </div>
     </header>
-    <main className="flex flex-1 items-center justify-center overflow-auto px-4 py-6">{children}</main>
+    <main className="flex flex-1 items-center justify-center overflow-auto px-4 py-6">
+      {children}
+    </main>
   </div>
 );
 

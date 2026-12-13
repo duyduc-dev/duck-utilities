@@ -4,6 +4,7 @@ import type { ModelChoice } from "@/app/Chat/models";
 import { Button } from "@/components/Button";
 import { ATTACHMENT_ACCEPT } from "@/utilities/attachments";
 import { ModelPicker } from "./ModelPicker";
+import { useT } from "@/i18n";
 
 interface ComposerToolbarProps {
   choice: ModelChoice;
@@ -23,6 +24,7 @@ export function ComposerToolbar({
   onSend,
   onStop,
 }: ComposerToolbarProps) {
+  const { t } = useT();
   function handlePick(event: ChangeEvent<HTMLInputElement>) {
     const picked = event.target.files;
     if (picked?.length) onAttach([...picked]);
@@ -34,7 +36,7 @@ export function ComposerToolbar({
     <div className="grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-1 sm:grid-cols-[1fr_auto_1fr]">
       <label className="relative inline-flex size-8 cursor-pointer items-center justify-center rounded-lg hover:bg-muted has-focus-visible:ring-2 has-focus-visible:ring-ring">
         <PaperclipIcon aria-hidden className="size-4" />
-        <span className="sr-only">Attach images or files</span>
+        <span className="sr-only">{t("chat:composer.attach")}</span>
         <input
           type="file"
           multiple
@@ -44,7 +46,7 @@ export function ComposerToolbar({
         />
       </label>
       <p className="col-span-2 row-start-2 text-center text-xs text-muted-foreground sm:col-span-1 sm:col-start-2 sm:row-start-1">
-        Answers can be wrong. Check anything important.
+        {t("chat:composer.disclaimer")}
       </p>
       <div className="col-start-2 row-start-1 flex items-center justify-end gap-1 sm:col-start-3">
         <ModelPicker {...choice} />
@@ -53,7 +55,7 @@ export function ComposerToolbar({
             variant="outline"
             size="icon-sm"
             className="rounded-full"
-            aria-label="Stop generating"
+            aria-label={t("chat:composer.stop")}
             onClick={onStop}
           >
             <StopIcon aria-hidden weight="fill" />
@@ -62,7 +64,7 @@ export function ComposerToolbar({
           <Button
             size="icon-sm"
             className="rounded-full"
-            aria-label="Send message"
+            aria-label={t("chat:composer.send")}
             disabled={!canSend}
             onClick={onSend}
           >

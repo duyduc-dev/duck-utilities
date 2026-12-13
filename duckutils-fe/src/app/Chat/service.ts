@@ -2,9 +2,10 @@ import type { ArtifactRef } from "@/api/artifacts/models";
 import type { ChatModel } from "@/api/chat/models";
 import type { AssistantEdit } from "@/containers/ArtifactView/models";
 import { sayError } from "@/utilities/errorText";
+import type { Message } from "@/utilities/message";
 
-/** Runs a task and returns its error message, or an empty string when it worked. */
-export async function failureOf(task: () => Promise<void>): Promise<string> {
+/** Runs a task and returns its error message (a text key), or an empty string when it worked. */
+export async function failureOf(task: () => Promise<void>): Promise<Message> {
   try {
     await task();
     return "";

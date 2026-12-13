@@ -17,10 +17,11 @@ import {
   TextHTwoIcon,
 } from "@phosphor-icons/react";
 import { KEYS } from "platejs";
+import type { TextKey } from "@/i18n";
 
 export interface SlashItem {
   value: string;
-  label: string;
+  labelKey: TextKey;
   icon: ReactNode;
   keywords?: string[];
   /** Inline items are put in the text; the others are blocks. */
@@ -28,67 +29,107 @@ export interface SlashItem {
 }
 
 export interface SlashGroup {
-  group: string;
+  group: TextKey;
   items: SlashItem[];
 }
 
 export const slashGroups: SlashGroup[] = [
   {
-    group: "Basic blocks",
+    group: "editor:blocks.basic",
     items: [
-      { value: KEYS.p, label: "Text", icon: <TextAaIcon />, keywords: ["paragraph"] },
-      { value: KEYS.h1, label: "Heading 1", icon: <TextHOneIcon />, keywords: ["title", "h1"] },
-      { value: KEYS.h2, label: "Heading 2", icon: <TextHTwoIcon />, keywords: ["subtitle", "h2"] },
-      { value: KEYS.h3, label: "Heading 3", icon: <TextHThreeIcon />, keywords: ["h3"] },
-      { value: KEYS.ul, label: "Bulleted list", icon: <ListBulletsIcon />, keywords: ["ul", "-"] },
-      { value: KEYS.ol, label: "Numbered list", icon: <ListNumbersIcon />, keywords: ["ol", "1"] },
+      {
+        value: KEYS.p,
+        labelKey: "editor:blocks.text",
+        icon: <TextAaIcon />,
+        keywords: ["paragraph"],
+      },
+      {
+        value: KEYS.h1,
+        labelKey: "editor:blocks.heading_1",
+        icon: <TextHOneIcon />,
+        keywords: ["title", "h1"],
+      },
+      {
+        value: KEYS.h2,
+        labelKey: "editor:blocks.heading_2",
+        icon: <TextHTwoIcon />,
+        keywords: ["subtitle", "h2"],
+      },
+      {
+        value: KEYS.h3,
+        labelKey: "editor:blocks.heading_3",
+        icon: <TextHThreeIcon />,
+        keywords: ["h3"],
+      },
+      {
+        value: KEYS.ul,
+        labelKey: "editor:blocks.bulleted_list",
+        icon: <ListBulletsIcon />,
+        keywords: ["ul", "-"],
+      },
+      {
+        value: KEYS.ol,
+        labelKey: "editor:blocks.numbered_list",
+        icon: <ListNumbersIcon />,
+        keywords: ["ol", "1"],
+      },
       {
         value: KEYS.listTodo,
-        label: "To-do list",
+        labelKey: "editor:blocks.todo_list",
         icon: <ListChecksIcon />,
         keywords: ["checklist", "task", "checkbox", "[]"],
       },
       {
         value: KEYS.blockquote,
-        label: "Quote",
+        labelKey: "editor:blocks.quote",
         icon: <QuotesIcon />,
         keywords: ["blockquote", ">"],
       },
-      { value: KEYS.codeBlock, label: "Code block", icon: <CodeIcon />, keywords: ["```"] },
+      {
+        value: KEYS.codeBlock,
+        labelKey: "editor:blocks.code_block",
+        icon: <CodeIcon />,
+        keywords: ["```"],
+      },
       {
         value: KEYS.callout,
-        label: "Callout",
+        labelKey: "editor:blocks.callout",
         icon: <InfoIcon />,
         keywords: ["note", "tip", "warning", "alert", "box"],
       },
       {
         value: KEYS.toggle,
-        label: "Toggle",
+        labelKey: "editor:blocks.toggle",
         icon: <CaretRightIcon />,
         keywords: ["collapse", "details", "expand", "fold"],
       },
-      { value: KEYS.table, label: "Table", icon: <TableIcon /> },
+      { value: KEYS.table, labelKey: "editor:blocks.table", icon: <TableIcon /> },
       {
         value: KEYS.img,
-        label: "Image",
+        labelKey: "editor:blocks.image",
         icon: <ImageIcon />,
         keywords: ["picture", "photo", "upload"],
       },
-      { value: KEYS.hr, label: "Divider", icon: <MinusIcon />, keywords: ["line", "---"] },
+      {
+        value: KEYS.hr,
+        labelKey: "editor:blocks.divider",
+        icon: <MinusIcon />,
+        keywords: ["line", "---"],
+      },
     ],
   },
   {
-    group: "Math",
+    group: "editor:blocks.math",
     items: [
       {
         value: KEYS.equation,
-        label: "Equation",
+        labelKey: "editor:blocks.equation",
         icon: <RadicalIcon />,
         keywords: ["math", "latex"],
       },
       {
         value: KEYS.inlineEquation,
-        label: "Inline equation",
+        labelKey: "editor:blocks.inline_equation",
         icon: <RadicalIcon />,
         keywords: ["math", "latex"],
         inline: true,

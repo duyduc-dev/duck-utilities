@@ -6,6 +6,7 @@ import { conversionApi } from "@/api/pdfToWord";
 import { ConversionView } from "@/app/PdfToWord/ConversionView";
 import { describeInHistory } from "@/app/PdfToWord/service";
 import { UploadForm } from "@/app/PdfToWord/UploadForm";
+import { useT } from "@/i18n";
 
 export const Route = createFileRoute("/_main/tools/pdf-to-word")({
   validateSearch: validateJobSearch,
@@ -13,6 +14,7 @@ export const Route = createFileRoute("/_main/tools/pdf-to-word")({
 });
 
 function PdfToWordPage() {
+  const { t } = useT();
   const { id } = Route.useSearch();
   const navigate = Route.useNavigate();
   const handleNew = () => void navigate({ search: {} });
@@ -20,13 +22,13 @@ function PdfToWordPage() {
 
   return (
     <ToolPage
-      title="PDF to Word"
-      description="Turns a PDF into an editable .docx file"
+      title={t("jobs:conversion.title")}
+      description={t("jobs:conversion.subtitle")}
       history={
         <HistoryPanel
           api={conversionApi}
-          label="Conversion history"
-          emptyText="Your conversions will appear here."
+          label={t("jobs:conversion.history")}
+          emptyText={t("jobs:conversion.historyEmpty")}
           describe={describeInHistory}
           selectedId={id}
           onNew={handleNew}

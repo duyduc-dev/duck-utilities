@@ -15,11 +15,14 @@ import { Pager } from "@/app/Admin/components/Pager";
 import { UserCell } from "@/app/Admin/components/UserCell";
 import { ADMIN_ROLE, ROLES } from "@/app/Admin/constants";
 import { dateTime, fullName, roleLabel } from "@/app/Admin/service";
+import { useT } from "@/i18n";
+import { messageText } from "@/utilities/message";
 
 const SELECT =
   "h-8 rounded-lg border border-input bg-transparent px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50 dark:bg-input/30";
 
 export function UsersPage() {
+  const { t, language } = useT();
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<UserFilter["active"]>("");
   const [role, setRole] = useState("");
@@ -36,9 +39,9 @@ export function UsersPage() {
 
   function handleSignInAs(user: AdminUser) {
     openModal(ModalId.CONFIRM, {
-      title: `Sign in as ${fullName(user)}?`,
-      description: "Everything you do is done as this user, until you go back to your account.",
-      confirmLabel: "Sign in as user",
+      title: t("admin:signInAs.title", { name: fullName(user) }),
+      description: t("admin:signInAs.description"),
+      confirmLabel: t("admin:signInAs.confirm"),
       onConfirm: () => impersonate(user.id),
     });
   }
@@ -46,8 +49,8 @@ export function UsersPage() {
   return (
     <div className="flex min-w-0 flex-col gap-4 p-4 lg:p-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">Users</h1>
-        <p className="text-muted-foreground">Find a user, change their access, or sign in as them</p>
+        <h1 className="text-3xl font-bold tracking-tight">{t("admin:users.title")}</h1>
+        <p className="text-muted-foreground">{t("admin:users.hint")}</p>
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -58,35 +61,35 @@ export function UsersPage() {
           />
           <Input
             type="search"
-            aria-label="Search users"
-            placeholder="Search by name or email"
+            aria-label={t("admin:users.search")}
+            placeholder={t("admin:users.searchHint")}
             value={search}
             onChange={(event) => changeFilter(() => setSearch(event.target.value))}
             className="pl-8"
           />
         </div>
         <select
-          aria-label="Status"
+          aria-label={t("admin:users.status")}
           className={SELECT}
           value={status}
           onChange={(event) =>
             changeFilter(() => setStatus(event.target.value as UserFilter["active"]))
           }
         >
-          <option value="">Any status</option>
-          <option value="true">Active</option>
-          <option value="false">Deactivated</option>
+          <option value="">{t("admin:users.anyStatus")}</option>
+          <option value="true">{t("admin:users.active")}</option>
+          <option value="false">{t("admin:users.deactivated")}</option>
         </select>
         <select
-          aria-label="Role"
+          aria-label={t("admin:users.role")}
           className={SELECT}
           value={role}
           onChange={(event) => changeFilter(() => setRole(event.target.value))}
         >
-          <option value="">Any role</option>
+          <option value="">{t("admin:users.anyRole")}</option>
           {ROLES.map((item) => (
             <option key={item} value={item}>
-              {roleLabel(item)}
+              {roleLabel(item, t)}
             </option>
           ))}
         </select>
@@ -94,22 +97,22 @@ export function UsersPage() {
 
       {error ? (
         <p role="alert" className="text-destructive">
-          Could not load users. {error.message}
+          {t("admin:users.failed")} {messageText(error.message, t)}
         </p>
       ) : null}
 
       {isPending ? (
-        <Skeleton className="h-48 w-full" aria-label="Loading users" />
+        <Skeleton className="h-48 w-full" aria-label={t("admin:users.loading")} />
       ) : data ? (
         <>
           <div className="overflow-x-auto rounded-xl border">
             <table className="w-full text-left">
               <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
                 <tr>
-                  <th className="px-3 py-2 font-medium">User</th>
-                  <th className="px-3 py-2 font-medium">Roles</th>
-                  <th className="px-3 py-2 font-medium">Status</th>
-                  <th className="px-3 py-2 font-medium">Last login</th>
+                  <th className="px-3 py-2 font-medium">{t("admin:users.user")}</th>
+                  <th className="px-3 py-2 font-medium">{t("admin:users.roles")}</th>
+                  <th className="px-3 py-2 font-medium">{t("admin:users.status")}</th>
+                  <th className="px-3 py-2 font-medium">{t("admin:users.lastLogin")}</th>
                   <th className="px-3 py-2" />
                 </tr>
               </thead>
@@ -125,17 +128,21 @@ export function UsersPage() {
                         <UserCell user={user} />
                       </Link>
                     </td>
-                    <td className="px-3 py-2">{user.roles.map(roleLabel).join(", ")}</td>
+                    <td className="px-3 py-2">
+                      {user.roles.map((item) => roleLabel(item, t)).join(", ")}
+                    </td>
                     <td className="px-3 py-2">
                       <span className={user.active ? "" : "text-destructive"}>
-                        {user.active ? "Active" : "Deactivated"}
+                        {user.active ? t("admin:users.active") : t("admin:users.deactivated")}
                       </span>
                     </td>
-                    <td className="px-3 py-2 text-muted-foreground">{dateTime(user.lastLoginAt)}</td>
+                    <td className="px-3 py-2 text-muted-foreground">
+                      {dateTime(user.lastLoginAt, t, language)}
+                    </td>
                     <td className="px-3 py-2 text-right">
                       {user.active && !user.roles.includes(ADMIN_ROLE) ? (
                         <Button variant="outline" size="sm" onClick={() => handleSignInAs(user)}>
-                          Sign in as
+                          {t("admin:users.signInAs")}
                         </Button>
                       ) : null}
                     </td>
@@ -144,7 +151,7 @@ export function UsersPage() {
               </tbody>
             </table>
             {data.content.length === 0 ? (
-              <p className="p-6 text-center text-muted-foreground">No users match.</p>
+              <p className="p-6 text-center text-muted-foreground">{t("admin:users.none")}</p>
             ) : null}
           </div>
           <Pager page={data} onPage={setPage} />

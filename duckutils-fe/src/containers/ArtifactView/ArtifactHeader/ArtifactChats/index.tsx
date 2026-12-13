@@ -3,7 +3,8 @@ import { ChatCircleIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/Button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/Popover";
 import { useArtifactChats } from "@/queries/artifacts/chats";
-import { relativeTime } from "@/utilities/chat";
+import { useT } from "@/i18n";
+import { chatTitle, relativeTime } from "@/utilities/chat";
 
 interface ArtifactChatsProps {
   artifactId: string;
@@ -11,6 +12,7 @@ interface ArtifactChatsProps {
 
 /** "Used in 3 chats", with the chats listed in a popover. Nothing is shown while none uses it. */
 export function ArtifactChats({ artifactId }: ArtifactChatsProps) {
+  const { t, language } = useT();
   const { data: chats } = useArtifactChats(artifactId);
 
   if (!chats || chats.length === 0) return null;
@@ -21,7 +23,7 @@ export function ArtifactChats({ artifactId }: ArtifactChatsProps) {
         render={
           <Button variant="ghost" size="sm">
             <ChatCircleIcon aria-hidden />
-            Used in {chats.length} {chats.length === 1 ? "chat" : "chats"}
+            {t("artifacts:usedIn", { count: chats.length })}
           </Button>
         }
       />
@@ -33,9 +35,9 @@ export function ArtifactChats({ artifactId }: ArtifactChatsProps) {
             search={{ id: chat.id }}
             className="flex items-center justify-between gap-3 rounded-md px-2 py-1.5 outline-none hover:bg-muted focus-visible:bg-muted"
           >
-            <span className="truncate">{chat.title}</span>
+            <span className="truncate">{chatTitle(chat.title, t)}</span>
             <span className="shrink-0 text-[11px] text-muted-foreground">
-              {relativeTime(chat.linkedAt)}
+              {relativeTime(chat.linkedAt, t, language)}
             </span>
           </Link>
         ))}

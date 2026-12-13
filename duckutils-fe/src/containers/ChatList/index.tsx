@@ -14,9 +14,12 @@ import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useChats } from "@/queries/chat/list";
 import { groupChats } from "@/utilities/chat";
 import { sayError } from "@/utilities/errorText";
+import { useT } from "@/i18n";
+import { messageText } from "@/utilities/message";
 
 /** The chats of the signed-in user, searchable and grouped by day. Hidden when the sidebar is icons only. */
 export function ChatList() {
+  const { t } = useT();
   const [query, setQuery] = useState("");
   const search = useDebouncedValue(query.trim(), 300);
   const { data: chats, error, isPending } = useChats(search);
@@ -35,7 +38,7 @@ export function ChatList() {
         <SidebarMenuItem>
           <SidebarMenuButton render={<Link to="/chat" search={{}} />}>
             <PlusIcon />
-            <span>New chat</span>
+            <span>{t("chat:newChat")}</span>
           </SidebarMenuButton>
         </SidebarMenuItem>
       </SidebarMenu>
@@ -43,8 +46,8 @@ export function ChatList() {
         <MagnifyingGlassIcon aria-hidden className="size-3.5 shrink-0" />
         <input
           type="search"
-          aria-label="Search chats"
-          placeholder="Search chats"
+          aria-label={t("chat:list.search")}
+          placeholder={t("chat:list.search")}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           className="min-w-0 flex-1 bg-transparent text-xs outline-none"
@@ -52,20 +55,22 @@ export function ChatList() {
       </label>
       {/* out to the sidebar's edge, where the scrollbar takes the room of the padding; above the resize rail */}
       <div className="relative z-30 -mr-2 mt-1 min-h-0 flex-1 overflow-y-auto scroll-quiet">
-        {isPending ? <Skeleton className="mt-2 h-16 w-full" aria-label="Loading chats" /> : null}
+        {isPending ? (
+          <Skeleton className="mt-2 h-16 w-full" aria-label={t("chat:list.loading")} />
+        ) : null}
         {error ? (
           <p role="alert" className="px-2 py-3 text-destructive">
-            {sayError(error)}
+            {messageText(sayError(error), t)}
           </p>
         ) : null}
         {chats?.length === 0 ? (
           <p className="mt-2 rounded-xl border border-dashed px-3 py-6 text-center text-muted-foreground">
-            {search ? "No chats match your search." : "Your chats will appear here."}
+            {search ? t("chat:list.noMatch") : t("chat:list.empty")}
           </p>
         ) : null}
         {sections.map((section) => (
           <div key={section.label}>
-            <SidebarGroupLabel>{section.label}</SidebarGroupLabel>
+            <SidebarGroupLabel>{t(section.label)}</SidebarGroupLabel>
             <SidebarMenu>
               {section.chats.map((chat) => (
                 <ChatListItem

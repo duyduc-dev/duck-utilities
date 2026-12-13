@@ -3,6 +3,7 @@ import type { PanelFile } from "@/app/Chat/models";
 import { Button } from "@/components/Button";
 import { useCopy } from "@/hooks/useCopy";
 import { saveBlob } from "@/utilities/jobs";
+import { useT } from "@/i18n";
 
 interface FilePanelProps {
   file: PanelFile;
@@ -10,24 +11,33 @@ interface FilePanelProps {
 }
 
 export function FilePanel({ file, onClose }: FilePanelProps) {
+  const { t } = useT();
   const { copied, copy } = useCopy();
 
   const handleDownload = () => saveBlob(new Blob([file.code], { type: "text/plain" }), file.name);
 
   return (
-    <aside aria-label="File" className="flex h-full min-h-0 w-full flex-col bg-sidebar text-xs">
+    <aside
+      aria-label={t("chat:file.panel")}
+      className="flex h-full min-h-0 w-full flex-col bg-sidebar text-xs"
+    >
       <div className="flex min-h-12 items-center justify-between gap-2 border-b pr-2 pl-4">
         <h2 className="truncate font-medium">{file.name}</h2>
         <div className="flex gap-0.5">
           <Button variant="ghost" size="sm" onClick={() => copy(file.code)}>
             {copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
-            {copied ? "Copied" : "Copy"}
+            {copied ? t("common:actions.copied") : t("common:actions.copy")}
           </Button>
           <Button variant="ghost" size="sm" onClick={handleDownload}>
             <DownloadSimpleIcon aria-hidden />
-            Download
+            {t("common:actions.download")}
           </Button>
-          <Button variant="ghost" size="icon-sm" aria-label="Close file panel" onClick={onClose}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t("chat:file.close")}
+            onClick={onClose}
+          >
             <XIcon aria-hidden />
           </Button>
         </div>

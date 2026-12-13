@@ -1,4 +1,5 @@
 import { SealCheckIcon, SpinnerIcon } from "@phosphor-icons/react";
+import { useT } from "@/i18n";
 
 interface ReviewStatusProps {
   /** The answer on screen is being checked and may still change. */
@@ -9,6 +10,7 @@ interface ReviewStatusProps {
 
 /** Under the answer, so a change to text already read does not go unnoticed. */
 export function ReviewStatus({ reviewing, adjusted }: ReviewStatusProps) {
+  const { t } = useT();
   if (!reviewing && !adjusted) return null;
 
   return (
@@ -18,7 +20,7 @@ export function ReviewStatus({ reviewing, adjusted }: ReviewStatusProps) {
       ) : (
         <SealCheckIcon aria-hidden className="size-3.5" />
       )}
-      {reviewing ? "Reviewing…" : "Adjusted after review"}
+      {reviewing ? t("chat:review.running") : t("chat:review.adjusted")}
     </p>
   );
 }

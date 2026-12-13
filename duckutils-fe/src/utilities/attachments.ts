@@ -1,4 +1,5 @@
 import type { Attachment } from "@/api/chat/models";
+import type { Message } from "@/utilities/message";
 
 export const MAX_ATTACHMENTS = 10;
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
@@ -16,18 +17,23 @@ const extensionOf = (name: string) => name.split(".").pop()?.toLowerCase() ?? ""
 export const isImageName = (name: string) => IMAGE_EXTENSIONS.includes(extensionOf(name));
 
 /** Why a chosen file cannot be attached, or an empty string if it can. */
-export function attachmentProblem(file: File): string {
+export function attachmentProblem(file: File): Message {
   const allowed = [...IMAGE_EXTENSIONS, ...FILE_EXTENSIONS].includes(extensionOf(file.name));
-  if (!allowed) return `${file.name}: this type is not supported (use an image, PDF, TXT, MD or CSV).`;
-  if (file.size === 0) return `${file.name}: this file is empty.`;
-  if (file.size > MAX_ATTACHMENT_BYTES) return `${file.name}: larger than 10 MB.`;
+  if (!allowed) return { key: "errors:file.unsupported", values: { name: file.name } };
+  if (file.size === 0) return { key: "errors:file.namedEmpty", values: { name: file.name } };
+  if (file.size > MAX_ATTACHMENT_BYTES)
+    return { key: "errors:file.over10", values: { name: file.name } };
   return "";
 }
 
-export function formatSize(bytes: number): string {
+export function formatSize(bytes: number, language: string): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  const megabytes = (bytes / (1024 * 1024)).toLocaleString(language, {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
+  return `${megabytes} MB`;
 }
 
 export const attachmentUrl = (id: string) =>

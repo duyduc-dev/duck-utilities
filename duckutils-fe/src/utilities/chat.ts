@@ -7,8 +7,14 @@ import type {
   MessagePage,
   ToolCall,
 } from "@/api/chat/models";
+import type { TextKey, Translate } from "@/i18n";
 
-const GROUP_ORDER = ["Today", "Yesterday", "Previous 7 days", "Older"] as const;
+const GROUP_ORDER = [
+  "common:date.today",
+  "common:date.yesterday",
+  "common:date.previousWeek",
+  "common:date.older",
+] as const satisfies readonly TextKey[];
 type ChatGroup = (typeof GROUP_ORDER)[number];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -16,10 +22,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 function groupOf(iso: string, now = new Date()): ChatGroup {
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const time = new Date(iso).getTime();
-  if (time >= startOfToday) return "Today";
-  if (time >= startOfToday - DAY_MS) return "Yesterday";
-  if (time >= startOfToday - 7 * DAY_MS) return "Previous 7 days";
-  return "Older";
+  if (time >= startOfToday) return "common:date.today";
+  if (time >= startOfToday - DAY_MS) return "common:date.yesterday";
+  if (time >= startOfToday - 7 * DAY_MS) return "common:date.previousWeek";
+  return "common:date.older";
 }
 
 interface ChatSection {
@@ -34,6 +40,12 @@ export function groupChats(chats: ChatSummary[], now = new Date()): ChatSection[
     chats: chats.filter((chat) => groupOf(chat.updatedAt, now) === label),
   })).filter((section) => section.chats.length > 0);
 }
+
+/** The title the server gives a chat that has none yet; shown in the reader's language. */
+const UNTITLED_CHAT = "New chat"; // i18n-ignore
+
+export const chatTitle = (title: string, t: Translate) =>
+  title === UNTITLED_CHAT ? t("chat:newChat") : title;
 
 /** A reply is still being written, here or (after a reload) on the server. */
 export const isWriting = (message: ChatMessage) =>
@@ -288,13 +300,17 @@ const RELATIVE_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ["hour", 60 * 60 * 1000],
   ["minute", 60 * 1000],
 ];
-const relativeFormat = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
-
 /** "5 minutes ago", "yesterday", ... for a past time. */
-export function relativeTime(iso: string, now = Date.now()): string {
+export function relativeTime(
+  iso: string,
+  t: Translate,
+  language: string,
+  now = Date.now(),
+): string {
+  const relativeFormat = new Intl.RelativeTimeFormat(language, { numeric: "auto" });
   const elapsed = new Date(iso).getTime() - now;
   for (const [unit, size] of RELATIVE_UNITS) {
     if (Math.abs(elapsed) >= size) return relativeFormat.format(Math.round(elapsed / size), unit);
   }
-  return "just now";
+  return t("common:date.justNow");
 }

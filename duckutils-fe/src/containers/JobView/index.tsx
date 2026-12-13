@@ -8,6 +8,9 @@ import type { JobApi } from "@/api/jobs";
 import { JobActions, type ActionTexts } from "@/containers/JobActions";
 import type { Job } from "@/api/jobs/models";
 import { useJob } from "@/queries/jobs/detail";
+import { useT } from "@/i18n";
+import type { Translate } from "@/i18n";
+import { messageText } from "@/utilities/message";
 
 export interface JobDescription {
   subtitle: string;
@@ -19,9 +22,9 @@ export interface JobDescription {
 interface JobViewProps<T extends Job> {
   api: JobApi<T>;
   id: string;
-  /** "translation" or "conversion", used in the loading and not-found texts. */
-  noun: string;
-  describe: (job: T) => JobDescription;
+  /** Chooses the loading, not-found and "new" texts. */
+  noun: "translation" | "conversion";
+  describe: (job: T, t: Translate) => JobDescription;
   onNew: () => void;
   onOpen: (id: string) => void;
 }
@@ -34,29 +37,32 @@ export function JobView<T extends Job>({
   onNew,
   onOpen,
 }: JobViewProps<T>) {
+  const { t } = useT();
   const { data: job, error, refetch } = useJob(api, id);
 
   if (!job) {
-    if (!error) return <Skeleton className="h-64 w-full" aria-label={`Loading ${noun}`} />;
+    if (!error) return <Skeleton className="h-64 w-full" aria-label={t(`jobs:${noun}.loading`)} />;
     const missing = error instanceof ApiError && error.httpStatus === 404;
     return (
       <Card>
         <CardContent className="flex flex-wrap items-center justify-between gap-3">
-          <span role="alert">{missing ? `This ${noun} was not found.` : error.message}</span>
+          <span role="alert">
+            {missing ? t(`jobs:${noun}.notFound`) : messageText(error.message, t)}
+          </span>
           <div className="flex gap-2">
             {missing ? null : (
               <Button variant="outline" onClick={() => void refetch()}>
-                Try again
+                {t("common:actions.tryAgain")}
               </Button>
             )}
-            <Button onClick={onNew}>New {noun}</Button>
+            <Button onClick={onNew}>{t(`jobs:${noun}.new`)}</Button>
           </div>
         </CardContent>
       </Card>
     );
   }
 
-  const { subtitle, badge, steps, actions } = describe(job);
+  const { subtitle, badge, steps, actions } = describe(job, t);
 
   return (
     <Card>
@@ -76,7 +82,7 @@ export function JobView<T extends Job>({
         {steps}
         {error ? (
           <div role="alert" className="text-destructive">
-            Could not update the status. {error.message}
+            {t("jobs:statusFailed")} {messageText(error.message, t)}
           </div>
         ) : null}
         <JobActions api={api} job={job} texts={actions} onNew={onNew} onOpen={onOpen} />

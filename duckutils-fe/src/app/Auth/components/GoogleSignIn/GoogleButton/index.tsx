@@ -1,6 +1,7 @@
 import { useGoogleLogin as useGooglePopup, useGoogleOAuth } from "@react-oauth/google";
 import googleLogo from "@/assets/google.svg";
 import { Button } from "@/components/Button";
+import { useT } from "@/i18n";
 
 interface GoogleButtonProps {
   /** A sign-in is being sent to the server. */
@@ -13,6 +14,7 @@ interface GoogleButtonProps {
 /** The app's own button for Google sign-in: Google only provides the window it opens. */
 export function GoogleButton({ pending, onToken, onFail }: GoogleButtonProps) {
   const { scriptLoadedSuccessfully } = useGoogleOAuth();
+  const { t } = useT();
   const openGoogle = useGooglePopup({
     onSuccess: ({ access_token: accessToken }) => onToken(accessToken),
     onError: onFail,
@@ -31,7 +33,7 @@ export function GoogleButton({ pending, onToken, onFail }: GoogleButtonProps) {
       onClick={() => openGoogle()}
     >
       <img src={googleLogo} alt="" className="size-4" />
-      {pending ? "Signing in…" : "Continue with Google"}
+      {pending ? t("auth:google.signingIn") : t("auth:google.continue")}
     </Button>
   );
 }

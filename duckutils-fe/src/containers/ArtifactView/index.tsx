@@ -10,6 +10,8 @@ import { ArtifactHeader } from "./ArtifactHeader";
 import { ArtifactTitle } from "./ArtifactHeader/ArtifactTitle";
 import { AssistantEditBar } from "./AssistantEditBar";
 import type { ArtifactMode, ArtifactViewVariant, AssistantEdit } from "./models";
+import { useT } from "@/i18n";
+import { messageText } from "@/utilities/message";
 
 interface ArtifactViewProps {
   id: string;
@@ -28,6 +30,7 @@ export function ArtifactView({
   assistantEdit,
   onAssistantEditDone,
 }: ArtifactViewProps) {
+  const { t } = useT();
   const artifact = useArtifact(id);
   const [mode, setMode] = useState<ArtifactMode>("viewing");
   // the editor starts again from the restored document
@@ -36,7 +39,7 @@ export function ArtifactView({
   if (artifact.isPending) {
     return (
       <div className="flex-1 p-6">
-        <Skeleton className="h-32 w-full" aria-label="Loading document" />
+        <Skeleton className="h-32 w-full" aria-label={t("artifacts:loadingOne")} />
       </div>
     );
   }
@@ -45,7 +48,9 @@ export function ArtifactView({
     const missing = artifact.error instanceof ApiError && artifact.error.httpStatus === 404;
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-        <p role="alert">{missing ? "This document was not found." : artifact.error.message}</p>
+        <p role="alert">
+          {missing ? t("artifacts:notFound") : messageText(artifact.error.message, t)}
+        </p>
       </div>
     );
   }
@@ -60,7 +65,9 @@ export function ArtifactView({
         onClose={onClose}
         onRestored={() => setUndone((count) => count + 1)}
       />
-      {assistantEdit && assistantEdit.artifactId === id && artifact.data.version === assistantEdit.versionAfter ? (
+      {assistantEdit &&
+      assistantEdit.artifactId === id &&
+      artifact.data.version === assistantEdit.versionAfter ? (
         <AssistantEditBar
           artifact={artifact.data}
           edit={assistantEdit}
@@ -101,7 +108,8 @@ export function ArtifactView({
             <div className="px-6 py-2">
               <Markdown
                 inlineDollarMath
-                className="text-[13px] [&_h1]:text-base [&_h2]:text-[15px] [&_h3]:text-sm">
+                className="text-[13px] [&_h1]:text-base [&_h2]:text-[15px] [&_h3]:text-sm"
+              >
                 {artifact.data.contentText}
               </Markdown>
             </div>

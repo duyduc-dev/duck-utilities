@@ -28,6 +28,7 @@ import { artifactLink, markdownFileName, pdfFileName } from "../service";
 import { ArtifactChats } from "./ArtifactChats";
 import { ArtifactHistory } from "./ArtifactHistory";
 import { ArtifactTitle } from "./ArtifactTitle";
+import { useT } from "@/i18n";
 
 interface ArtifactHeaderProps {
   artifact: Artifact;
@@ -47,6 +48,7 @@ export function ArtifactHeader({
   onClose,
   onRestored,
 }: ArtifactHeaderProps) {
+  const { t } = useT();
   const text = useCopy();
   const link = useCopy();
   const pdf = useArtifactPdf();
@@ -77,16 +79,20 @@ export function ArtifactHeader({
     <div className="@container flex min-h-12 shrink-0 items-center justify-between gap-2 border-b pr-2 pl-4">
       <ArtifactTitle artifact={artifact} />
       <div className="flex shrink-0 gap-0.5">
-        <div role="group" aria-label="Mode" className="mr-1 flex rounded-lg bg-muted p-0.5">
+        <div
+          role="group"
+          aria-label={t("artifacts:mode.label")}
+          className="mr-1 flex rounded-lg bg-muted p-0.5"
+        >
           {MODES.map((item) => (
             <Button
-              key={item.value}
+              key={item}
               size="xs"
-              variant={mode === item.value ? "outline" : "ghost"}
-              aria-pressed={mode === item.value}
-              onClick={() => onModeChange(item.value)}
+              variant={mode === item ? "outline" : "ghost"}
+              aria-pressed={mode === item}
+              onClick={() => onModeChange(item)}
             >
-              {item.label}
+              {t(`artifacts:mode.${item}`)}
             </Button>
           ))}
         </div>
@@ -94,11 +100,15 @@ export function ArtifactHeader({
         <ArtifactHistory artifact={artifact} onRestored={onRestored} />
         <Button variant="ghost" size="sm" onClick={handleCopyLink}>
           {link.copied ? <CheckIcon aria-hidden /> : <LinkSimpleIcon aria-hidden />}
-          <span className="@max-2xl:sr-only">{link.copied ? "Copied" : "Copy link"}</span>
+          <span className="@max-2xl:sr-only">
+            {link.copied ? t("common:actions.copied") : t("artifacts:copyLink")}
+          </span>
         </Button>
         <Button variant="ghost" size="sm" onClick={handleCopyText}>
           {text.copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
-          <span className="@max-2xl:sr-only">{text.copied ? "Copied" : "Copy"}</span>
+          <span className="@max-2xl:sr-only">
+            {text.copied ? t("common:actions.copied") : t("common:actions.copy")}
+          </span>
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger
@@ -109,7 +119,7 @@ export function ArtifactHeader({
                 ) : (
                   <DownloadSimpleIcon aria-hidden />
                 )}
-                <span className="@max-2xl:sr-only">Download</span>
+                <span className="@max-2xl:sr-only">{t("common:actions.download")}</span>
               </Button>
             }
           />
@@ -120,7 +130,7 @@ export function ArtifactHeader({
             </DropdownMenuItem>
             <DropdownMenuItem onClick={handleDownloadPdf}>
               <FilePdfIcon />
-              {pdf.isError ? "PDF (failed, retry)" : "PDF (.pdf)"}
+              {pdf.isError ? t("artifacts:pdfFailed") : "PDF (.pdf)"}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -129,12 +139,17 @@ export function ArtifactHeader({
             <Link
               to="/artifacts/$id"
               params={{ id: artifact.id }}
-              aria-label="Open full page"
+              aria-label={t("artifacts:openPage")}
               className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
             >
               <ArrowsOutSimpleIcon aria-hidden />
             </Link>
-            <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={onClose}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t("common:actions.close")}
+              onClick={onClose}
+            >
               <XIcon aria-hidden />
             </Button>
           </>
@@ -146,7 +161,7 @@ export function ArtifactHeader({
             className={buttonVariants({ variant: "ghost", size: "sm" })}
           >
             <ChatCircleIcon aria-hidden />
-            Show chat
+            {t("artifacts:showChat")}
           </Link>
         ) : null}
       </div>

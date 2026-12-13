@@ -1,0 +1,101 @@
+{
+  "blocks": {
+    "basic": "Basic blocks",
+    "math": "Math",
+    "text": "Text",
+    "heading_1": "Heading 1",
+    "heading_2": "Heading 2",
+    "heading_3": "Heading 3",
+    "bulleted_list": "Bulleted list",
+    "numbered_list": "Numbered list",
+    "todo_list": "To-do list",
+    "quote": "Quote",
+    "code_block": "Code block",
+    "callout": "Callout",
+    "toggle": "Toggle",
+    "table": "Table",
+    "image": "Image",
+    "divider": "Divider",
+    "equation": "Equation",
+    "inline_equation": "Inline equation"
+  },
+  "color": {
+    "default": "Default",
+    "gray": "Gray",
+    "brown": "Brown",
+    "orange": "Orange",
+    "yellow": "Yellow",
+    "green": "Green",
+    "blue": "Blue",
+    "purple": "Purple",
+    "pink": "Pink",
+    "red": "Red",
+    "none": "No highlight"
+  },
+  "document": "Document",
+  "placeholder": "Type '/' for blocks",
+  "plainText": "Plain text",
+  "noResults": "No results",
+  "block": {
+    "add": "Add a block below",
+    "drag": "Drag to move"
+  },
+  "callout": {
+    "note": "Note",
+    "tip": "Tip",
+    "important": "Important",
+    "warning": "Warning",
+    "caution": "Caution",
+    "change": "{{kind}} callout: change the kind"
+  },
+  "equation": {
+    "add": "Add a TeX equation",
+    "new": "New equation"
+  },
+  "format": {
+    "link": "Link",
+    "toolbar": "Formatting",
+    "askAbout": "Ask AI about this passage",
+    "askAi": "Ask AI",
+    "bold": "Bold",
+    "italic": "Italic",
+    "underline": "Underline",
+    "strikethrough": "Strikethrough",
+    "code": "Code",
+    "colours": "Colours",
+    "textColour": "Text colour",
+    "highlight": "Highlight"
+  },
+  "image": {
+    "failed": "The image could not be loaded",
+    "loading": "Loading the image",
+    "elsewhere": "An image from another site is not shown",
+    "uploading": "Uploading the image…",
+    "uploadFailed": "The image could not be uploaded."
+  },
+  "link": {
+    "open": "Open link in a new tab",
+    "paste": "Paste link",
+    "text": "Text to display",
+    "edit": "Edit link",
+    "remove": "Remove link"
+  },
+  "outline": {
+    "title": "Outline",
+    "empty": "Add a heading to see it here."
+  },
+  "table": {
+    "options": "Table options",
+    "rowAbove": "Insert row above",
+    "rowBelow": "Insert row below",
+    "columnLeft": "Insert column left",
+    "columnRight": "Insert column right",
+    "deleteRow": "Delete row",
+    "deleteColumn": "Delete column",
+    "delete": "Delete table"
+  },
+  "toggle": {
+    "close": "Close the toggle",
+    "open": "Open the toggle"
+  }
+}

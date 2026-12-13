@@ -1,23 +1,24 @@
 import type { ZodError } from "zod";
 import { ApiError } from "@/lib/http";
+import type { TextKey } from "@/i18n";
 import type { User } from "@/api/auth/models";
 import { z } from "zod";
 import type { FieldErrors, UserDisplay } from "@/app/Auth/models";
 
 export function serverMessageFor(error: unknown): string {
-  if (!(error instanceof ApiError)) return "Something went wrong. Try again.";
-  if (error.code === "401001") return "Email or password is not correct.";
-  if (error.code === "403001") return "This account is disabled.";
-  if (error.code.startsWith("409")) return "An account with this email already exists.";
+  if (!(error instanceof ApiError)) return "errors:other" satisfies TextKey;
+  if (error.code === "401001") return "auth:errors.badCredentials" satisfies TextKey;
+  if (error.code === "403001") return "auth:errors.disabled" satisfies TextKey;
+  if (error.code.startsWith("409")) return "auth:errors.emailExists" satisfies TextKey;
   return error.message;
 }
 
 /** Server message for a rejected Google sign-in. */
 export function googleMessageFor(error: unknown): string {
-  if (!(error instanceof ApiError)) return "Something went wrong. Try again.";
-  if (error.code === "403001") return "This account is disabled.";
+  if (!(error instanceof ApiError)) return "errors:other" satisfies TextKey;
+  if (error.code === "403001") return "auth:errors.disabled" satisfies TextKey;
   // a request the server could not read says which field, which means nothing to the user
-  if (error.httpStatus === 400) return "Google sign-in did not work. Sign in with email instead.";
+  if (error.httpStatus === 400) return "auth:errors.googleRefused" satisfies TextKey;
   return error.message;
 }
 
@@ -31,10 +32,10 @@ export function buildFieldErrors(issues: ZodError["issues"]): FieldErrors {
   return errors;
 }
 
-/** `user` is undefined until GET /auth/me answers; the menu still needs a name. */
-export function displayNameOf(user: User | undefined): UserDisplay {
+/** `user` is undefined until GET /auth/me answers; the menu still needs a name (`unknownName`). */
+export function displayNameOf(user: User | undefined, unknownName: string): UserDisplay {
   const fullName = [user?.firstName, user?.lastName].filter(Boolean).join(" ");
-  const name = fullName || user?.email || "Account";
+  const name = fullName || user?.email || unknownName;
   const initials = (
     fullName
       ? fullName
@@ -50,25 +51,28 @@ export function displayNameOf(user: User | undefined): UserDisplay {
 const email = z
   .string()
   .trim()
-  .min(1, "Enter your email")
-  .pipe(z.email("Enter a valid email address"));
+  .min(1, "auth:validation.emailRequired" satisfies TextKey)
+  .pipe(z.email("auth:validation.emailInvalid" satisfies TextKey));
 
 const optionalName = z
   .string()
   .trim()
-  .max(100, "At most 100 characters")
+  .max(100, "auth:validation.max100" satisfies TextKey)
   .transform((value) => value || undefined);
 
 export const loginSchema = z.object({
   email,
-  password: z.string().min(1, "Enter your password"),
+  password: z.string().min(1, "auth:validation.passwordRequired" satisfies TextKey),
 });
 
 export const registerSchema = z.object({
   firstName: optionalName,
   lastName: optionalName,
   email,
-  password: z.string().min(8, "Use at least 8 characters").max(128, "At most 128 characters"),
+  password: z
+    .string()
+    .min(8, "auth:validation.passwordMin" satisfies TextKey)
+    .max(128, "auth:validation.passwordMax" satisfies TextKey),
 });
 
 /** Keeps a `?redirect=` value inside this app. */

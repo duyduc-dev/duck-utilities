@@ -4,7 +4,9 @@ import { Skeleton } from "@/components/Skeleton";
 import { useAuditLogs } from "@/queries/admin/audit-logs";
 import { Pager } from "@/app/Admin/components/Pager";
 import { AUDIT_ACTIONS } from "@/app/Admin/constants";
-import { dateTime } from "@/app/Admin/service";
+import { actionLabel, dateTime } from "@/app/Admin/service";
+import { useT } from "@/i18n";
+import { messageText } from "@/utilities/message";
 
 const SELECT =
   "h-8 rounded-lg border border-input bg-transparent px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50 dark:bg-input/30";
@@ -16,6 +18,7 @@ interface AuditLogsPageProps {
 }
 
 export function AuditLogsPage({ entityId, onClearEntity }: AuditLogsPageProps) {
+  const { t, language } = useT();
   const [action, setAction] = useState("");
   const [page, setPage] = useState(0);
   const { data, error, isPending } = useAuditLogs({ action, entityId: entityId ?? "", page });
@@ -23,13 +26,13 @@ export function AuditLogsPage({ entityId, onClearEntity }: AuditLogsPageProps) {
   return (
     <div className="flex min-w-0 flex-col gap-4 p-4 lg:p-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">Audit log</h1>
-        <p className="text-muted-foreground">What admins did, newest first</p>
+        <h1 className="text-3xl font-bold tracking-tight">{t("admin:audit.title")}</h1>
+        <p className="text-muted-foreground">{t("admin:audit.hint")}</p>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <select
-          aria-label="Action"
+          aria-label={t("admin:audit.action")}
           className={SELECT}
           value={action}
           onChange={(event) => {
@@ -37,10 +40,10 @@ export function AuditLogsPage({ entityId, onClearEntity }: AuditLogsPageProps) {
             setPage(0);
           }}
         >
-          <option value="">Any action</option>
-          {Object.entries(AUDIT_ACTIONS).map(([value, label]) => (
+          <option value="">{t("admin:audit.anyAction")}</option>
+          {AUDIT_ACTIONS.map((value) => (
             <option key={value} value={value}>
-              {label}
+              {actionLabel(value, t)}
             </option>
           ))}
         </select>
@@ -50,41 +53,41 @@ export function AuditLogsPage({ entityId, onClearEntity }: AuditLogsPageProps) {
             onClick={onClearEntity}
             className="h-8 rounded-lg border px-2 text-xs hover:bg-muted"
           >
-            Only one user or chat · Clear
+            {t("admin:audit.clearEntity")}
           </button>
         ) : null}
       </div>
 
       {error ? (
         <p role="alert" className="text-destructive">
-          Could not load the audit log. {error.message}
+          {t("admin:audit.failed")} {messageText(error.message, t)}
         </p>
       ) : null}
 
       {isPending ? (
-        <Skeleton className="h-48 w-full" aria-label="Loading audit log" />
+        <Skeleton className="h-48 w-full" aria-label={t("admin:audit.loading")} />
       ) : data ? (
         <>
           <div className="overflow-x-auto rounded-xl border">
             <table className="w-full text-left">
               <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
                 <tr>
-                  <th className="px-3 py-2 font-medium">When</th>
-                  <th className="px-3 py-2 font-medium">Admin</th>
-                  <th className="px-3 py-2 font-medium">Action</th>
-                  <th className="px-3 py-2 font-medium">On</th>
-                  <th className="px-3 py-2 font-medium">Change</th>
-                  <th className="px-3 py-2 font-medium">From</th>
+                  <th className="px-3 py-2 font-medium">{t("admin:audit.when")}</th>
+                  <th className="px-3 py-2 font-medium">{t("admin:audit.admin")}</th>
+                  <th className="px-3 py-2 font-medium">{t("admin:audit.action")}</th>
+                  <th className="px-3 py-2 font-medium">{t("admin:audit.on")}</th>
+                  <th className="px-3 py-2 font-medium">{t("admin:audit.change")}</th>
+                  <th className="px-3 py-2 font-medium">{t("admin:audit.from")}</th>
                 </tr>
               </thead>
               <tbody>
                 {data.content.map((log) => (
                   <tr key={log.id} className="border-b align-top last:border-0">
                     <td className="px-3 py-2 whitespace-nowrap text-muted-foreground">
-                      {dateTime(log.createdAt)}
+                      {dateTime(log.createdAt, t, language)}
                     </td>
-                    <td className="px-3 py-2">{log.actorEmail ?? "Deleted user"}</td>
-                    <td className="px-3 py-2">{AUDIT_ACTIONS[log.action] ?? log.action}</td>
+                    <td className="px-3 py-2">{log.actorEmail ?? t("admin:audit.deletedUser")}</td>
+                    <td className="px-3 py-2">{actionLabel(log.action, t)}</td>
                     <td className="px-3 py-2">
                       {log.entityType === "user" && log.entityId ? (
                         <Link
@@ -92,7 +95,7 @@ export function AuditLogsPage({ entityId, onClearEntity }: AuditLogsPageProps) {
                           params={{ id: log.entityId }}
                           className="hover:underline"
                         >
-                          user {log.entityId.slice(0, 8)}
+                          {t("admin:audit.userEntity", { id: log.entityId.slice(0, 8) })}
                         </Link>
                       ) : log.entityType === "conversation" && log.entityId ? (
                         <Link
@@ -100,7 +103,7 @@ export function AuditLogsPage({ entityId, onClearEntity }: AuditLogsPageProps) {
                           params={{ id: log.entityId }}
                           className="hover:underline"
                         >
-                          chat {log.entityId.slice(0, 8)}
+                          {t("admin:audit.chatEntity", { id: log.entityId.slice(0, 8) })}
                         </Link>
                       ) : (
                         (log.entityType ?? "")
@@ -116,7 +119,7 @@ export function AuditLogsPage({ entityId, onClearEntity }: AuditLogsPageProps) {
               </tbody>
             </table>
             {data.content.length === 0 ? (
-              <p className="p-6 text-center text-muted-foreground">Nothing recorded yet.</p>
+              <p className="p-6 text-center text-muted-foreground">{t("admin:audit.empty")}</p>
             ) : null}
           </div>
           <Pager page={data} onPage={setPage} />

@@ -1,18 +1,21 @@
 import { useState } from "react";
-import { LANGUAGES } from "@/utilities/jobs";
+import { LANGUAGE_CODES, languageName } from "@/utilities/jobs";
 import { LanguageSelect } from "@/containers/LanguageSelect";
 import { UploadCard } from "@/containers/UploadCard";
-import { SOURCE_LANGUAGES } from "@/app/TranslatePdf/constants";
 import { useCreateTranslation } from "@/queries/translatePdf/create";
+import { useT } from "@/i18n";
 
 interface UploadFormProps {
   onCreated: (id: string) => void;
 }
 
 export function UploadForm({ onCreated }: UploadFormProps) {
+  const { t } = useT();
   const [sourceLanguage, setSourceLanguage] = useState("auto");
   const [targetLanguage, setTargetLanguage] = useState("vi");
   const create = useCreateTranslation();
+  const languages = LANGUAGE_CODES.map((code) => ({ code, label: languageName(code, t) }));
+  const sources = [{ code: "auto", label: t("jobs:translation.detect") }, ...languages];
 
   const handleSubmit = (file: File) => {
     // Passed here, not to the hook, so leaving the form during the upload cancels the jump.
@@ -24,9 +27,9 @@ export function UploadForm({ onCreated }: UploadFormProps) {
 
   return (
     <UploadCard
-      readyHint="Ready to translate. Choose again to replace it."
-      note="A long paper takes a few minutes."
-      submitLabel="Translate"
+      readyHint={t("jobs:translation.ready")}
+      note={t("jobs:translation.note")}
+      submitLabel={t("jobs:translation.submit")}
       pending={create.isPending}
       serverError={create.error}
       onPick={create.reset}
@@ -34,15 +37,15 @@ export function UploadForm({ onCreated }: UploadFormProps) {
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <LanguageSelect
-          label="From"
+          label={t("jobs:translation.from")}
           value={sourceLanguage}
-          options={SOURCE_LANGUAGES}
+          options={sources}
           onChange={setSourceLanguage}
         />
         <LanguageSelect
-          label="To"
+          label={t("jobs:translation.to")}
           value={targetLanguage}
-          options={LANGUAGES}
+          options={languages}
           onChange={setTargetLanguage}
         />
       </div>

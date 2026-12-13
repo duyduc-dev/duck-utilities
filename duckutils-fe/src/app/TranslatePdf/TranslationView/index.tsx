@@ -7,16 +7,17 @@ import type { Translation } from "@/api/translatePdf/models";
 import {
   completedSummary,
   formatRoute,
-  STATUS_BADGE,
+  statusBadge,
   stepPagesOf,
 } from "@/app/TranslatePdf/service";
+import type { Translate } from "@/i18n";
 
-function describe(translation: Translation): JobDescription {
+function describe(translation: Translation, t: Translate): JobDescription {
   const keptPages = (translation.progress?.completed ?? 0) > 0;
 
   return {
-    subtitle: formatRoute(translation),
-    badge: STATUS_BADGE[translation.status],
+    subtitle: formatRoute(translation, t),
+    badge: statusBadge(translation, t),
     steps: (
       <StepList
         job={translation}
@@ -25,14 +26,14 @@ function describe(translation: Translation): JobDescription {
       />
     ),
     actions: {
-      runningNote: "You can leave this page; the translation keeps going.",
-      completedSummary: completedSummary(translation),
-      anotherLabel: "Translate another",
-      downloadLabel: "Download PDF",
-      failedTitle: "Translation failed",
-      cancelledTitle: "Translation cancelled",
-      keptNote: keptPages ? "Pages already translated are kept." : "",
-      retryLabel: keptPages ? "Retry remaining pages" : "Retry",
+      runningNote: t("jobs:translation.runningNote"),
+      completedSummary: completedSummary(translation, t),
+      anotherLabel: t("jobs:translation.another"),
+      downloadLabel: t("jobs:translation.download"),
+      failedTitle: t("jobs:translation.failedTitle"),
+      cancelledTitle: t("jobs:translation.cancelledTitle"),
+      keptNote: keptPages ? t("jobs:translation.keptNote") : "",
+      retryLabel: keptPages ? t("jobs:translation.retryRemaining") : t("common:actions.retry"),
     },
   };
 }

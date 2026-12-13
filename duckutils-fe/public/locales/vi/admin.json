@@ -1,0 +1,98 @@
+{
+  "actions": {
+    "USER_ACTIVATED": "Kích hoạt người dùng",
+    "USER_DEACTIVATED": "Ngừng kích hoạt người dùng",
+    "USER_ROLES_CHANGED": "Đổi vai trò",
+    "IMPERSONATION_START": "Đăng nhập thay người dùng",
+    "IMPERSONATION_END": "Rời tài khoản người dùng",
+    "ADMIN_LIST_CONVERSATIONS": "Xem danh sách đoạn chat của người dùng",
+    "ADMIN_VIEW_CONVERSATION": "Đọc một đoạn chat"
+  },
+  "never": "Chưa bao giờ",
+  "loading": "Đang tải",
+  "role": {
+    "user": "người dùng",
+    "admin": "quản trị viên"
+  },
+  "pager": {
+    "label": "Phân trang",
+    "results_other": "{{count, number}} kết quả",
+    "page": "trang {{page}}/{{total}}",
+    "previous": "Trước",
+    "next": "Sau"
+  },
+  "signInAs": {
+    "title": "Đăng nhập bằng tài khoản {{name}}?",
+    "description": "Mọi thao tác của bạn được thực hiện thay người dùng này, cho đến khi bạn về tài khoản của mình.",
+    "confirm": "Đăng nhập thay"
+  },
+  "users": {
+    "title": "Người dùng",
+    "hint": "Tìm người dùng, đổi quyền truy cập, hoặc đăng nhập thay họ",
+    "search": "Tìm người dùng",
+    "searchHint": "Tìm theo tên hoặc email",
+    "status": "Trạng thái",
+    "anyStatus": "Mọi trạng thái",
+    "active": "Đang hoạt động",
+    "deactivated": "Đã ngừng hoạt động",
+    "role": "Vai trò",
+    "anyRole": "Mọi vai trò",
+    "failed": "Không tải được danh sách người dùng.",
+    "loading": "Đang tải người dùng",
+    "user": "Người dùng",
+    "roles": "Vai trò",
+    "lastLogin": "Đăng nhập gần nhất",
+    "signInAs": "Đăng nhập thay",
+    "none": "Không có người dùng nào khớp."
+  },
+  "user": {
+    "loading": "Đang tải người dùng",
+    "failed": "Không tải được người dùng này.",
+    "deactivateTitle": "Ngừng kích hoạt {{name}}?",
+    "deactivateDescription": "Họ bị đăng xuất ngay và không đăng nhập được cho đến khi bạn kích hoạt lại.",
+    "deactivate": "Ngừng kích hoạt",
+    "activate": "Kích hoạt",
+    "removeAdminTitle": "Gỡ quyền quản trị của {{name}}?",
+    "makeAdminTitle": "Cấp quyền quản trị cho {{name}}?",
+    "removeAdminDescription": "Họ sẽ không vào được các trang quản trị.",
+    "makeAdminDescription": "Họ xem được mọi người dùng, mọi đoạn chat và thay đổi được người dùng khác.",
+    "removeAdmin": "Gỡ quyền quản trị",
+    "makeAdmin": "Cấp quyền quản trị",
+    "ownAccount": "Đây là tài khoản của bạn.",
+    "signInAsThis": "Đăng nhập thay người dùng này",
+    "signIn": "Cách đăng nhập",
+    "password": "Mật khẩu",
+    "joined": "Ngày tham gia",
+    "chats": "Đoạn chat",
+    "translations": "Bản dịch PDF",
+    "chatsNote": "Việc đọc đoạn chat của người dùng được ghi vào nhật ký kiểm tra.",
+    "showChats": "Hiện các đoạn chat",
+    "chatsFailed": "Không tải được các đoạn chat.",
+    "noChats": "Không có đoạn chat nào.",
+    "seeAudit": "Xem quản trị viên đã làm gì với người dùng này"
+  },
+  "audit": {
+    "title": "Nhật ký kiểm tra",
+    "hint": "Quản trị viên đã làm gì, mới nhất trước",
+    "action": "Hành động",
+    "anyAction": "Mọi hành động",
+    "clearEntity": "Chỉ một người dùng hoặc đoạn chat · Bỏ lọc",
+    "failed": "Không tải được nhật ký kiểm tra.",
+    "loading": "Đang tải nhật ký kiểm tra",
+    "when": "Thời gian",
+    "admin": "Quản trị viên",
+    "on": "Đối tượng",
+    "change": "Thay đổi",
+    "from": "Từ địa chỉ",
+    "deletedUser": "Người dùng đã xóa",
+    "userEntity": "người dùng {{id}}",
+    "chatEntity": "đoạn chat {{id}}",
+    "empty": "Chưa có ghi nhận nào."
+  },
+  "conversation": {
+    "failed": "Không tải được đoạn chat này.",
+    "audited": "Lượt đọc này đã được ghi vào nhật ký kiểm tra",
+    "empty": "Không có tin nhắn.",
+    "assistant": "Trợ lý"
+  }
+}

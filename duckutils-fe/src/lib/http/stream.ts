@@ -31,11 +31,7 @@ async function toError(response: Response): Promise<ApiError> {
     status?: string;
     message?: string;
   } | null;
-  return new ApiError(
-    response.status,
-    envelope?.status ?? "",
-    envelope?.message ?? "Something went wrong. Try again.",
-  );
+  return new ApiError(response.status, envelope?.status ?? "", envelope?.message ?? "errors:other");
 }
 
 /** Opens the stream with the session's token; a 401 refreshes it once and tries again. */
@@ -56,7 +52,7 @@ async function connect(url: string, options: StreamOptions): Promise<Response> {
     ) {
       throw error;
     }
-    throw new ApiError(0, "", "Cannot reach the server. Try again.");
+    throw new ApiError(0, "", "errors:unreachable");
   }
   if (!response.ok) throw await toError(response);
   return response;
@@ -102,7 +98,7 @@ export async function* apiStream(
     }
     // The server can fail after the stream began and write its error answer into it.
     if (/"status"\s*:\s*"401\d{3}"/.test(buffer)) {
-      throw new ApiError(401, "401000", "Your session has ended. Sign in again.");
+      throw new ApiError(401, "401000", "errors:sessionEnded");
     }
     // What is left was cut off mid-event, unless it reads as whole data.
     const rest = parseBlock(buffer);

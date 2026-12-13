@@ -8,6 +8,7 @@ import { PENDING_USER_ID } from "@/utilities/chat";
 import { AT_END_PX, ESTIMATED_ROW_PX, LOAD_OLDER_PX, OVERSCAN_ROWS, ROW_GAP_PX } from "./constants";
 import { MessageRow, type MessageActionsProps } from "./MessageRow";
 import { buildRangeExtractor } from "./service";
+import { useT } from "@/i18n";
 
 interface MessageListProps extends MessageActionsProps {
   /** The newest messages and as many older pages as have been loaded. */
@@ -18,6 +19,7 @@ interface MessageListProps extends MessageActionsProps {
 
 /** Renders only the rows near the view. Mount one per chat: it opens at the latest message. */
 export function MessageList({ messages, history, onWidgetSend, ...actions }: MessageListProps) {
+  const { t } = useT();
   const scroller = useRef<HTMLDivElement>(null);
   const [away, setAway] = useState(false);
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
@@ -89,12 +91,12 @@ export function MessageList({ messages, history, onWidgetSend, ...actions }: Mes
           className="absolute inset-x-0 top-2 z-10 mx-auto flex w-fit items-center gap-2 rounded-full border bg-background px-3 py-1 text-xs text-muted-foreground"
         >
           <SpinnerIcon aria-hidden className="size-3.5 animate-spin" />
-          Loading earlier messages
+          {t("chat:messages.loadingEarlier")}
         </p>
       ) : history.failed ? (
         <div className="absolute inset-x-0 top-2 z-10 mx-auto w-fit">
           <Button variant="outline" size="sm" onClick={history.onLoad}>
-            Could not load earlier messages. Retry
+            {t("chat:messages.earlierFailed")}
           </Button>
         </div>
       ) : null}
@@ -106,7 +108,7 @@ export function MessageList({ messages, history, onWidgetSend, ...actions }: Mes
       >
         <div
           role="log"
-          aria-label="Conversation"
+          aria-label={t("chat:messages.conversation")}
           aria-live="polite"
           className="relative mt-auto w-full shrink-0 text-[13px]"
           style={{ height: virtualizer.getTotalSize() }}
@@ -142,7 +144,7 @@ export function MessageList({ messages, history, onWidgetSend, ...actions }: Mes
         <Button
           variant="outline"
           size="icon-sm"
-          aria-label="Jump to the latest message"
+          aria-label={t("chat:messages.jump")}
           className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-background shadow-md"
           onClick={handleJump}
         >

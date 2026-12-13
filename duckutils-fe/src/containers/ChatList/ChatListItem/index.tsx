@@ -12,6 +12,8 @@ import {
 import { SidebarMenuAction, SidebarMenuButton, SidebarMenuItem } from "@/components/Sidebar";
 import { useDeleteChat } from "@/queries/chat/remove";
 import { useRenameChat } from "@/queries/chat/rename";
+import { useT } from "@/i18n";
+import { chatTitle } from "@/utilities/chat";
 
 interface ChatListItemProps {
   chat: ChatSummary;
@@ -22,10 +24,12 @@ interface ChatListItemProps {
 type Mode = "view" | "rename" | "confirm";
 
 export function ChatListItem({ chat, selected, onDeleted }: ChatListItemProps) {
+  const { t } = useT();
   const [mode, setMode] = useState<Mode>("view");
   const [title, setTitle] = useState(chat.title);
   const rename = useRenameChat();
   const remove = useDeleteChat();
+  const name = chatTitle(chat.title, t);
 
   const startRename = () => {
     setTitle(chat.title);
@@ -53,7 +57,7 @@ export function ChatListItem({ chat, selected, onDeleted }: ChatListItemProps) {
     return (
       <SidebarMenuItem>
         <input
-          aria-label="Chat title"
+          aria-label={t("chat:list.title")}
           autoFocus
           value={title}
           maxLength={200}
@@ -71,20 +75,20 @@ export function ChatListItem({ chat, selected, onDeleted }: ChatListItemProps) {
       <SidebarMenuItem>
         <div
           role="alertdialog"
-          aria-label={`Delete ${chat.title}`}
+          aria-label={t("chat:list.deleteNamed", { title: name })}
           className="flex items-center gap-1 px-2 py-1"
         >
-          <span className="min-w-0 flex-1 truncate">Delete?</span>
+          <span className="min-w-0 flex-1 truncate">{t("chat:list.confirmDelete")}</span>
           <Button
             variant="destructive"
             size="xs"
             disabled={remove.isPending}
             onClick={handleDelete}
           >
-            Delete
+            {t("common:actions.delete")}
           </Button>
           <Button variant="outline" size="xs" onClick={() => setMode("view")}>
-            Cancel
+            {t("common:actions.cancel")}
           </Button>
         </div>
       </SidebarMenuItem>
@@ -98,12 +102,12 @@ export function ChatListItem({ chat, selected, onDeleted }: ChatListItemProps) {
         aria-current={selected ? "page" : undefined}
         render={<Link to="/chat" search={{ id: chat.id }} />}
       >
-        <span className="truncate">{chat.title}</span>
+        <span className="truncate">{name}</span>
       </SidebarMenuButton>
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
-            <SidebarMenuAction showOnHover aria-label={`Options for ${chat.title}`}>
+            <SidebarMenuAction showOnHover aria-label={t("chat:list.options", { title: name })}>
               <DotsThreeIcon />
             </SidebarMenuAction>
           }
@@ -111,11 +115,11 @@ export function ChatListItem({ chat, selected, onDeleted }: ChatListItemProps) {
         <DropdownMenuContent side="right" align="start">
           <DropdownMenuItem onClick={startRename}>
             <PencilSimpleIcon />
-            Rename
+            {t("common:actions.rename")}
           </DropdownMenuItem>
           <DropdownMenuItem variant="destructive" onClick={() => setMode("confirm")}>
             <TrashIcon />
-            Delete
+            {t("common:actions.delete")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

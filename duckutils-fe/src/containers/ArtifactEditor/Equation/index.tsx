@@ -14,6 +14,7 @@ import {
 import { Button } from "@/components/Button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/Popover";
 import { cn } from "@/lib/utils";
+import { useT } from "@/i18n";
 
 const katexOptions = {
   displayMode: true,
@@ -36,6 +37,7 @@ interface EquationEditorProps {
 }
 
 function EquationEditor({ inline, open, placeholder, onOpenChange }: EquationEditorProps) {
+  const { t } = useT();
   const editor = useEditorRef();
   const element = useElement<TEquationElement>();
   const readOnly = useReadOnly();
@@ -56,13 +58,14 @@ function EquationEditor({ inline, open, placeholder, onOpenChange }: EquationEdi
         autoFocus
       />
       <Button variant="secondary" onClick={handleClose}>
-        Done <ArrowElbowDownLeftIcon aria-hidden />
+        {t("common:actions.done")} <ArrowElbowDownLeftIcon aria-hidden />
       </Button>
     </PopoverContent>
   );
 }
 
 export function EquationElement(props: PlateElementProps<TEquationElement>) {
+  const { t } = useT();
   const expression = expressionOf(props.element);
   const selected = useSelected();
   const [open, setOpen] = useState(selected);
@@ -87,7 +90,7 @@ export function EquationElement(props: PlateElementProps<TEquationElement>) {
           ) : (
             <span className="flex h-7 items-center gap-2 text-sm text-muted-foreground">
               <RadicalIcon className="size-5" aria-hidden />
-              Add a TeX equation
+              {t("editor:equation.add")}
             </span>
           )}
         </PopoverTrigger>
@@ -99,6 +102,7 @@ export function EquationElement(props: PlateElementProps<TEquationElement>) {
 }
 
 export function InlineEquationElement(props: PlateElementProps<TEquationElement>) {
+  const { t } = useT();
   const expression = expressionOf(props.element);
   const selected = useSelected();
   const [open, setOpen] = useState(false);
@@ -123,7 +127,7 @@ export function InlineEquationElement(props: PlateElementProps<TEquationElement>
           )}
         >
           <span ref={katexRef} className={cn(!expression && "hidden")} />
-          {expression ? null : "New equation"}
+          {expression ? null : t("editor:equation.new")}
         </PopoverTrigger>
         <EquationEditor inline open={open} onOpenChange={setOpen} placeholder="E = mc^2" />
       </Popover>

@@ -4,6 +4,7 @@ import { Button } from "@/components/Button";
 import { useCopy } from "@/hooks/useCopy";
 import { cn } from "@/lib/utils";
 import { WidgetFrame } from "./WidgetFrame";
+import { useT } from "@/i18n";
 
 interface WidgetBlockProps {
   code: string;
@@ -15,6 +16,7 @@ interface WidgetBlockProps {
 
 /** A widget sits on the page as part of the answer: no frame, only buttons in a row of their own above it. */
 export function WidgetBlock({ code, pending, onSend }: WidgetBlockProps) {
+  const { t } = useT();
   const { copied, copy } = useCopy();
   const [showCode, setShowCode] = useState(false);
   const [activeInside, setActiveInside] = useState(false);
@@ -22,7 +24,7 @@ export function WidgetBlock({ code, pending, onSend }: WidgetBlockProps) {
   if (pending) {
     return (
       <div role="status" className="animate-pulse py-1 text-muted-foreground">
-        Building widget…
+        {t("chat:widget.building")}
       </div>
     );
   }
@@ -39,11 +41,16 @@ export function WidgetBlock({ code, pending, onSend }: WidgetBlockProps) {
       >
         <Button variant="ghost" size="sm" onClick={() => setShowCode((shown) => !shown)}>
           {showCode ? <EyeIcon aria-hidden /> : <CodeIcon aria-hidden />}
-          {showCode ? "View widget" : "View code"}
+          {showCode ? t("chat:widget.view") : t("chat:widget.code")}
         </Button>
-        <Button variant="ghost" size="sm" aria-label="Copy code" onClick={() => copy(code)}>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label={t("common:actions.copyCode")}
+          onClick={() => copy(code)}
+        >
           {copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
-          {copied ? "Copied" : "Copy"}
+          {copied ? t("common:actions.copied") : t("common:actions.copy")}
         </Button>
       </div>
       {/* kept mounted while the code is shown, so the widget keeps its state */}

@@ -1,0 +1,116 @@
+{
+  "pages_other": "{{count, number}} trang",
+  "step": {
+    "waiting": "Đang chờ",
+    "done": "Xong",
+    "failed": "Thất bại",
+    "stopped": "Đã dừng",
+    "inProgress": "Đang thực hiện",
+    "pages": "{{completed}}/{{total}} trang"
+  },
+  "language": {
+    "en": "Tiếng Anh",
+    "vi": "Tiếng Việt",
+    "ja": "Tiếng Nhật",
+    "zh": "Tiếng Trung",
+    "ko": "Tiếng Hàn",
+    "fr": "Tiếng Pháp",
+    "de": "Tiếng Đức",
+    "es": "Tiếng Tây Ban Nha"
+  },
+  "pagesTranslated": "Số trang đã dịch",
+  "steps": {
+    "download_pdf": "Tải PDF về",
+    "extract_pdf_content": "Trích xuất nội dung",
+    "translate_content": "Dịch nội dung",
+    "rebuild_pdf": "Dựng lại PDF",
+    "upload_pdf": "Tải PDF lên",
+    "convert_to_word": "Chuyển sang Word",
+    "upload_word": "Tải tệp Word lên"
+  },
+  "status": {
+    "queued": "Đang xếp hàng",
+    "completed": "Hoàn tất",
+    "failed": "Thất bại",
+    "cancelled": "Đã hủy"
+  },
+  "statusFailed": "Không cập nhật được trạng thái.",
+  "startOver": "Làm lại từ đầu",
+  "uploading": "Đang tải lên…",
+  "history": {
+    "title": "Lịch sử",
+    "new": "Mới",
+    "loading": "Đang tải lịch sử"
+  },
+  "drop": {
+    "title": "Thả tệp PDF vào đây, hoặc chọn tệp",
+    "limit": "Chỉ nhận PDF, tối đa 50 MB"
+  },
+  "tools": {
+    "title": "Công cụ",
+    "hint": "Chọn một công cụ để bắt đầu",
+    "more": "Sẽ có thêm công cụ",
+    "translatePdf": {
+      "title": "Dịch PDF",
+      "description": "Dịch tài liệu mà vẫn giữ bố cục, hình và bảng."
+    },
+    "pdfToWord": {
+      "title": "PDF sang Word",
+      "description": "Chuyển PDF thành tệp Word sửa được. Bố cục chỉ giống tương đối."
+    }
+  },
+  "translation": {
+    "title": "Dịch PDF",
+    "subtitle": "Giữ nguyên bố cục, hình, bảng và tài liệu tham khảo",
+    "history": "Lịch sử dịch",
+    "historyEmpty": "Các bản dịch của bạn sẽ hiện ở đây.",
+    "loading": "Đang tải bản dịch",
+    "notFound": "Không tìm thấy bản dịch này.",
+    "new": "Bản dịch mới",
+    "auto": "Tự động",
+    "detect": "Tự nhận ngôn ngữ",
+    "running": "Đang dịch",
+    "progress": "Đang dịch {{completed}}/{{total}}",
+    "finished": "Đã dịch xong.",
+    "translated": "Đã dịch {{pages}}.",
+    "missed": "Không dịch được {{pages}}.",
+    "check": "Hãy kiểm tra tên riêng, con số và thuật ngữ trước khi chia sẻ.",
+    "runningNote": "Bạn có thể rời trang; việc dịch vẫn tiếp tục.",
+    "another": "Dịch tệp khác",
+    "download": "Tải PDF",
+    "failedTitle": "Dịch không thành công",
+    "cancelledTitle": "Đã hủy bản dịch",
+    "keptNote": "Các trang đã dịch vẫn được giữ lại.",
+    "retryRemaining": "Dịch lại các trang còn lại",
+    "ready": "Sẵn sàng dịch. Chọn lại để thay tệp.",
+    "note": "Tài liệu dài mất vài phút.",
+    "submit": "Dịch",
+    "from": "Từ",
+    "to": "Sang"
+  },
+  "conversion": {
+    "title": "PDF sang Word",
+    "subtitle": "Chuyển PDF thành tệp .docx sửa được",
+    "history": "Lịch sử chuyển đổi",
+    "historyEmpty": "Các lần chuyển đổi của bạn sẽ hiện ở đây.",
+    "loading": "Đang tải lần chuyển đổi",
+    "notFound": "Không tìm thấy lần chuyển đổi này.",
+    "new": "Chuyển đổi mới",
+    "running": "Đang chuyển đổi",
+    "finished": "Đã chuyển đổi xong.",
+    "converted": "Đã chuyển đổi {{pages}}.",
+    "scanned_other": "{{count}} trang là bản quét nên chỉ giữ được chữ.",
+    "layoutWarning": "Bố cục chỉ giống tương đối nên hãy kiểm tra kết quả: trang hai cột, biểu đồ và công thức lệch nhiều nhất.",
+    "runningNote": "Việc này có thể mất vài phút. Bạn có thể rời trang; việc chuyển đổi vẫn tiếp tục.",
+    "another": "Chuyển tệp khác",
+    "download": "Tải tệp Word",
+    "failedTitle": "Chuyển đổi không thành công",
+    "cancelledTitle": "Đã hủy chuyển đổi",
+    "automatic": "Tự động (đọc như tiếng Anh)",
+    "ready": "Sẵn sàng chuyển đổi. Chọn lại để thay tệp.",
+    "slow": "Có thể mất vài phút.",
+    "textOnly": "Trang quét chỉ giữ được chữ.",
+    "submit": "Chuyển đổi",
+    "language": "Ngôn ngữ (chỉ dùng cho trang quét)"
+  }
+}

@@ -17,6 +17,7 @@ import { KEYS, type TLinkElement } from "platejs";
 import { useEditorRef, useEditorSelection, useFormInputProps } from "platejs/react";
 import { buttonVariants } from "@/components/Button";
 import { Separator } from "@/components/Separator";
+import { useT } from "@/i18n";
 
 const popoverClasses =
   "z-50 w-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden";
@@ -32,6 +33,7 @@ const floatingOptions: UseVirtualFloatingOptions = {
 };
 
 function OpenLinkButton() {
+  const { t } = useT();
   const editor = useEditorRef();
   // the link under the cursor changes with the selection, so it is read again on every selection change
   useEditorSelection();
@@ -43,7 +45,7 @@ function OpenLinkButton() {
       {...attributes}
       className={buttonVariants({ size: "sm", variant: "ghost" })}
       onMouseOver={(event) => event.stopPropagation()}
-      aria-label="Open link in a new tab"
+      aria-label={t("editor:link.open")}
       target="_blank"
     >
       <ArrowSquareOutIcon aria-hidden />
@@ -52,6 +54,7 @@ function OpenLinkButton() {
 }
 
 export function LinkFloatingToolbar() {
+  const { t } = useT();
   const insertState = useFloatingLinkInsertState({ floatingOptions });
   const {
     hidden,
@@ -74,14 +77,18 @@ export function LinkFloatingToolbar() {
     <div className="flex w-80 flex-col" {...inputProps}>
       <div className="flex items-center">
         <LinkSimpleIcon className="mx-2 size-4 text-muted-foreground" aria-hidden />
-        <FloatingLinkUrlInput className={inputClasses} placeholder="Paste link" data-plate-focus />
+        <FloatingLinkUrlInput
+          className={inputClasses}
+          placeholder={t("editor:link.paste")}
+          data-plate-focus
+        />
       </div>
       <Separator className="my-1" />
       <div className="flex items-center">
         <TextTIcon className="mx-2 size-4 text-muted-foreground" aria-hidden />
         <input
           className={inputClasses}
-          placeholder="Text to display"
+          placeholder={t("editor:link.text")}
           data-plate-focus
           {...textInputProps}
         />
@@ -104,14 +111,14 @@ export function LinkFloatingToolbar() {
               className={buttonVariants({ size: "sm", variant: "ghost" })}
               {...editButtonProps}
             >
-              Edit link
+              {t("editor:link.edit")}
             </button>
             <Separator orientation="vertical" />
             <OpenLinkButton />
             <Separator orientation="vertical" />
             <button
               type="button"
-              aria-label="Remove link"
+              aria-label={t("editor:link.remove")}
               className={buttonVariants({ size: "sm", variant: "ghost" })}
               {...unlinkButtonProps}
             >

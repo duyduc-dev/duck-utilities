@@ -1,4 +1,6 @@
 import type { AdminUser } from "@/api/admin/models";
+import type { Translate } from "@/i18n";
+import { AUDIT_ACTIONS } from "@/app/Admin/constants";
 
 export const fullName = (user: AdminUser) =>
   [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email;
@@ -11,6 +13,17 @@ export const initialsOf = (user: AdminUser) =>
     .join("")
     .toUpperCase();
 
-export const roleLabel = (role: string) => role.replace("ROLE_", "").toLowerCase();
+/** The two roles there are have names; another is shown as the server calls it. */
+export function roleLabel(role: string, t: Translate) {
+  if (role === "ROLE_USER") return t("admin:role.user");
+  if (role === "ROLE_ADMIN") return t("admin:role.admin");
+  return role.replace("ROLE_", "").toLowerCase();
+}
 
-export const dateTime = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "Never");
+export function actionLabel(action: string, t: Translate) {
+  const known = AUDIT_ACTIONS.find((item) => item === action);
+  return known ? t(`admin:actions.${known}`) : action;
+}
+
+export const dateTime = (iso: string | null, t: Translate, language: string) =>
+  iso ? new Date(iso).toLocaleString(language) : t("admin:never");

@@ -12,7 +12,7 @@ export const API_URL: string = import.meta.env.VITE_API_URL ?? "http://localhost
 export const createHttp = () => axios.create({ baseURL: API_URL });
 
 export async function toApiError({ response }: AxiosError): Promise<ApiError> {
-  if (!response) return new ApiError(0, "", "Cannot reach the server. Try again.");
+  if (!response) return new ApiError(0, "", "errors:unreachable");
   let body = response.data;
   // A failed file download still carries the JSON envelope, wrapped in a Blob.
   if (body instanceof Blob)
@@ -21,11 +21,7 @@ export async function toApiError({ response }: AxiosError): Promise<ApiError> {
       .then(JSON.parse)
       .catch(() => null);
   const envelope = body as Partial<Envelope<never>> | null | undefined;
-  return new ApiError(
-    response.status,
-    envelope?.status ?? "",
-    envelope?.message ?? "Something went wrong. Try again.",
-  );
+  return new ApiError(response.status, envelope?.status ?? "", envelope?.message ?? "errors:other");
 }
 
 export const unwrap = <T>(body: unknown) => (body as Envelope<T> | null | undefined)?.data as T;

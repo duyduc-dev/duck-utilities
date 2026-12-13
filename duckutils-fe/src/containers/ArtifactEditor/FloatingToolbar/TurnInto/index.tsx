@@ -8,8 +8,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/DropdownMenu";
 import { currentOption, turnInto, turnIntoOptions } from "./service";
+import { useT } from "@/i18n";
 
 export function TurnInto() {
+  const { t } = useT();
   const editor = useEditorRef();
   const current = useEditorSelector((state) => currentOption(state), []);
 
@@ -20,7 +22,7 @@ export function TurnInto() {
           <Button variant="ghost" size="sm" onMouseDown={(event) => event.preventDefault()} />
         }
       >
-        {current.label}
+        {t(current.labelKey)}
         <CaretDownIcon aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent className="ignore-click-outside/toolbar">
@@ -32,7 +34,7 @@ export function TurnInto() {
               editor.tf.focus();
             }}
           >
-            {option.label}
+            {t(option.labelKey)}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

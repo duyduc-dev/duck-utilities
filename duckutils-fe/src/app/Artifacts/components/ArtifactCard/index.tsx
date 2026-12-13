@@ -21,6 +21,8 @@ import { useDeleteArtifact } from "@/queries/artifacts/remove";
 import { useUpdateArtifact } from "@/queries/artifacts/update";
 import { relativeTime } from "@/utilities/chat";
 import { previewText } from "../../service";
+import { useT } from "@/i18n";
+import { messageText } from "@/utilities/message";
 
 interface ArtifactCardProps {
   artifact: ArtifactSummary;
@@ -29,15 +31,18 @@ interface ArtifactCardProps {
 type Mode = "view" | "rename" | "confirm";
 
 export function ArtifactCard({ artifact }: ArtifactCardProps) {
+  const { t, language } = useT();
   const [mode, setMode] = useState<Mode>("view");
   const [title, setTitle] = useState(artifact.title);
   const update = useUpdateArtifact();
   const remove = useDeleteArtifact();
 
   const preview = previewText(artifact.preview);
-  const lastSeen = artifact.lastOpenedAt
-    ? `Opened ${relativeTime(artifact.lastOpenedAt)}`
-    : `Edited ${relativeTime(artifact.updatedAt)}`;
+  // inside a sentence the time starts with a small letter, which Vietnamese does not give it
+  const seenAt = relativeTime(artifact.lastOpenedAt ?? artifact.updatedAt, t, language);
+  const lastSeen = t(artifact.lastOpenedAt ? "artifacts:opened" : "artifacts:edited", {
+    when: seenAt.toLocaleLowerCase(language),
+  });
   const failure = update.error ?? remove.error;
 
   const startRename = () => {
@@ -68,22 +73,27 @@ export function ArtifactCard({ artifact }: ArtifactCardProps) {
       <Card
         size="sm"
         role="alertdialog"
-        aria-label={`Delete ${artifact.title}`}
+        aria-label={t("artifacts:deleteNamed", { title: artifact.title })}
         className="min-h-44 justify-center gap-3 px-(--card-spacing)"
       >
-        <p className="font-medium">Delete “{artifact.title}”?</p>
+        <p className="font-medium">{t("artifacts:deleteTitle", { title: artifact.title })}</p>
         <p className="text-muted-foreground">
           {artifact.conversationCount > 0
-            ? `It will also disappear from ${artifact.conversationCount} ${artifact.conversationCount === 1 ? "chat" : "chats"}. `
+            ? `${t("artifacts:deleteFromChats", { count: artifact.conversationCount })} `
             : ""}
-          This cannot be undone.
+          {t("artifacts:noUndo")}
         </p>
         <div className="flex gap-2">
-          <Button variant="destructive" size="sm" disabled={remove.isPending} onClick={handleDelete}>
-            Delete
+          <Button
+            variant="destructive"
+            size="sm"
+            disabled={remove.isPending}
+            onClick={handleDelete}
+          >
+            {t("common:actions.delete")}
           </Button>
           <Button variant="outline" size="sm" onClick={() => setMode("view")}>
-            Cancel
+            {t("common:actions.cancel")}
           </Button>
         </div>
       </Card>
@@ -96,7 +106,7 @@ export function ArtifactCard({ artifact }: ArtifactCardProps) {
         <FileTextIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
         {mode === "rename" ? (
           <Input
-            aria-label="Document title"
+            aria-label={t("artifacts:title")}
             autoFocus
             value={title}
             maxLength={255}
@@ -120,7 +130,9 @@ export function ArtifactCard({ artifact }: ArtifactCardProps) {
             variant="ghost"
             size="icon-xs"
             aria-pressed={artifact.pinned}
-            aria-label={artifact.pinned ? `Unpin ${artifact.title}` : `Pin ${artifact.title}`}
+            aria-label={t(artifact.pinned ? "artifacts:unpin" : "artifacts:pin", {
+              title: artifact.title,
+            })}
             disabled={update.isPending}
             onClick={togglePin}
           >
@@ -132,7 +144,7 @@ export function ArtifactCard({ artifact }: ArtifactCardProps) {
                 <Button
                   variant="ghost"
                   size="icon-xs"
-                  aria-label={`Options for ${artifact.title}`}
+                  aria-label={t("chat:list.options", { title: artifact.title })}
                 >
                   <DotsThreeIcon aria-hidden />
                 </Button>
@@ -141,11 +153,11 @@ export function ArtifactCard({ artifact }: ArtifactCardProps) {
             <DropdownMenuContent align="end">
               <DropdownMenuItem onClick={startRename}>
                 <PencilSimpleIcon />
-                Rename
+                {t("common:actions.rename")}
               </DropdownMenuItem>
               <DropdownMenuItem variant="destructive" onClick={() => setMode("confirm")}>
                 <TrashIcon />
-                Delete
+                {t("common:actions.delete")}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -153,21 +165,19 @@ export function ArtifactCard({ artifact }: ArtifactCardProps) {
       </div>
 
       <p className="line-clamp-5 px-(--card-spacing) break-words text-muted-foreground">
-        {preview || "Empty document"}
+        {preview || t("artifacts:emptyDocument")}
       </p>
 
       <div className="mt-auto flex flex-wrap gap-x-2 px-(--card-spacing) text-[11px] text-muted-foreground">
         <span>{lastSeen}</span>
         {artifact.conversationCount > 0 ? (
-          <span>
-            Used in {artifact.conversationCount} {artifact.conversationCount === 1 ? "chat" : "chats"}
-          </span>
+          <span>{t("artifacts:usedIn", { count: artifact.conversationCount })}</span>
         ) : null}
       </div>
 
       {failure ? (
         <p role="alert" className="px-(--card-spacing) text-destructive">
-          {failure.message}
+          {messageText(failure.message, t)}
         </p>
       ) : null}
     </Card>

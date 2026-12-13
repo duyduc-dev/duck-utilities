@@ -1,19 +1,20 @@
 import { KEYS, type TElement } from "platejs";
 import type { PlateEditor } from "platejs/react";
+import type { TextKey } from "@/i18n";
 
 export interface TurnIntoOption {
   value: string;
-  label: string;
+  labelKey: TextKey;
 }
 
 export const turnIntoOptions: TurnIntoOption[] = [
-  { value: KEYS.p, label: "Text" },
-  { value: KEYS.h1, label: "Heading 1" },
-  { value: KEYS.h2, label: "Heading 2" },
-  { value: KEYS.h3, label: "Heading 3" },
-  { value: KEYS.ul, label: "Bulleted list" },
-  { value: KEYS.ol, label: "Numbered list" },
-  { value: KEYS.listTodo, label: "To-do list" },
+  { value: KEYS.p, labelKey: "editor:blocks.text" },
+  { value: KEYS.h1, labelKey: "editor:blocks.heading_1" },
+  { value: KEYS.h2, labelKey: "editor:blocks.heading_2" },
+  { value: KEYS.h3, labelKey: "editor:blocks.heading_3" },
+  { value: KEYS.ul, labelKey: "editor:blocks.bulleted_list" },
+  { value: KEYS.ol, labelKey: "editor:blocks.numbered_list" },
+  { value: KEYS.listTodo, labelKey: "editor:blocks.todo_list" },
 ];
 
 const LIST_TYPES: string[] = [KEYS.ul, KEYS.ol, KEYS.listTodo];

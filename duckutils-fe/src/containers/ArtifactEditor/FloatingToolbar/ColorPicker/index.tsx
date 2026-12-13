@@ -3,6 +3,7 @@ import { KEYS } from "platejs";
 import { useEditorRef } from "platejs/react";
 import { Button } from "@/components/Button";
 import { BACKGROUND_COLORS, TEXT_COLORS, type Swatch } from "./constants";
+import { useT } from "@/i18n";
 
 function SwatchRow({
   title,
@@ -15,16 +16,17 @@ function SwatchRow({
   onPick: (value: string | null) => void;
   highlight?: boolean;
 }) {
+  const { t } = useT();
   return (
     <section aria-label={title} className="flex items-center gap-1">
       <h3 className="w-20 shrink-0 px-1 text-[11px] font-medium text-muted-foreground">{title}</h3>
       <div className="flex gap-1">
         {swatches.map((swatch) => (
           <button
-            key={swatch.label}
+            key={swatch.name}
             type="button"
-            aria-label={`${title}: ${swatch.label}`}
-            title={swatch.label}
+            aria-label={`${title}: ${t(`editor:color.${swatch.name}`)}`}
+            title={t(`editor:color.${swatch.name}`)}
             // the selection stays where it is
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => onPick(swatch.value)}
@@ -50,11 +52,12 @@ interface ColorButtonProps {
 
 /** The button of the toolbar that shows the colours. */
 export function ColorButton({ open, onToggle }: ColorButtonProps) {
+  const { t } = useT();
   return (
     <Button
       variant="ghost"
       size="icon-sm"
-      aria-label="Colours"
+      aria-label={t("editor:format.colours")}
       aria-expanded={open}
       className={open ? "bg-accent text-accent-foreground" : undefined}
       // the selection stays where it is
@@ -68,6 +71,7 @@ export function ColorButton({ open, onToggle }: ColorButtonProps) {
 
 /** Text and highlight colours for the selected text, set as marks on it. It is a row of the toolbar. */
 export function ColorPanel() {
+  const { t } = useT();
   const editor = useEditorRef();
 
   function apply(mark: string, value: string | null) {
@@ -78,12 +82,12 @@ export function ColorPanel() {
   return (
     <div className="flex flex-col gap-1.5 border-t p-1.5 pt-2">
       <SwatchRow
-        title="Text colour"
+        title={t("editor:format.textColour")}
         swatches={TEXT_COLORS}
         onPick={(value) => apply(KEYS.color, value)}
       />
       <SwatchRow
-        title="Highlight"
+        title={t("editor:format.highlight")}
         swatches={BACKGROUND_COLORS}
         highlight
         onPick={(value) => apply(KEYS.backgroundColor, value)}

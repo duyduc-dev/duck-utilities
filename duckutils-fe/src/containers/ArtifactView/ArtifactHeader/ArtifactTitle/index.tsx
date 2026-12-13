@@ -2,6 +2,7 @@ import type { KeyboardEvent } from "react";
 import type { Artifact } from "@/api/artifacts/models";
 import { cn } from "@/lib/utils";
 import { useUpdateArtifact } from "@/queries/artifacts/update";
+import { useT } from "@/i18n";
 
 const MAX_TITLE_LENGTH = 255;
 
@@ -14,6 +15,7 @@ export function ArtifactTitle({
   /** Extra classes; they win over the defaults, so the same box can be a bigger heading. */
   className?: string;
 }) {
+  const { t } = useT();
   const update = useUpdateArtifact();
 
   function handleBlur(input: HTMLInputElement) {
@@ -24,10 +26,7 @@ export function ArtifactTitle({
       input.value = artifact.title;
       return;
     }
-    update.mutate(
-      { id: artifact.id, title },
-      { onError: () => (input.value = artifact.title) },
-    );
+    update.mutate({ id: artifact.id, title }, { onError: () => (input.value = artifact.title) });
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
@@ -41,7 +40,7 @@ export function ArtifactTitle({
       // a title changed from outside (the assistant, another tab) replaces what is shown
       key={artifact.title}
       type="text"
-      aria-label="Document title"
+      aria-label={t("artifacts:title")}
       defaultValue={artifact.title}
       maxLength={MAX_TITLE_LENGTH}
       onBlur={(event) => handleBlur(event.currentTarget)}

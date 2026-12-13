@@ -7,6 +7,8 @@ import type { EditorControls, EditorDocument, EditorSource } from "./models";
 import { Outline } from "./Outline";
 import { ImageUploadContext, useImageUploads } from "./Image/upload";
 import { initialValue, isSlashOpen, outlineOf, SAVE_DELAY_MS, toDocument } from "./service";
+import { useT } from "@/i18n";
+import { messageText } from "@/utilities/message";
 
 interface ArtifactEditorProps {
   source: EditorSource;
@@ -30,6 +32,7 @@ export function ArtifactEditor({
   onAskAi,
   artifactId,
 }: ArtifactEditorProps) {
+  const { t } = useT();
   const editor = usePlateEditor({
     plugins: editorPlugins,
     value: (instance) => initialValue(instance, source),
@@ -95,14 +98,14 @@ export function ArtifactEditor({
         <div className="sticky top-0 z-10 flex items-center justify-between border-b bg-(--surface) px-2 py-1">
           <Outline items={outline} />
           <span role="status" className="pr-2 text-xs text-muted-foreground">
-            {message || status}
+            {message ? messageText(message, t) : status}
           </span>
         </div>
         <PlateContainer className="relative w-full cursor-text select-text focus-visible:outline-none">
           <PlateContent
             disableDefaultStyles
-            aria-label="Document"
-            placeholder="Type '/' for blocks"
+            aria-label={t("editor:document")}
+            placeholder={t("editor:placeholder")}
             onPaste={(event) => handleFiles(event.nativeEvent, event.clipboardData.files)}
             onDrop={(event) => handleFiles(event.nativeEvent, event.dataTransfer.files)}
             className="min-h-80 w-full px-12 pt-4 pb-40 text-[13px] leading-relaxed break-words whitespace-break-spaces outline-none data-[slate-placeholder]:text-muted-foreground [&_[data-slate-placeholder]]:text-muted-foreground [&_[data-slate-placeholder]]:opacity-100!"

@@ -5,8 +5,18 @@ import type { Attachment } from "@/api/chat/models";
 import { Button } from "@/components/Button";
 import { useAttachmentUrl } from "@/hooks/useAttachmentUrl";
 import { formatSize } from "@/utilities/attachments";
+import { useT } from "@/i18n";
 
-export function Lightbox({ image, url, onClose }: { image: Attachment; url: string; onClose: () => void }) {
+export function Lightbox({
+  image,
+  url,
+  onClose,
+}: {
+  image: Attachment;
+  url: string;
+  onClose: () => void;
+}) {
+  const { t } = useT();
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     dialog.current?.showModal();
@@ -25,7 +35,7 @@ export function Lightbox({ image, url, onClose }: { image: Attachment; url: stri
           variant="secondary"
           size="icon-sm"
           className="absolute top-2 right-2 rounded-full"
-          aria-label="Close preview"
+          aria-label={t("chat:image.closePreview")}
           onClick={onClose}
         >
           <XIcon aria-hidden />
@@ -36,6 +46,7 @@ export function Lightbox({ image, url, onClose }: { image: Attachment; url: stri
 }
 
 function Thumbnail({ image }: { image: Attachment }) {
+  const { t } = useT();
   const { url, failed } = useAttachmentUrl(image.id);
   const [open, setOpen] = useState(false);
   return (
@@ -43,14 +54,14 @@ function Thumbnail({ image }: { image: Attachment }) {
       <button
         type="button"
         disabled={!url}
-        aria-label={`Enlarge ${image.fileName}`}
+        aria-label={t("chat:image.enlarge", { name: image.fileName })}
         onClick={() => setOpen(true)}
         className="size-24 overflow-hidden rounded-lg border border-border bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default"
       >
         {url ? (
           <img src={url} alt={image.fileName} className="size-full object-cover" />
         ) : failed ? (
-          <ImageBrokenIcon aria-label="Preview unavailable" className="m-auto size-5" />
+          <ImageBrokenIcon aria-label={t("chat:image.unavailable")} className="m-auto size-5" />
         ) : (
           <span className="block size-full animate-pulse bg-muted" />
         )}
@@ -61,6 +72,7 @@ function Thumbnail({ image }: { image: Attachment }) {
 }
 
 export function FileChip({ file }: { file: Attachment }) {
+  const { t, language } = useT();
   const [problem, setProblem] = useState(false);
 
   const download = async () => {
@@ -82,14 +94,14 @@ export function FileChip({ file }: { file: Attachment }) {
     <button
       type="button"
       onClick={() => void download()}
-      aria-label={`Download ${file.fileName}`}
+      aria-label={t("chat:image.download", { name: file.fileName })}
       className="inline-flex max-w-64 items-center gap-2 rounded-lg border border-border bg-card px-2 py-1.5 text-left text-xs outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
     >
       <FileTextIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       <span className="flex min-w-0 flex-col">
         <span className="truncate font-medium">{file.fileName}</span>
         <span className={problem ? "text-destructive" : "text-muted-foreground"}>
-          {problem ? "Download failed" : formatSize(file.sizeBytes)}
+          {problem ? t("chat:image.downloadFailed") : formatSize(file.sizeBytes, language)}
         </span>
       </span>
       <DownloadSimpleIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
