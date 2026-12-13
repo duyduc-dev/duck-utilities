@@ -79,6 +79,8 @@ class SseSecurityTest {
     @MockBean
     ConversationReplyService replyService;
     @MockBean
+    com.duckutils.agent.services.ConversationImportService importService;
+    @MockBean
     ConversationAttachmentService attachmentService;
 
     private final UUID userId = UUID.randomUUID();

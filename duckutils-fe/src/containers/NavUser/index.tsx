@@ -20,17 +20,22 @@ import {
   BellIcon,
   SignOutIcon,
   TranslateIcon,
+  DownloadSimpleIcon,
 } from "@phosphor-icons/react";
 import { useCurrentUser } from "@/queries/auth/authUser";
 import { useLogout } from "@/queries/auth/logout";
 import { displayNameOf } from "@/app/Auth/service";
 import { LanguageOptions } from "@/containers/LanguageOptions";
 import { useT } from "@/i18n";
+import { ModalId } from "@/containers/ModalRoot/models";
+import { selectOpenModal } from "@/containers/ModalRoot/selectors";
+import { useModalStore } from "@/containers/ModalRoot/useModalStore";
 
 export function NavUser() {
   const { isMobile } = useSidebar();
   const { data: user } = useCurrentUser();
   const logout = useLogout();
+  const openModal = useModalStore(selectOpenModal);
   const { t } = useT();
 
   const { name, email, initials, avatarUrl } = displayNameOf(user, t("nav:user.account"));
@@ -97,6 +102,10 @@ export function NavUser() {
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => openModal(ModalId.IMPORT_CHATS, {})}>
+              <DownloadSimpleIcon />
+              {t("chat:import.open")}
+            </DropdownMenuItem>
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
                 <TranslateIcon />

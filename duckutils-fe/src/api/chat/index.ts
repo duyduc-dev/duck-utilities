@@ -7,6 +7,8 @@ import type {
   ChatEvent,
   ChatModel,
   ChatSummary,
+  ImportConversation,
+  ImportResult,
   MessagePage,
   SendMessageRequest,
 } from "./models";
@@ -64,6 +66,12 @@ export const deleteAttachment = (id: string) =>
   apiFetch<void>(attachmentUrl(id), { method: "DELETE" });
 
 export const downloadAttachment = (id: string) => apiDownload(attachmentUrl(id));
+
+export const importChats = (conversations: ImportConversation[]) =>
+  apiFetch<{ results: ImportResult[] }>("/v1/conversations/import", {
+    method: "POST",
+    data: { source: "claude", conversations },
+  });
 
 export const stopChat = (id: string) => apiFetch<void>(`${chatPath(id)}/stop`, { method: "POST" });
 

@@ -112,3 +112,26 @@ export type ChatEvent =
   | { type: "completed"; assistantMessage: ChatMessage }
   | { type: "title"; title: string }
   | { type: "error"; message: string };
+
+/** A chat brought over from another product's export. */
+export interface ImportConversation {
+  /** Its id over there: sending it again is answered with "skipped". */
+  externalId: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  messages: {
+    role: "user" | "assistant";
+    content: string;
+    createdAt: string;
+    /** Files uploaded beforehand that belong to this message; at most 5. */
+    attachmentIds?: string[];
+  }[];
+}
+
+export interface ImportResult {
+  externalId: string;
+  status: "imported" | "skipped" | "failed";
+  conversationId?: string | null;
+  reason?: string | null;
+}

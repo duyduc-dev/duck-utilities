@@ -3,6 +3,8 @@ package com.duckutils.core.controller;
 import com.duckutils.agent.dto.AttachmentResponse;
 import com.duckutils.agent.dto.ClientToolResultRequest;
 import com.duckutils.agent.dto.ConversationResponse;
+import com.duckutils.agent.dto.ImportConversationsRequest;
+import com.duckutils.agent.dto.ImportConversationsResponse;
 import com.duckutils.agent.dto.MessagePageResponse;
 import com.duckutils.agent.dto.ConversationSummaryResponse;
 import com.duckutils.agent.dto.ModelResponse;
@@ -53,6 +55,14 @@ public class ConversationController {
     @PostMapping("/conversations")
     public ResponseDto<ConversationSummaryResponse> create(@AuthenticationPrincipal AuthenticatedUser user) {
         return ResponseDto.success(conversationFacade.createConversation(user.getId()));
+    }
+
+    /** Saves chats exported from another assistant; {@code ImportSizeFilter} limits the size of the request. */
+    @PostMapping("/conversations/import")
+    public ResponseDto<ImportConversationsResponse> importConversations(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @Valid @RequestBody ImportConversationsRequest request) {
+        return ResponseDto.success(conversationFacade.importConversations(user.getId(), request));
     }
 
     @GetMapping("/conversations/{id}")

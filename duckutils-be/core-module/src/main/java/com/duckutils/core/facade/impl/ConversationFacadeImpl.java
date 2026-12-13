@@ -4,6 +4,9 @@ import com.duckutils.agent.dto.AttachmentDownload;
 import com.duckutils.agent.dto.AttachmentResponse;
 import com.duckutils.agent.dto.ClientToolResultRequest;
 import com.duckutils.agent.dto.ConversationResponse;
+import com.duckutils.agent.dto.ImportConversationsRequest;
+import com.duckutils.agent.dto.ImportConversationsResponse;
+import com.duckutils.agent.services.ConversationImportService;
 import com.duckutils.agent.dto.MessagePageResponse;
 import com.duckutils.agent.dto.ConversationSummaryResponse;
 import com.duckutils.agent.dto.ModelResponse;
@@ -34,6 +37,7 @@ public class ConversationFacadeImpl implements ConversationFacade {
     private static final long COMMAND_LINE_STREAM_TIMEOUT_MS = Duration.ofMinutes(60).toMillis();
 
     private final ConversationService conversationService;
+    private final ConversationImportService importService;
     private final ConversationReplyService replyService;
     private final ConversationAttachmentService attachmentService;
 
@@ -64,6 +68,11 @@ public class ConversationFacadeImpl implements ConversationFacade {
     @Override
     public MessagePageResponse olderMessages(UUID userId, UUID id, UUID before, Integer limit) {
         return conversationService.messagesBefore(userId, id, before, limit);
+    }
+
+    @Override
+    public ImportConversationsResponse importConversations(UUID userId, ImportConversationsRequest request) {
+        return importService.importConversations(userId, request);
     }
 
     @Override

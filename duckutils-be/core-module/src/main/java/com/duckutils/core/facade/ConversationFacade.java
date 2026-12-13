@@ -1,5 +1,7 @@
 package com.duckutils.core.facade;
 
+import com.duckutils.agent.dto.ImportConversationsRequest;
+import com.duckutils.agent.dto.ImportConversationsResponse;
 import com.duckutils.agent.dto.AttachmentDownload;
 import com.duckutils.agent.dto.AttachmentResponse;
 import com.duckutils.agent.dto.ClientToolResultRequest;
@@ -47,4 +49,6 @@ public interface ConversationFacade {
     AttachmentDownload downloadAttachment(UUID userId, UUID id) throws IOException;
 
     void deleteAttachment(UUID userId, UUID id);
+
+    ImportConversationsResponse importConversations(UUID userId, ImportConversationsRequest request);
 }

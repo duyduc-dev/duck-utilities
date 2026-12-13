@@ -31,6 +31,8 @@ public enum ResponseStatus {
 
     METHOD_NOT_ALLOWED("405000", "Method Not Allowed", HttpStatus.METHOD_NOT_ALLOWED),
 
+    PAYLOAD_TOO_LARGE("413000", "Payload Too Large", HttpStatus.PAYLOAD_TOO_LARGE),
+
     UNSUPPORTED_MEDIA_TYPE("415000", "Unsupported Media Type", HttpStatus.UNSUPPORTED_MEDIA_TYPE),
 
     INTERNAL_SERVER_ERROR("500000", "Internal Server Error", HttpStatus.INTERNAL_SERVER_ERROR),

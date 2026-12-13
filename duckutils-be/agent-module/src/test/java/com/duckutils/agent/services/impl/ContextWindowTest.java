@@ -90,6 +90,59 @@ class ContextWindowTest {
     }
 
     @Test
+    void keepsMessagesOfTheSameRoleInARowAsImportedChatsHaveThem() {
+        var messages = List.of(
+                message(MessageRole.ASSISTANT, MessageStatus.COMPLETED, "hello"),
+                message(MessageRole.USER, MessageStatus.COMPLETED, "u1"),
+                message(MessageRole.USER, MessageStatus.COMPLETED, "u2"),
+                message(MessageRole.ASSISTANT, MessageStatus.COMPLETED, "a1"),
+                message(MessageRole.ASSISTANT, MessageStatus.COMPLETED, "a2"),
+                message(MessageRole.USER, MessageStatus.COMPLETED, "unanswered"));
+
+        assertThat(contents(ContextWindow.select(messages, 1000)))
+                .containsExactly("hello", "u1", "u2", "a1", "a2", "unanswered");
+    }
+
+    @Test
+    void aFailedAnswerAfterAnUnansweredMessageLeavesThatMessage() {
+        var messages = List.of(
+                message(MessageRole.USER, MessageStatus.COMPLETED, "imported"),
+                message(MessageRole.USER, MessageStatus.COMPLETED, "asked"),
+                message(MessageRole.ASSISTANT, MessageStatus.FAILED, "half"));
+
+        assertThat(contents(ContextWindow.select(messages, 1000))).containsExactly("imported");
+    }
+
+    @Test
+    void neverSendsMoreMessagesThanTheAgentAccepts() {
+        List<AgentConversationMessage> messages = new ArrayList<>();
+        for (int i = 0; i < 400; i++) {
+            messages.addAll(exchange("q" + i, "a" + i));
+        }
+
+        List<String> sent = contents(ContextWindow.select(messages, 100_000));
+
+        assertThat(sent).hasSizeLessThanOrEqualTo(ContextWindow.MAX_MESSAGES)
+                .startsWith("q0", "a0")
+                .endsWith("q399", "a399");
+    }
+
+    @Test
+    void namesTheFilesOfAMessageThatHasNoText() {
+        var user = message(MessageRole.USER, MessageStatus.COMPLETED, "");
+        var file = new com.duckutils.agent.dto.AgentAttachment(
+                UUID.randomUUID(), "a.png", "image/png", com.duckutils.agent.enums.AttachmentKind.IMAGE, "b", "p");
+        var view = new com.duckutils.agent.dto.AttachmentView(null, file);
+        var messages = List.of(user, message(MessageRole.ASSISTANT, MessageStatus.COMPLETED, ""));
+
+        List<AgentChatMessage> sent =
+                ContextWindow.select(messages, 1000, java.util.Map.of(user.getId(), List.of(view)));
+
+        assertThat(contents(sent)).containsExactly("(attached: a.png)", "(no text)");
+        assertThat(sent.get(0).attachments()).containsExactly(file);
+    }
+
+    @Test
     void emptyConversationHasNoHistory() {
         assertThat(ContextWindow.select(List.of(), 100)).isEmpty();
     }

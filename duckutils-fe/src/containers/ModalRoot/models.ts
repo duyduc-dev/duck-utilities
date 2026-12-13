@@ -24,6 +24,7 @@ export interface BaseModalProps<T = unknown> {
 /** Add an id here, its props below, and the modal to `registry.ts`. */
 export const ModalId = {
   CONFIRM: "CONFIRM",
+  IMPORT_CHATS: "IMPORT_CHATS",
 } as const;
 
 export type ModalId = (typeof ModalId)[keyof typeof ModalId];
@@ -39,4 +40,5 @@ export interface ConfirmModalProps {
 
 interface ModalPropsMap {
   [ModalId.CONFIRM]: ConfirmModalProps;
+  [ModalId.IMPORT_CHATS]: Record<string, never>;
 }

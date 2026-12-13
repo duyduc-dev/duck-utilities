@@ -123,6 +123,41 @@ class ConversationControllerTest {
         verifyNoMoreInteractions(facade);
     }
 
+    @Test
+    void importsChatsAndWritesTheAgreedJson() throws Exception {
+        UUID userId = UUID.randomUUID();
+        UUID created = UUID.randomUUID();
+        AuthenticatedUser user = new AuthenticatedUser(userId, "test@example.invalid", "unused", true, List.of());
+        ConversationFacade facade = mock(ConversationFacade.class);
+        when(facade.importConversations(org.mockito.ArgumentMatchers.eq(userId), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new com.duckutils.agent.dto.ImportConversationsResponse(List.of(
+                        com.duckutils.agent.dto.ImportResult.imported("e1", created),
+                        com.duckutils.agent.dto.ImportResult.failed("e2", "message_too_long"))));
+        MockMvc mvc = mvc(facade, user);
+        String chat = "{\"externalId\":\"e1\",\"messages\":[]}";
+
+        mvc.perform(post("/api/v1/conversations/import")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"source\":\"claude\",\"conversations\":[" + chat + "]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.results[0].status").value("imported"))
+                .andExpect(jsonPath("$.data.results[0].conversationId").value(created.toString()))
+                .andExpect(jsonPath("$.data.results[0].reason").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.results[1].status").value("failed"))
+                .andExpect(jsonPath("$.data.results[1].reason").value("message_too_long"));
+
+        String tooMany = String.join(",", java.util.Collections.nCopies(21, chat));
+        for (String body : List.of(
+                "{\"source\":\"other\",\"conversations\":[" + chat + "]}",
+                "{\"source\":\"claude\",\"conversations\":[]}",
+                "{\"source\":\"claude\",\"conversations\":[" + tooMany + "]}")) {
+            mvc.perform(post("/api/v1/conversations/import")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isBadRequest());
+        }
+    }
+
     private static MockMvc mvc(ConversationFacade facade, AuthenticatedUser user) {
         LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
         validator.afterPropertiesSet();

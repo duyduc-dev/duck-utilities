@@ -16,6 +16,9 @@ import { groupChats } from "@/utilities/chat";
 import { sayError } from "@/utilities/errorText";
 import { useT } from "@/i18n";
 import { messageText } from "@/utilities/message";
+import { ModalId } from "@/containers/ModalRoot/models";
+import { selectOpenModal } from "@/containers/ModalRoot/selectors";
+import { useModalStore } from "@/containers/ModalRoot/useModalStore";
 
 /** The chats of the signed-in user, searchable and grouped by day. Hidden when the sidebar is icons only. */
 export function ChatList() {
@@ -25,6 +28,7 @@ export function ChatList() {
   const { data: chats, error, isPending } = useChats(search);
   const openId = useSearch({ strict: false, select: (s) => (s as { id?: string }).id });
   const navigate = useNavigate();
+  const openModal = useModalStore(selectOpenModal);
 
   const sections = chats ? groupChats(chats) : [];
 
@@ -66,6 +70,15 @@ export function ChatList() {
         {chats?.length === 0 ? (
           <p className="mt-2 rounded-xl border border-dashed px-3 py-6 text-center text-muted-foreground">
             {search ? t("chat:list.noMatch") : t("chat:list.empty")}
+            {search ? null : (
+              <button
+                type="button"
+                onClick={() => openModal(ModalId.IMPORT_CHATS, {})}
+                className="mt-2 block w-full font-medium text-foreground underline underline-offset-4"
+              >
+                {t("chat:import.open")}
+              </button>
+            )}
           </p>
         ) : null}
         {sections.map((section) => (

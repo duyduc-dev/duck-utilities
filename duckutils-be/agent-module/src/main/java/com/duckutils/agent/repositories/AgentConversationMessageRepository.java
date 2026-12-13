@@ -45,4 +45,19 @@ public interface AgentConversationMessageRepository extends JpaRepository<AgentC
             @Param("error") String error,
             @Param("now") Instant now
     );
+
+    /** A finished message of an imported conversation, with its own date; the order of the inserts is its order. */
+    @Modifying
+    @Query(value = """
+            insert into {h-schema}agent_conversation_messages
+                (id, agent_conversation_id, role, content, status, created_at, updated_at)
+            values (:id, :conversationId, :role, :content, 'COMPLETED', :createdAt, :createdAt)
+            """, nativeQuery = true)
+    void insertImported(
+            @Param("id") UUID id,
+            @Param("conversationId") UUID conversationId,
+            @Param("role") String role,
+            @Param("content") String content,
+            @Param("createdAt") Instant createdAt
+    );
 }
