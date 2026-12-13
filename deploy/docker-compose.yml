@@ -71,8 +71,67 @@ services:
     volumes:
       - fcc_home:/home/fcc/.fcc
     ports:
-      - "127.0.0.1:8182:8082"
+      # to fcc-admin, which shares this container's network: it asks for a password on /admin
+      - "127.0.0.1:8182:9000"
     mem_limit: 320m
+
+  # fcc serves its admin page to loopback callers only. This gateway runs inside fcc's network, so it is one:
+  # it asks for a password on /admin and passes everything else through (fcc checks FCC_PROXY_TOKEN itself).
+  fcc-admin:
+    image: caddy:2-alpine
+    container_name: duckutils-fcc-admin
+    <<: *restart
+    network_mode: "service:fcc"
+    depends_on:
+      fcc:
+        condition: service_healthy
+        restart: true # a recreated fcc has a new network: recreate this one with it
+    environment:
+      FCC_ADMIN_PASSWORD: ${FCC_ADMIN_PASSWORD:?set FCC_ADMIN_PASSWORD in .env}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        export ADMIN_HASH="$$(caddy hash-password --plaintext "$$FCC_ADMIN_PASSWORD")"
+        unset FCC_ADMIN_PASSWORD
+        cat > /tmp/Caddyfile <<'CONF'
+        {
+          admin off
+          auto_https off
+        }
+        :9000 {
+          @admin path /admin /admin/*
+          handle @admin {
+            basic_auth {
+              admin {$$ADMIN_HASH}
+            }
+            # fcc is told the request is local, so refuse other websites' requests here
+            @foreign {
+              header Origin *
+              not header Origin https://duckutils-fcc.wcvmjs.com
+            }
+            respond @foreign 403
+            reverse_proxy 127.0.0.1:8082 {
+              header_up Host localhost
+              header_up -Origin
+              header_up -Authorization
+              header_up -X-Forwarded-For
+              header_up -X-Forwarded-Proto
+              header_up -X-Forwarded-Host
+            }
+          }
+          handle {
+            reverse_proxy 127.0.0.1:8082
+          }
+        }
+        CONF
+        exec caddy run --config /tmp/Caddyfile --adapter caddyfile
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "9000"]
+      interval: 10s
+      timeout: 3s
+      start_period: 20s
+      retries: 3
+    mem_limit: 64m
 
   be:
     image: ghcr.io/duyduc-dev/duckutils-be:latest

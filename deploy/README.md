@@ -31,6 +31,11 @@ The ports above avoid the ones the other project on the server uses (3000, 8080,
    ```
    The proxy is protected by `FCC_PROXY_TOKEN` (in `/opt/duckutils/.env`); the agent already sends it.
 
+## free-claude-code admin page
+
+Open https://duckutils-fcc.wcvmjs.com/admin and sign in as `admin` with `FCC_ADMIN_PASSWORD` from
+`/opt/duckutils/.env` (the first deploy generates it). That page controls the provider keys: do not share the password.
+
 ## Day to day
 
 - Deploy: merge to `main`. Run it by hand from the Actions tab (`all` rebuilds every image).

@@ -9,6 +9,7 @@ trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
 
 # a key added after the first setup: generated once, so an older .env does not stop the deploy
 grep -q '^BROWSER_API_KEY=' .env || echo "BROWSER_API_KEY=$(openssl rand -hex 32)" >> .env
+grep -q '^FCC_ADMIN_PASSWORD=' .env || echo "FCC_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> .env
 
 timeout 300 docker compose pull --quiet
 timeout 420 docker compose up -d --remove-orphans --wait --wait-timeout 300
