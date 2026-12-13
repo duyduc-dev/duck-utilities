@@ -2,10 +2,12 @@
 
 import asyncio
 import json
+from collections.abc import AsyncIterator
 
+from langchain_anthropic import StreamChunkTimeoutError
 from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import BaseMessage, HumanMessage, ToolMessage
-from langchain_core.runnables import RunnableConfig
+from langchain_core.messages import BaseMessage, BaseMessageChunk, HumanMessage, ToolMessage
+from langchain_core.runnables import Runnable, RunnableConfig
 from langchain_core.tools import BaseTool
 
 from src.agents.common.llm import message_text, thinking_text
@@ -51,6 +53,32 @@ async def _call_tool(
         return f"Error while running tool {name}: {error}", False, []
 
 
+async def _stream(runnable: Runnable, messages: list[BaseMessage]) -> AsyncIterator[BaseMessageChunk]:
+    """The chunks of one model call. A call that goes silent before its first chunk is made once more."""
+    arrived = False
+    try:
+        async for chunk in runnable.astream(messages):
+            arrived = True
+            yield chunk
+    except StreamChunkTimeoutError as exc:
+        if arrived:
+            raise
+        logger.warning("model_stream_timeout_retry", error=str(exc))
+        async for chunk in runnable.astream(messages):
+            yield chunk
+
+
+async def _invoke(runnable: Runnable, messages: list[BaseMessage]) -> BaseMessage:
+    """`_stream` for a call whose text is not sent on as it arrives."""
+    try:
+        return await runnable.ainvoke(messages)
+    except StreamChunkTimeoutError as exc:
+        if exc.chunks_received:
+            raise
+        logger.warning("model_stream_timeout_retry", error=str(exc))
+        return await runnable.ainvoke(messages)
+
+
 async def run_tool_loop(
     llm: BaseChatModel,
     messages: list[BaseMessage],
@@ -71,7 +99,7 @@ async def run_tool_loop(
     for _ in range(max_iterations):
         ai = None
         streamed = ""
-        async for chunk in runnable.astream(messages):
+        async for chunk in _stream(runnable, messages):
             ai = chunk if ai is None else ai + chunk
             reasoning = thinking_text(chunk.content)
             if reasoning:
@@ -156,7 +184,7 @@ async def run_tool_loop(
             "Stop calling tools. Synthesize the final answer from the information collected."
         )
     )
-    final = await runnable.ainvoke(messages)  # same tools, or the earlier calls are not accepted
+    final = await _invoke(runnable, messages)  # same tools, or the earlier calls are not accepted
     answer = message_text(final.content)
     if stream_forced_answer and answer:  # not streamed above, so the client has not seen it
         emit(EventType.TOKEN, step_id=step_id, text=answer)

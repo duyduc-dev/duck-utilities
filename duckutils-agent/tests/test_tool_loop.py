@@ -3,6 +3,7 @@
 import asyncio
 
 import pytest
+from langchain_anthropic import StreamChunkTimeoutError
 from langchain_core.messages import AIMessageChunk, HumanMessage
 from langchain_core.tools import BaseTool, tool
 
@@ -225,3 +226,44 @@ def test_a_picture_from_a_tool_is_shown_to_the_model_after_the_tool_results_and_
     assert image == {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "QUJD"}}
     # and it does not go to the client as part of the result
     assert all("QUJD" not in str(fields) for _, fields in events)
+
+
+class StallingModel(Model):
+    """A reply that is an exception is raised in place of a chunk; a list is streamed item by item."""
+
+    calls = 0
+
+    async def astream(self, messages):
+        self.calls += 1
+        self.seen = list(messages)
+        reply = self.replies.pop(0)
+        for item in reply if isinstance(reply, list) else [reply]:
+            if isinstance(item, Exception):
+                raise item
+            yield item
+
+
+def test_a_call_that_times_out_before_its_first_chunk_is_made_again_without_running_tools_again():
+    model = StallingModel(
+        call("add_numbers", a=2, b=3),
+        StreamChunkTimeoutError(120.0),
+        AIMessageChunk(content="It is 5."),
+    )
+    answer, events = run(model)
+    assert answer == "It is 5."
+    assert model.calls == 3
+    assert [name for name, _ in events] == ["tool_call", "tool_result", "token"]
+
+
+def test_a_second_timeout_of_the_same_call_is_raised():
+    model = StallingModel(StreamChunkTimeoutError(120.0), StreamChunkTimeoutError(120.0))
+    with pytest.raises(StreamChunkTimeoutError):
+        run(model)
+    assert model.calls == 2
+
+
+def test_a_timeout_after_part_of_the_answer_is_not_retried():
+    model = StallingModel([AIMessageChunk(content="It is "), StreamChunkTimeoutError(120.0)])
+    with pytest.raises(StreamChunkTimeoutError):
+        run(model)
+    assert model.calls == 1
