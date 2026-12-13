@@ -61,3 +61,13 @@ export function escapeCurrencyDollars(text: string) {
     })
     .join("");
 }
+
+/** Whether a fenced block, as written in the source, has its closing fence. */
+export function isFenceClosed(block: string) {
+  const lines = block.trimEnd().split("\n");
+  const fence = /^(`{3,}|~{3,})/.exec(lines[0])?.[1];
+  if (!fence || lines.length < 2) return false;
+  // the last line may carry the indent or quote marks of the list or quote the block is in
+  const last = lines[lines.length - 1].replace(/^[\s>]*/, "");
+  return last.startsWith(fence) && [...last].every((char) => char === fence[0]);
+}

@@ -1,22 +1,19 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Group, Panel, Separator, type Layout } from "react-resizable-panels";
 import type { ChatMessage } from "@/api/chat/models";
 import { ChatHeader } from "@/app/Chat/components/ChatHeader";
 import { Composer } from "@/app/Chat/components/Composer";
-import { EmptyHeading, EmptySuggestions } from "@/app/Chat/components/EmptyState";
-import { FilePanel } from "@/app/Chat/components/FilePanel";
+import { EmptySuggestions } from "@/app/Chat/components/EmptyState";
 import { MessageList } from "@/app/Chat/components/MessageList";
 import { DEFAULT_PANEL_SIZE, PANEL_SIZE_STORAGE_KEY } from "@/app/Chat/constants";
 import type { ModelChoice, PanelFile, SendInput } from "@/app/Chat/models";
-import { Button } from "@/components/Button";
 import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetTitle } from "@/components/Sheet";
-import { Skeleton } from "@/components/Skeleton";
-import { ArtifactPicker } from "@/containers/ArtifactPicker";
-import { ArtifactView } from "@/containers/ArtifactView";
 import type { AssistantEdit } from "@/containers/ArtifactView/models";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { ChatBody } from "./ChatBody";
+import { SidePanel } from "./SidePanel";
 
 interface ChatViewProps {
   /** The open chat; none for a new one. */
@@ -28,6 +25,8 @@ interface ChatViewProps {
   loading: boolean;
   streaming: boolean;
   sendError: string;
+  /** Offered with the error when the message can safely be sent again. */
+  onRetrySend?: () => void;
   /** The document open in the side panel. */
   artifactId: string | undefined;
   /** The document the next message is about, shown as a chip above the box; null when none. */
@@ -38,6 +37,8 @@ interface ChatViewProps {
   onAssistantEditDone: () => void;
   choice: ModelChoice;
   onSend: (input: SendInput) => void;
+  /** A message a widget of the latest reply sends for the user. */
+  onWidgetSend: (text: string) => void;
   onStop: () => void;
   onRetry: (assistantMessageId: string) => void;
   onNew: () => void;
@@ -53,6 +54,7 @@ export function ChatView({
   loading,
   streaming,
   sendError,
+  onRetrySend,
   artifactId,
   focus,
   onDropFocus,
@@ -60,6 +62,7 @@ export function ChatView({
   onAssistantEditDone,
   choice,
   onSend,
+  onWidgetSend,
   onStop,
   onRetry,
   onNew,
@@ -67,6 +70,8 @@ export function ChatView({
   onCloseArtifact,
 }: ChatViewProps) {
   const [codeFile, setCodeFile] = useState<PanelFile | null>(null);
+  // the composer cannot send while a file is uploading, so neither can a widget
+  const uploading = useRef(false);
   const [seed, setSeed] = useState({ text: "", count: 0 });
   const [panelSize, setPanelSize] = useLocalStorage<number>(
     PANEL_SIZE_STORAGE_KEY,
@@ -85,6 +90,14 @@ export function ChatView({
   function handleEdit(editMessageId: string, text: string) {
     setCodeFile(null);
     onSend({ text, editMessageId });
+  }
+
+  function handleWidgetSend(text: string) {
+    if (!uploading.current) onWidgetSend(text);
+  }
+
+  function handleUploadingChange(value: boolean) {
+    uploading.current = value;
   }
 
   function handleOpenFile(file: PanelFile) {
@@ -119,19 +132,19 @@ export function ChatView({
     if (layout.side) setPanelSize(Math.round(layout.side));
   }
 
-  const sidePanel = picking ? (
-    <ArtifactPicker chatId={chatId} onPick={handleOpenArtifact} onClose={() => setPicking(false)} />
-  ) : artifactId ? (
-    <ArtifactView
-      id={artifactId}
-      variant="panel"
-      onClose={handleCloseSidePanel}
+  const sidePanel = (
+    <SidePanel
+      chatId={chatId}
+      picking={picking}
+      artifactId={artifactId}
+      codeFile={codeFile}
       assistantEdit={assistantEdit}
       onAssistantEditDone={onAssistantEditDone}
+      onPickArtifact={handleOpenArtifact}
+      onClosePicker={() => setPicking(false)}
+      onClose={handleCloseSidePanel}
     />
-  ) : codeFile ? (
-    <FilePanel file={codeFile} onClose={handleCloseSidePanel} />
-  ) : null;
+  );
 
   return (
     <>
@@ -151,18 +164,12 @@ export function ChatView({
                 isEmpty && "justify-center overflow-y-auto",
               )}
             >
-              {loadError ? (
-                <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-                  <p role="alert">{loadError}</p>
-                  <Button onClick={onNew}>New chat</Button>
-                </div>
-              ) : loading ? (
-                <div className="flex-1 p-6">
-                  <Skeleton className="mx-auto h-32 w-full max-w-3xl" aria-label="Loading chat" />
-                </div>
-              ) : messages.length === 0 ? (
-                <EmptyHeading />
-              ) : (
+              <ChatBody
+                loadError={loadError}
+                loading={loading}
+                empty={messages.length === 0}
+                onNew={onNew}
+              >
                 <MessageList
                   messages={messages}
                   busy={streaming}
@@ -172,8 +179,9 @@ export function ChatView({
                   artifactId={artifactId}
                   onOpenArtifact={handleOpenArtifact}
                   onAnswer={(text) => onSend({ text })}
+                  onWidgetSend={handleWidgetSend}
                 />
-              )}
+              </ChatBody>
               {loadError ? null : (
                 <Composer
                   key={seed.count}
@@ -181,12 +189,14 @@ export function ChatView({
                   streaming={streaming}
                   disabled={loading}
                   error={sendError}
+                  onRetryError={onRetrySend}
                   focus={focus}
                   onDropFocus={onDropFocus}
                   choice={choice}
                   tall={isEmpty}
                   onSend={onSend}
                   onStop={onStop}
+                  onUploadingChange={handleUploadingChange}
                 />
               )}
               {isEmpty ? (

@@ -1,4 +1,6 @@
 package com.duckutils.agent.dto;
 
-public record ModelResponse(String id, String name, String note) {
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+public record ModelResponse(String id, String name, String note, @JsonProperty("isDefault") boolean isDefault) {
 }

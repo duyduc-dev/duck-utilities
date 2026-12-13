@@ -130,6 +130,10 @@ public class JwtService {
         return jwtConfig.getExpiration();
     }
 
+    public Duration getRefreshGrace() {
+        return jwtConfig.getRefreshGrace();
+    }
+
     public long getRefreshExpiration() {
         return jwtConfig.getRefreshExpiration();
     }

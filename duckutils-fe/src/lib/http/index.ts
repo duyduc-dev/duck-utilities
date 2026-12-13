@@ -1,4 +1,4 @@
 export { ApiError } from "./ApiError";
-export { apiDownload, apiFetch, apiPostForBlob } from "./HttpClient";
+export { apiDownload, apiFetch, apiPostForBlob, SESSION_ENDED_KEY } from "./HttpClient";
 export { request } from "./request";
-export { apiStream, type SseEvent } from "./stream";
+export { apiStream } from "./stream";

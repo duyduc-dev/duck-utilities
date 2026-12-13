@@ -36,7 +36,8 @@ def get_llm(
         api_key=settings.free_claude_code_api_key,
         default_headers={"Authorization": f"Bearer {settings.free_claude_code_api_key}"},
         timeout=settings.free_claude_code_timeout_seconds,
-        max_retries=settings.free_claude_code_max_retries,
+        stream_chunk_timeout=settings.free_claude_code_stream_chunk_timeout_seconds,
+        max_retries=0,  # src/agents/common/retry.py retries: two layers would multiply the waits
         max_tokens=settings.chat_max_output_tokens + budget,
         streaming=True,
         **thinking_options,

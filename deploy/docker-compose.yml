@@ -32,6 +32,8 @@ x-agent-env: &agent-env
   FREE_CLAUDE_CODE_BASE_URL: http://fcc:8082
   FREE_CLAUDE_CODE_API_KEY: ${FCC_PROXY_TOKEN:?set FCC_PROXY_TOKEN in .env}
   FREE_CLAUDE_CODE_MODEL: ${FREE_CLAUDE_CODE_MODEL:-openai/gpt-6.1-terra}
+  # read-only view of the fcc admin settings: which model choices the app offers
+  FREE_CLAUDE_CODE_CONFIG_URL: http://fcc:9001
   BROWSER_SERVICE_URL: http://browser:8003
   BROWSER_SERVICE_API_KEY: ${BROWSER_API_KEY:?set BROWSER_API_KEY in .env}
   CORS_ALLOW_ORIGINS: https://duckutils.wcvmjs.com
@@ -122,6 +124,24 @@ services:
           handle {
             reverse_proxy 127.0.0.1:8082
           }
+        }
+        # For the agent, on the compose network only (never published): reading the settings, nothing else.
+        # fcc replaces the provider keys with placeholders in this answer.
+        :9001 {
+          @config {
+            method GET
+            path /admin/api/config
+          }
+          handle @config {
+            reverse_proxy 127.0.0.1:8082 {
+              header_up Host localhost
+              header_up -Origin
+              header_up -X-Forwarded-For
+              header_up -X-Forwarded-Proto
+              header_up -X-Forwarded-Host
+            }
+          }
+          respond 404
         }
         CONF
         exec caddy run --config /tmp/Caddyfile --adapter caddyfile

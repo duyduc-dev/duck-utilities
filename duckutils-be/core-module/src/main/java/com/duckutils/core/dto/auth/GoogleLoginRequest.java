@@ -14,9 +14,9 @@ import lombok.ToString;
 @AllArgsConstructor
 public class GoogleLoginRequest {
 
-    /** The ID token (a JWT) that Google Identity Services gave the browser. */
+    /** The OAuth access token that Google's sign-in popup gave the browser. */
     @ToString.Exclude
     @NotBlank
     @Size(max = 8192)
-    private String credential;
+    private String accessToken;
 }

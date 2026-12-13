@@ -5,6 +5,8 @@ import { FormField } from "@/app/Auth/components/FormField";
 import { useLogin } from "@/queries/auth/login";
 import { loginSchema } from "@/app/Auth/service";
 import { useAuthForm } from "@/app/Auth/useAuthForm";
+import { SESSION_ENDED_KEY } from "@/lib/http";
+import { SIGNED_OUT } from "@/utilities/errorText";
 
 export const Route = createFileRoute("/_auth/login")({
   component: LoginPage,
@@ -13,11 +15,12 @@ export const Route = createFileRoute("/_auth/login")({
 function LoginPage() {
   const search = Route.useSearch();
   const { field, onSubmit, pending, serverError } = useAuthForm(loginSchema, useLogin());
+  const sessionEnded = !!sessionStorage.getItem(SESSION_ENDED_KEY);
 
   return (
     <AuthCard
       title="Sign in"
-      description="Use your DuckUtils account"
+      description={sessionEnded ? SIGNED_OUT : "Use your DuckUtils account"}
       submitLabel="Sign in"
       pending={pending}
       serverError={serverError}

@@ -27,6 +27,7 @@ class EventType(StrEnum):
     STEP_USAGE = "step_usage"  # step_id, provider-confirmed input/output/total tokens per call
     RUN_USAGE = "run_usage"  # aggregated usage per step
     TOKEN = "token"  # step_id, text
+    REVISED = "revised"  # step_id, text: the whole answer as corrected by the reviewer; replaces every token of the reply
     TOOL_CALL = "tool_call"  # step_id, tool, args
     TOOL_RESULT = "tool_result"  # step_id, tool, result (truncated), ok
     CLIENT_TOOL_CALL = "client_tool_call"  # call_id, tool, args, timeout_seconds: the CLI is asked to run a tool (sent as {callId, tool, args, timeoutSeconds})

@@ -1,32 +1,15 @@
-import { useEffect, useRef, useState } from "react";
-import { GoogleLogin, GoogleOAuthProvider } from "@react-oauth/google";
+import { useState } from "react";
+import { GoogleOAuthProvider } from "@react-oauth/google";
 import { googleMessageFor } from "@/app/Auth/service";
-import { useTheme } from "@/hooks/useTheme";
 import { useGoogleLogin } from "@/queries/auth/google";
+import { GoogleButton } from "./GoogleButton";
 
-const MIN_WIDTH = 200;
-const MAX_WIDTH = 400;
-
-/** Google's "Continue with Google" button; hidden when no client id is configured. */
+/** "Continue with Google"; hidden when no client id is configured. */
 export function GoogleSignIn() {
   const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
-  const { isDark } = useTheme();
   const login = useGoogleLogin();
-  const box = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(MAX_WIDTH);
   const [scriptFailed, setScriptFailed] = useState(false);
   const [rejected, setRejected] = useState(false);
-
-  useEffect(() => {
-    const element = box.current;
-    if (!element) return;
-    const measure = () =>
-      setWidth(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.round(element.clientWidth))));
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [clientId]);
 
   if (!clientId) return null;
 
@@ -37,6 +20,12 @@ export function GoogleSignIn() {
       : login.error
         ? googleMessageFor(login.error)
         : "";
+
+  const handleToken = (accessToken: string) => {
+    setRejected(false);
+    login.reset();
+    login.mutate(accessToken);
+  };
 
   return (
     <GoogleOAuthProvider
@@ -53,36 +42,11 @@ export function GoogleSignIn() {
             {message}
           </div>
         ) : null}
-        <div
-          ref={box}
-          aria-busy={login.isPending}
-          className={`relative flex min-h-10 justify-center ${
-            login.isPending ? "pointer-events-none opacity-50" : ""
-          }`}
-        >
-          <GoogleLogin
-            // Redrawn when the theme or width changes.
-            key={`${isDark}-${width}`}
-            theme={isDark ? "filled_black" : "outline"}
-            size="large"
-            text="continue_with"
-            shape="rectangular"
-            logo_alignment="center"
-            width={width}
-            onSuccess={({ credential }) => {
-              setRejected(false);
-              if (!credential) return setRejected(true);
-              login.reset();
-              login.mutate(credential);
-            }}
-            onError={() => setRejected(true)}
-          />
-          {login.isPending ? (
-            <span role="status" className="absolute inset-0 flex items-center justify-center">
-              Signing in…
-            </span>
-          ) : null}
-        </div>
+        <GoogleButton
+          pending={login.isPending}
+          onToken={handleToken}
+          onFail={() => setRejected(true)}
+        />
       </div>
     </GoogleOAuthProvider>
   );

@@ -13,6 +13,7 @@ interface MessageListProps {
   artifactId: string | undefined;
   onOpenArtifact: (id: string) => void;
   onAnswer: (text: string) => void;
+  onWidgetSend: (text: string) => void;
 }
 
 const NEAR_BOTTOM_PX = 160;
@@ -26,11 +27,13 @@ export function MessageList({
   artifactId,
   onOpenArtifact,
   onAnswer,
+  onWidgetSend,
 }: MessageListProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const openedChat = useRef<string | undefined>(undefined);
   const firstId = messages[0]?.id;
   const last = messages.at(-1);
+  const latestReply = messages.findLastIndex((message) => message.role === "assistant");
 
   // Open at the latest message; follow new replies unless the reader has scrolled up.
   useEffect(() => {
@@ -45,7 +48,7 @@ export function MessageList({
     ) {
       el.scrollTo({ top: el.scrollHeight });
     }
-  }, [firstId, messages.length, last?.content, last?.role]);
+  }, [firstId, messages.length, last?.content, last?.role, last?.toolCalls]);
 
   return (
     <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-6 pb-2">
@@ -70,6 +73,7 @@ export function MessageList({
               answer={messages[index + 1]?.content}
               busy={busy}
               onAnswer={onAnswer}
+              onWidgetSend={index === latestReply && !busy ? onWidgetSend : undefined}
             />
           ),
         )}

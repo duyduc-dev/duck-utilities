@@ -21,6 +21,8 @@ from src.llm.types import ChatCompletionRequest, ChatMessage, ImagePart
 from src.core.logging import get_logger
 from src.services.chat.attachment_reader import ChatAttachmentReader
 from src.services.chat.easter_egg import girlfriend_answer
+from src.services.chat.reply_draft import ReplyDraft
+from src.services.chat.review_service import ChatReviewService
 from src.services.file_content_service import APP_ROOT, FileContentService
 from src.clients.backend_client import BackendClient
 from src.tools.artifact.chat_create_artifact import ChatCreateArtifactTool
@@ -32,6 +34,8 @@ from src.tools.file.chat_read_attachment import ChatReadAttachmentTool
 from src.tools.image.chat_generate_image import ChatGenerateImageTool
 from src.tools.pdf.chat_translate_pdf import ChatTranslatePdfTool
 from src.tools.registry import get_tools
+from src.tools.subagent.chat_ask_expert import ChatAskExpertTool
+from src.tools.subagent.chat_ask_illustrator import ChatAskIllustratorTool
 from src.tools.web.chat_screenshot_url import ChatScreenshotUrlTool
 
 logger = get_logger(__name__)
@@ -52,7 +56,11 @@ _PER_RUN_TOOLS = (
     "read_artifact",
     "update_artifact",
     "ask_user",
+    "ask_expert",
+    "ask_illustrator",
 )
+# the only tools the expert subagent may have, each only when the chat has it too
+_EXPERT_TOOLS = ("web_search", "fetch_url")
 
 
 def to_langchain_messages(chat_messages: list[ChatMessage]) -> list[BaseMessage]:
@@ -267,11 +275,27 @@ class ChatReplyService:
                 )
             )
         if "generate_image" in self.tool_names:
+            image_tool = ChatGenerateImageTool(
+                settings=self.settings,
+                files=FileContentService(self.settings),
+                on_file=on_file,
+            )
+            tools.append(image_tool)
+            # it draws with generate_image, so switching that off switches this off too
+            if can_call_tools and "ask_illustrator" in self.tool_names:
+                tools.append(
+                    ChatAskIllustratorTool(
+                        llm=get_llm(self.settings, model=info.name),
+                        image_tool=image_tool,
+                    )
+                )
+        if can_call_tools and "ask_expert" in self.tool_names and self.settings.chat_max_specialists:
             tools.append(
-                ChatGenerateImageTool(
-                    settings=self.settings,
-                    files=FileContentService(self.settings),
-                    on_file=on_file,
+                ChatAskExpertTool(
+                    llm=get_llm(self.settings, model=info.name),
+                    tools=get_tools([name for name in _EXPERT_TOOLS if name in self.tool_names]),
+                    tool_timeout=self.settings.tool_timeout_seconds,
+                    max_calls=self.settings.chat_max_specialists,
                 )
             )
 
@@ -305,6 +329,30 @@ class ChatReplyService:
                 raise
             logger.warning("thinking_refused", model=info.name, error=str(exc)[:200])
             return await run(thinking=False)
+
+    async def review(
+        self,
+        turns: list[dict],
+        draft: ReplyDraft,
+        model_id: str | None,
+        *,
+        config: RunnableConfig,
+        step_id: str,
+    ) -> str:
+        """The reply as it stands after the reviewer, when the settings and the model allow one."""
+        if not (self.settings and self.settings.chat_review_enabled) or draft.asked:
+            return draft.text
+        info = await self.llm.catalog.resolve(model_id)
+        if info.provider != "free_claude_code":
+            return draft.text
+        return await ChatReviewService(self.settings).review(
+            turns,
+            draft.text,
+            info.name,
+            tool_results=draft.tool_results,
+            config=config,
+            step_id=step_id,
+        )
 
     async def stream(
         self, messages: list[dict], model_id: str | None
@@ -367,9 +415,9 @@ class ChatReplyService:
         return title[:_TITLE_MAX_CHARACTERS].strip()
 
     async def models(self) -> dict:
-        """The models of the catalog. The first one is the agent's default."""
+        """The models of the catalog, and which of them is the agent's default."""
         models = await self.llm.catalog.models()
-        default_id = models[0].id if models else None
+        default_id = (await self.llm.catalog.resolve()).id if models else None
         return {
             "default_id": default_id,
             "models": [
@@ -377,7 +425,9 @@ class ChatReplyService:
                     "id": m.id,
                     "name": m.name,
                     "display_name": m.display_name or m.name,
-                    "provider": m.provider,
+                    "description": m.description,
+                    # users see this: the proxy behind our own models is not named
+                    "provider": "" if m.provider == "free_claude_code" else m.provider,
                     "is_default": m.id == default_id,
                 }
                 for m in models

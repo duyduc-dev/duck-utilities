@@ -10,16 +10,31 @@ import asyncio
 import logging
 import time
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import Awaitable, Callable, Dict, List, Optional
 
 from pydantic import SecretStr
 
 from ..core.config import get_settings
+from .fcc_admin import FccAdminClient
 from .providers import PROVIDER_BUILDERS
 
 logger = logging.getLogger(__name__)
 
 ENV_MODEL_ID = "env"  # ID of the fallback model
+
+# The models the user picks from, strongest first, as (id, display name, admin setting it needs,
+# description shown under the name). The id is also the model sent to free-claude-code, which routes
+# it by the word in it (sonnet, fable, opus, haiku) to what its admin page sets for that tier.
+_FCC_MODELS = (
+    ("duckutils-fable", "Duck Max", "MODEL_FABLE", "Strongest · hardest problems and deep analysis"),
+    ("duckutils-opus", "Duck Pro", "MODEL_OPUS", "Very strong · complex tasks, code and long documents"),
+    ("duckutils-sonnet", "Duck", None, "Balanced · everyday questions and study"),
+    ("duckutils-haiku", "Duck Mini", "MODEL_HAIKU", "Light and fast · quick, simple questions"),
+)
+_DEFAULT_FCC_ID = "duckutils-sonnet"  # needs no setting, so it is always offered
+# ids a client may still have stored: when they are not offered, they mean the default
+_STORED_IDS = frozenset({"free-claude-code-default", *(row[0] for row in _FCC_MODELS)})
+_FCC_TTL_SECONDS = 60
 
 
 @dataclass(frozen=True)
@@ -33,6 +48,7 @@ class ModelInfo:
     base_url: Optional[str] = None
     source: str = "config"  # "config" | "env" | "db"
     display_name: Optional[str] = None
+    description: str = ""  # shown to users under the name
     context_window: Optional[int] = None
     max_input_tokens: Optional[int] = None
     max_output_tokens: Optional[int] = None
@@ -76,6 +92,8 @@ class ModelCatalog:
         ttl_seconds: int = 60,
         fallback: Optional[ModelInfo] = None,
         additional_models: Optional[List[ModelInfo]] = None,
+        load_models: Optional[Callable[[], Awaitable[List[ModelInfo]]]] = None,
+        default_id: Optional[str] = None,
     ) -> None:
         if fallback is not None and fallback.provider.lower() not in PROVIDER_BUILDERS:
             raise ValueError(
@@ -85,6 +103,8 @@ class ModelCatalog:
         self._ttl = ttl_seconds
         self._fallback = fallback
         self._additional_models = additional_models or []
+        self._load_models = load_models  # models that can change while the app runs
+        self._default_id = default_id  # None: the first model
         self._cache: tuple[float, List[ModelInfo]] | None = None
         self._lock = asyncio.Lock()
 
@@ -121,26 +141,38 @@ class ModelCatalog:
                 display_name=f"{name} (env fallback)",
             )
 
-        # free-claude-code is the default model when there is no fallback
-        additional = []
-        if fallback is None:
-            default = ModelInfo(
-                id="free-claude-code-default",
-                name=settings.free_claude_code_model,
-                provider="free_claude_code",
-                api_key=SecretStr(settings.free_claude_code_api_key),
-                base_url=settings.free_claude_code_base_url,
-                source="config",
-                display_name=f"{settings.free_claude_code_model} (free-claude-code)",
-                supports_streaming=True,
-                supports_tools=True,
+        # the free-claude-code models are the choice when there is no fallback
+        if fallback is not None:
+            return cls(ttl_seconds=settings.llm_cache_ttl_seconds, fallback=fallback)
+
+        admin = FccAdminClient(
+            settings.free_claude_code_config_url or settings.free_claude_code_base_url
+        )
+        choices = [
+            (
+                needs,
+                ModelInfo(
+                    id=model_id,
+                    name=model_id,
+                    provider="free_claude_code",
+                    api_key=SecretStr(settings.free_claude_code_api_key),
+                    base_url=settings.free_claude_code_base_url,
+                    source="config",
+                    display_name=display_name,
+                    description=description,
+                    supports_streaming=True,
+                    supports_tools=True,
+                ),
             )
-            additional.append(default)
+            for model_id, display_name, needs, description in _FCC_MODELS
+        ]
+
+        async def offered() -> List[ModelInfo]:
+            keys = await admin.set_model_keys()
+            return [info for needs, info in choices if needs is None or needs in keys]
 
         return cls(
-            ttl_seconds=settings.llm_cache_ttl_seconds,
-            fallback=fallback,
-            additional_models=additional,
+            ttl_seconds=_FCC_TTL_SECONDS, load_models=offered, default_id=_DEFAULT_FCC_ID
         )
 
     def add_model(self, model: ModelInfo) -> None:
@@ -169,9 +201,11 @@ class ModelCatalog:
         Priority:
         1. Explicit model_id given by user
         2. Preferred model name (exact match to provider model name)
-        3. First available model (fallback or additional)
+        3. The default model, else the first one (fallback or additional)
         """
         models = await self.models(force=force)
+
+        model_id = self._current_id(model_id, {m.id for m in models})
 
         if model_id:
             for m in models:
@@ -187,7 +221,7 @@ class ModelCatalog:
         if not models:
             raise ValueError("No usable model: no configured models and no fallback")
 
-        return models[0]
+        return next((m for m in models if m.id == self._default_id), models[0])
 
     async def models(self, *, force: bool = False) -> List[ModelInfo]:
         """Get all available models."""
@@ -201,10 +235,19 @@ class ModelCatalog:
             # the fallback first, then the others
             models = [self._fallback] if self._fallback else []
             models.extend(self._additional_models)
+            if self._load_models:
+                models.extend(await self._load_models())
             logger.debug("Loaded %d models", len(models))
 
             self._cache = (time.monotonic(), models)
             return models
+
+    @staticmethod
+    def _current_id(model_id: Optional[str], offered: set[str]) -> Optional[str]:
+        """`model_id`, or None (the default) for a stored id that is not offered now."""
+        if model_id in _STORED_IDS and model_id not in offered and _DEFAULT_FCC_ID in offered:
+            return None
+        return model_id
 
     def _fresh(self) -> bool:
         return self._cache is not None and (time.monotonic() - self._cache[0]) < self._ttl
@@ -217,7 +260,9 @@ class ModelCatalog:
         models_list = await self.models()
         models_dict = {info.id: info for info in models_list}
 
+        model_id = self._current_id(model_id, set(models_dict))
+
         if model_id and model_id not in models_dict:
             raise ValueError(f"Requested model '{model_id}' is not available")
 
-        return RunModels(models_dict, model_id)
+        return RunModels(models_dict, model_id or self._default_id)

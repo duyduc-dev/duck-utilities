@@ -56,9 +56,21 @@ export const downloadAttachment = (id: string) => apiDownload(attachmentUrl(id))
 
 export const stopChat = (id: string) => apiFetch<void>(`${chatPath(id)}/stop`, { method: "POST" });
 
+/** Whether an event carries what its type promises: a broken one must not add "undefined" to the answer. */
+function isComplete(event: ChatEvent) {
+  if (event.type === "delta" || event.type === "revised" || event.type === "thinking") {
+    return typeof event.text === "string";
+  }
+  if (event.type === "message_started") return typeof event.assistantMessageId === "string";
+  if (event.type === "completed") return !!event.assistantMessage;
+  return true;
+}
+
 async function* events(source: ReturnType<typeof apiStream>): AsyncGenerator<ChatEvent> {
   for await (const { event, data } of source) {
-    const parsed = { type: event, ...(data as object) } as ChatEvent;
+    if (typeof data !== "object" || data === null) continue;
+    const parsed = { ...data, type: event } as ChatEvent;
+    if (!isComplete(parsed)) continue;
     if (parsed.type === "message_started" && parsed.userMessage) {
       parsed.userMessage = normalizeMessage(parsed.userMessage);
     } else if (parsed.type === "completed") {

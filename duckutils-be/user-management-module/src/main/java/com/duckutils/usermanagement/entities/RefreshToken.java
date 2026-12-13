@@ -36,6 +36,14 @@ public class RefreshToken extends BaseEntity {
     @Column(name = "revoked_at")
     private Instant revokedAt;
 
+    /** Set when the token was exchanged for a new one; null after a logout or any other revocation. */
+    @Column(name = "rotated_at")
+    private Instant rotatedAt;
+
+    /** The token this one was exchanged for, when it came from a refresh. */
+    @Column(name = "rotated_from")
+    private UUID rotatedFrom;
+
     public boolean isExpired() {
         return Instant.now().isAfter(expiresAt);
     }

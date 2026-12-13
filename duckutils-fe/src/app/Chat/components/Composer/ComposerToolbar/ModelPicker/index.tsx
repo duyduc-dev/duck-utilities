@@ -24,7 +24,7 @@ export function ModelPicker({ models, selected, onPick }: ModelChoice) {
           <DropdownMenuItem key={model.id} onClick={() => onPick(model.id)}>
             <span className="flex flex-1 flex-col">
               <span className="font-medium">{model.name}</span>
-              <span className="text-muted-foreground">{model.note}</span>
+              {model.note ? <span className="text-muted-foreground">{model.note}</span> : null}
             </span>
             {model.id === selected?.id ? <CheckIcon aria-hidden /> : null}
           </DropdownMenuItem>

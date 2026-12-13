@@ -16,6 +16,8 @@ export function serverMessageFor(error: unknown): string {
 export function googleMessageFor(error: unknown): string {
   if (!(error instanceof ApiError)) return "Something went wrong. Try again.";
   if (error.code === "403001") return "This account is disabled.";
+  // a request the server could not read says which field, which means nothing to the user
+  if (error.httpStatus === 400) return "Google sign-in did not work. Sign in with email instead.";
   return error.message;
 }
 

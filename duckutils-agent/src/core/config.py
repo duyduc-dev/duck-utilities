@@ -79,9 +79,17 @@ class Settings(BaseSettings):
     # Free Claude Code Server (https://github.com/alishahryar1/free-claude-code)
     free_claude_code_enabled: bool = False
     free_claude_code_base_url: str = "http://localhost:8082"
+    # where the admin config is read for the model list; empty: the base URL
+    free_claude_code_config_url: str = ""
     free_claude_code_api_key: str = "free-claude-code"
     free_claude_code_model: str = "claude-3-5-sonnet-20241022"
     free_claude_code_timeout_seconds: int = 300
+    # Longest silence of a streamed reply of the chat model. Behind the proxy, openai models send
+    # nothing while they write the arguments of a tool call (a long document takes minutes)
+    free_claude_code_stream_chunk_timeout_seconds: int = Field(
+        default=300,
+        ge=1,
+    )
     free_claude_code_max_retries: int = 3
 
     # File processing (requirements agent)
@@ -117,10 +125,24 @@ class Settings(BaseSettings):
     # Tools
     tool_timeout_seconds: int = 30
     # Tools the chat model may call, comma separated; empty = chat without tools
-    chat_tools: str = "current_time,calculator,translate_pdf,web_search,fetch_url,view_page,screenshot_url,generate_image,create_file,read_attachment,create_artifact,read_artifact,update_artifact,ask_user"
+    chat_tools: str = "current_time,calculator,translate_pdf,web_search,fetch_url,view_page,screenshot_url,generate_image,create_file,read_attachment,create_artifact,read_artifact,update_artifact,ask_user,ask_expert,ask_illustrator"
     # Most tool calls one answer may use: a research needs a search and several pages
     chat_max_tool_rounds: int = Field(
         default=12,
+        ge=1,
+    )
+
+    # Most specialists (ask_expert subagents) one reply may ask; 0 = none
+    chat_max_specialists: int = Field(
+        default=5,
+        ge=0,
+    )
+
+    # A reviewer checks each finished answer of some length and corrects it if it has real errors; the
+    # time it may take before the answer is kept as it is
+    chat_review_enabled: bool = True
+    chat_review_timeout_seconds: int = Field(
+        default=90,
         ge=1,
     )
 

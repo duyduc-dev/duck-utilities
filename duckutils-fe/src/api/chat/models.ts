@@ -5,6 +5,8 @@ export interface ChatModel {
   id: string;
   name: string;
   note: string;
+  /** The one to use until the user picks another; the list is ordered by strength, not by this. */
+  isDefault: boolean;
 }
 
 export interface ChatSummary {
@@ -17,7 +19,7 @@ export interface ChatSummary {
  * "running": the server is still writing the reply (seen when a chat is opened mid-reply).
  * "streaming": the same, for a reply this tab is receiving.
  */
-export type MessageStatus = "completed" | "stopped" | "failed" | "running" | "streaming";
+type MessageStatus = "completed" | "stopped" | "failed" | "running" | "streaming";
 
 export interface ToolCall {
   id: string;
@@ -25,13 +27,15 @@ export interface ToolCall {
   args: Record<string, unknown>;
   /** "running" until the result arrives. Shown while the reply is written; the server does not save it. */
   status: "running" | "done" | "failed";
+  /** The short line the result came with. */
+  result?: string;
   /** For a tool that works in steps (translate_pdf): the same steps the Translate PDF screen shows. */
   steps?: JobStep[];
   pages?: StepPages;
 }
 
 /** What the assistant asked the user to pick from (the ask_user tool). */
-export interface ChatQuestion {
+interface ChatQuestion {
   question: string;
   options: string[];
 }
@@ -48,6 +52,8 @@ export interface ChatMessage {
   artifacts?: ArtifactRef[];
   /** What the model reasoned while writing this reply. Shown live; the server does not save it. */
   thinking?: string;
+  /** The text was replaced after its review. Shown live; the server does not save it. */
+  revised?: boolean;
   /** Set when the reply ended by asking the user to choose; the choice is the next message. */
   question?: ChatQuestion | null;
 }
@@ -79,6 +85,8 @@ export interface SendMessageRequest {
 export type ChatEvent =
   | { type: "message_started"; userMessage?: ChatMessage; assistantMessageId: string }
   | { type: "delta"; text: string }
+  /** The whole new text of the reply, in place of what has come so far. */
+  | { type: "revised"; text: string }
   | { type: "tool_call"; tool: string; args: Record<string, unknown> }
   | { type: "tool_result"; tool: string; ok: boolean; result: string }
   | {

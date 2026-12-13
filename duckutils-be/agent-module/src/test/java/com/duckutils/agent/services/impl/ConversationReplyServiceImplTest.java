@@ -323,6 +323,31 @@ class ConversationReplyServiceImplTest {
     }
 
     @Test
+    void aRevisedAnswerReplacesTheTextSoFarAndIsSavedAtOnce() {
+        ownConversationWith(List.of());
+        finishReturnsTheRow();
+        org.mockito.Mockito.doAnswer(call -> {
+            java.util.function.Consumer<String> onDelta = call.getArgument(1);
+            java.util.function.BiConsumer<String, Map<String, Object>> onToolEvent = call.getArgument(2);
+            onDelta.accept("A long first draft");
+            onToolEvent.accept("revised", Map.of("text", "Short"));
+            // saved while the reply is still running, without waiting for the flush interval
+            verify(messages).saveProgress(any(), eq("Short"), any());
+            onDelta.accept(" answer");
+            return null;
+        }).when(agent).streamReply(any(), any(), any());
+        PreparedReply reply = service.prepare(userId, conversationId, "hi", null);
+        RecordingSink sink = new RecordingSink();
+
+        service.start(reply, sink);
+
+        assertThat(sink.events).containsSubsequence("delta", "revised", "delta", "completed");
+        assertThat(sink.data.get(sink.events.indexOf("revised"))).isEqualTo(Map.of("text", "Short"));
+        verify(messages).finish(
+                eq(reply.assistantMessageId()), eq("Short answer"), eq(MessageStatus.COMPLETED), any(), any());
+    }
+
+    @Test
     void streamForwardsToolEventsToTheClientWithoutSavingThem() {
         ownConversationWith(List.of());
         finishReturnsTheRow();
@@ -511,7 +536,8 @@ class ConversationReplyServiceImplTest {
         service.start(reply, sink);
 
         assertThat(sink.events).containsExactly("message_started", "delta", "error");
-        assertThat(((Map<?, ?>) sink.data.get(2)).get("message")).isEqualTo(ConversationReplyServiceImpl.FAILED_MESSAGE);
+        assertThat(sink.data.get(2))
+                .isEqualTo(Map.of("code", "502000", "message", ConversationReplyServiceImpl.FAILED_MESSAGE));
         verify(messages).finish(eq(reply.assistantMessageId()), eq("par"), eq(MessageStatus.FAILED),
                 eq(ConversationReplyServiceImpl.FAILED_MESSAGE), any());
         assertThat(sink.completed).isTrue();
@@ -594,6 +620,40 @@ class ConversationReplyServiceImplTest {
 
         assertThat(commandLineReply().request().clientTools()).containsExactly("read_file", "edit_file");
         assertThat(service.prepare(userId, conversationId, "hi", null).request().clientTools()).isEmpty();
+    }
+
+    @Test
+    void aBrowserThatDropsMidReplyDoesNotStopItWhateverSendingThrows() {
+        ownConversationWith(List.of());
+        finishReturnsTheRow();
+        RecordingSink sink = new RecordingSink() {
+            @Override
+            public void send(String event, Object payload) throws IOException {
+                if (broken) {
+                    throw new NullPointerException("the connection was already recycled");
+                }
+                super.send(event, payload);
+            }
+
+            @Override
+            public void keepalive() throws IOException {
+                throw new IOException("client gone");
+            }
+        };
+        org.mockito.Mockito.doAnswer(call -> {
+            java.util.function.Consumer<String> onDelta = call.getArgument(1);
+            java.util.function.BiConsumer<String, java.util.Map<String, Object>> onToolEvent = call.getArgument(2);
+            onDelta.accept("Hel");
+            sink.broken = true;
+            onToolEvent.accept("keepalive", java.util.Map.of());
+            onDelta.accept("lo");
+            return null;
+        }).when(agent).streamReply(any(), any(), any());
+        PreparedReply reply = service.prepare(userId, conversationId, "hi", null);
+
+        service.start(reply, sink);
+
+        verify(messages).finish(eq(reply.assistantMessageId()), eq("Hello"), eq(MessageStatus.COMPLETED), any(), any());
     }
 
     @Test

@@ -1,5 +1,6 @@
 import "katex/dist/katex.min.css";
-import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
+import { createContext, use } from "react";
+import ReactMarkdown, { defaultUrlTransform, type Components, type ExtraProps } from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -7,8 +8,10 @@ import { cn } from "@/lib/utils";
 import { assetIdOf } from "@/utilities/artifactAssets";
 import { CodeBlock } from "./CodeBlock";
 import { MarkdownImage } from "./MarkdownImage";
-import { escapeCurrencyDollars, withMathDelimiters } from "./service";
+import { escapeCurrencyDollars, isFenceClosed, withMathDelimiters } from "./service";
 import type { MarkdownFile } from "./models";
+import { WidgetBlock } from "./WidgetBlock";
+import { widgetAnchors } from "./rehypeWidgetAnchors";
 
 interface MarkdownProps {
   children: string;
@@ -21,36 +24,72 @@ interface MarkdownProps {
    * so prices like "$5 and $10" are not read as math.
    */
   inlineDollarMath?: boolean;
+  /** Run ```html-widget blocks as live widgets. Off, they are listed like any other code. */
+  widgets?: boolean;
+  /** The text is still arriving. */
+  streaming?: boolean;
+  /** A widget sends the user's choice as their next message. Without it, widgets cannot send. */
+  onWidgetSend?: (text: string) => void;
 }
 
-export function Markdown({ children, onOpenFile, className, inlineDollarMath = false }: MarkdownProps) {
-  const components: Components = {
-    pre: ({ children: block }) => <>{block}</>,
-    code: ({ className, children: code }) => {
-      const text = String(code).replace(/\n$/, "");
-      if (!/language-/.test(className ?? "") && !text.includes("\n")) {
-        return <code className="rounded bg-muted px-1 py-0.5">{code}</code>;
-      }
-      return (
-        <CodeBlock
-          code={text}
-          language={/language-(\S+)/.exec(className ?? "")?.[1]}
-          onOpen={onOpenFile}
-        />
-      );
-    },
-    a: ({ children: label, href }) => (
-      <a href={href} target="_blank" rel="noreferrer" className="underline">
-        {label}
-      </a>
-    ),
-    table: ({ children: rows }) => (
-      <div className="overflow-x-auto">
-        <table className="w-full border-collapse">{rows}</table>
-      </div>
-    ),
-    img: ({ src, alt }) => <MarkdownImage src={typeof src === "string" ? src : undefined} alt={alt} />,
-  };
+interface RenderContext {
+  /** The text given to ReactMarkdown, which the node positions point into. */
+  source: string;
+  onOpenFile?: (file: MarkdownFile) => void;
+  widgets: boolean;
+  streaming: boolean;
+  onWidgetSend?: (text: string) => void;
+}
+
+const MarkdownContext = createContext<RenderContext>({ source: "", widgets: false, streaming: false });
+
+// The renderers are defined once, not per render: a new function is a new component type to React, which would
+// remount every block on each streamed piece of text and reload the widgets.
+function Code({ className, children, node }: React.ComponentProps<"code"> & ExtraProps) {
+  const { source, onOpenFile, widgets, streaming, onWidgetSend } = use(MarkdownContext);
+  const text = String(children ?? "").replace(/\n$/, "");
+  const language = /language-(\S+)/.exec(className ?? "")?.[1];
+  if (!/language-/.test(className ?? "") && !text.includes("\n")) {
+    return <code className="rounded bg-muted px-1 py-0.5">{children}</code>;
+  }
+  if (widgets && language === "html-widget") {
+    const { start, end } = node?.position ?? {};
+    const closed = isFenceClosed(source.slice(start?.offset, end?.offset));
+    // a finished reply that never closed the fence was cut off: list it, do not run it
+    if (closed || streaming) return <WidgetBlock code={text} pending={!closed} onSend={onWidgetSend} />;
+  }
+  return <CodeBlock code={text} language={language} onOpen={onOpenFile} />;
+}
+
+const components: Components = {
+  pre: ({ children }) => <>{children}</>,
+  code: Code,
+  a: ({ children, href }) => (
+    <a href={href} target="_blank" rel="noreferrer" className="underline">
+      {children}
+    </a>
+  ),
+  table: ({ children }) => (
+    <div className="overflow-x-auto">
+      <table className="w-full border-collapse">{children}</table>
+    </div>
+  ),
+  img: ({ src, alt }) => <MarkdownImage src={typeof src === "string" ? src : undefined} alt={alt} />,
+};
+
+export function Markdown({
+  children,
+  onOpenFile,
+  className,
+  inlineDollarMath = false,
+  widgets = false,
+  streaming = false,
+  onWidgetSend,
+}: MarkdownProps) {
+  const source = withMathDelimiters(inlineDollarMath ? escapeCurrencyDollars(children) : children);
+
+  // widgetAnchors adds to these while rendering, so widgets need a copy of their own
+  const renderers = widgets ? { ...components } : components;
 
   return (
     <div
@@ -59,15 +98,21 @@ export function Markdown({ children, onOpenFile, className, inlineDollarMath = f
         className,
       )}
     >
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm, [remarkMath, { singleDollarTextMath: inlineDollarMath }]]}
-        rehypePlugins={[rehypeKatex]}
-        components={components}
-        // the images of a document are written asset:{id}; every other address is checked as usual
-        urlTransform={(url) => (assetIdOf(url) ? url : defaultUrlTransform(url))}
-      >
-        {withMathDelimiters(inlineDollarMath ? escapeCurrencyDollars(children) : children)}
-      </ReactMarkdown>
+      <MarkdownContext value={{ source, onOpenFile, widgets, streaming, onWidgetSend }}>
+        <ReactMarkdown
+          remarkPlugins={[remarkGfm, [remarkMath, { singleDollarTextMath: inlineDollarMath }]]}
+          rehypePlugins={[
+            // a formula cut off mid-reply is shown as written, not as a red error
+            [rehypeKatex, { errorColor: "currentColor" }] as [typeof rehypeKatex, object],
+            ...(widgets ? [[widgetAnchors, { source, components: renderers }] as [typeof widgetAnchors, object]] : []),
+          ]}
+          components={renderers}
+          // the images of a document are written asset:{id}; every other address is checked as usual
+          urlTransform={(url) => (assetIdOf(url) ? url : defaultUrlTransform(url))}
+        >
+          {source}
+        </ReactMarkdown>
+      </MarkdownContext>
     </div>
   );
 }

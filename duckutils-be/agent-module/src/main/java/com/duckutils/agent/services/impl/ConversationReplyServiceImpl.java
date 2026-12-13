@@ -244,7 +244,22 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
                 }, (event, data) -> {
                     if (ReplyEventSink.KEEPALIVE.equals(event)) {
                         emitter.keepalive();
-                        emitter.requireClient(); // the agent client sends these for a command line reply only
+                        if (isCommandLine) {
+                            emitter.requireClient();
+                        }
+                        return;
+                    }
+                    if (ReplyEventSink.REVISED.equals(event)) {
+                        text.setLength(0);
+                        text.append(data.get("text"));
+                        emitter.send(ReplyEventSink.REVISED, data);
+                        // saved at once: a client that reloads must not see the replaced draft
+                        lastFlush[0] = System.nanoTime();
+                        transaction.executeWithoutResult(
+                                x -> messages.saveProgress(id, text.toString(), Instant.now()));
+                        if (isCommandLine) {
+                            emitter.requireClient();
+                        }
                         return;
                     }
                     if ("question".equals(event)) {
@@ -280,7 +295,7 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
             } catch (RuntimeException e) {
                 log.warn("The reply {} failed: {}", id, e.getMessage());
                 finish(id, text.toString(), MessageStatus.FAILED, FAILED_MESSAGE);
-                emitter.send(ReplyEventSink.ERROR, Map.of("message", FAILED_MESSAGE));
+                emitter.send(ReplyEventSink.ERROR, failure(ResponseStatus.EXTERNAL_SERVICE_ERROR));
                 return;
             }
             Optional<AgentConversationMessage> done = finish(id, text.toString(), MessageStatus.COMPLETED, null);
@@ -297,11 +312,16 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
         } catch (RuntimeException e) {
             log.error("The reply {} broke", id, e);
             finish(id, text.toString(), MessageStatus.FAILED, FAILED_MESSAGE);
-            emitter.send(ReplyEventSink.ERROR, Map.of("message", FAILED_MESSAGE));
+            emitter.send(ReplyEventSink.ERROR, failure(ResponseStatus.INTERNAL_SERVER_ERROR));
         } finally {
             live.remove(id);
             sink.complete();
         }
+    }
+
+    /** The data of an {@code error} event. */
+    private static Map<String, String> failure(ResponseStatus status) {
+        return Map.of("code", status.getCode(), "message", FAILED_MESSAGE);
     }
 
     private void addTitle(PreparedReply reply, Emitter emitter) {
@@ -378,7 +398,7 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
             }
             try {
                 sink.send(event, data);
-            } catch (IOException | IllegalStateException e) {
+            } catch (IOException | RuntimeException e) {
                 clientGone = true;
             }
         }
@@ -389,7 +409,7 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
             }
             try {
                 sink.keepalive();
-            } catch (IOException | IllegalStateException e) {
+            } catch (IOException | RuntimeException e) {
                 clientGone = true;
             }
         }

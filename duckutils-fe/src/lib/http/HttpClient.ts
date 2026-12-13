@@ -5,6 +5,8 @@ import { ApiError } from "./ApiError";
 import { createHttp, request, toApiError, unwrap } from "./request";
 import { parseFileName } from "./service";
 
+export const SESSION_ENDED_KEY = "duckutils-session-ended";
+
 let refreshing: Promise<string> | null = null;
 
 async function rotateTokens(staleAccessToken: string): Promise<string> {
@@ -34,6 +36,8 @@ async function rotateTokens(staleAccessToken: string): Promise<string> {
   } catch (error) {
     // Only a rejected token ends the session; a network or server error does not.
     if (error instanceof ApiError && (error.httpStatus === 401 || error.httpStatus === 403)) {
+      // read by the sign-in page, to say why the user is there
+      sessionStorage.setItem(SESSION_ENDED_KEY, "1");
       clear();
     }
     throw error;

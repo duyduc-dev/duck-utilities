@@ -3,7 +3,7 @@ import { ApiError } from "./ApiError";
 import { refreshAccessToken } from "./HttpClient";
 import { API_URL } from "./request";
 
-export interface SseEvent {
+interface SseEvent {
   event: string;
   data: unknown;
 }
@@ -100,8 +100,13 @@ export async function* apiStream(
         end = buffer.indexOf("\n\n");
       }
     }
+    // The server can fail after the stream began and write its error answer into it.
+    if (/"status"\s*:\s*"401\d{3}"/.test(buffer)) {
+      throw new ApiError(401, "401000", "Your session has ended. Sign in again.");
+    }
+    // What is left was cut off mid-event, unless it reads as whole data.
     const rest = parseBlock(buffer);
-    if (rest) yield rest;
+    if (rest && typeof rest.data !== "string") yield rest;
   } finally {
     void reader.cancel().catch(() => {});
   }

@@ -14,6 +14,7 @@ import com.duckutils.agent.services.ConversationReplyService;
 import com.duckutils.agent.services.ConversationService;
 import com.duckutils.core.facade.ConversationFacade;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -28,13 +29,16 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ConversationFacadeImpl implements ConversationFacade {
 
-    private static final long STREAM_TIMEOUT_MS = Duration.ofMinutes(15).toMillis();
     /** A command line reply waits for the user to approve its tools. */
     private static final long COMMAND_LINE_STREAM_TIMEOUT_MS = Duration.ofMinutes(60).toMillis();
 
     private final ConversationService conversationService;
     private final ConversationReplyService replyService;
     private final ConversationAttachmentService attachmentService;
+
+    /** How long a browser keeps its stream; the reply goes on without it. */
+    @Value("${app.sse.timeout:15m}")
+    private Duration streamTimeout;
 
     @Override
     public List<ModelResponse> listModels(UUID userId) {
@@ -73,7 +77,9 @@ public class ConversationFacadeImpl implements ConversationFacade {
                 userId, conversationId, request.content(), request.modelId(), request.attachmentIds(),
                 request.artifactContext(), request.clientTools());
         boolean isCommandLine = !reply.request().clientTools().isEmpty();
-        SseEmitter emitter = new SseEmitter(isCommandLine ? COMMAND_LINE_STREAM_TIMEOUT_MS : STREAM_TIMEOUT_MS);
+        SseEmitter emitter = new SseEmitter(isCommandLine ? COMMAND_LINE_STREAM_TIMEOUT_MS : streamTimeout.toMillis());
+        // the stream just ends; without this a timeout is an error, answered with an error body
+        emitter.onTimeout(emitter::complete);
         replyService.start(reply, new ReplyEventSink() {
             @Override
             public void send(String event, Object data) throws IOException {

@@ -16,8 +16,8 @@ import com.duckutils.usermanagement.entities.User;
 import com.duckutils.usermanagement.repositories.RefreshTokenRepository;
 import com.duckutils.usermanagement.repositories.RoleRepository;
 import com.duckutils.usermanagement.repositories.UserRepository;
-import com.duckutils.core.service.GoogleIdTokenVerifier;
-import com.duckutils.core.service.GoogleIdTokenVerifier.GoogleIdentity;
+import com.duckutils.core.service.GoogleAccessTokenVerifier;
+import com.duckutils.core.service.GoogleAccessTokenVerifier.GoogleIdentity;
 import com.duckutils.core.service.JwtService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -32,7 +32,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -45,7 +47,7 @@ public class AuthFacadeImpl implements AuthFacade {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final AuthenticationManager authenticationManager;
-    private final GoogleIdTokenVerifier googleVerifier;
+    private final GoogleAccessTokenVerifier googleVerifier;
 
     @Override
     @Transactional
@@ -107,10 +109,13 @@ public class AuthFacadeImpl implements AuthFacade {
         }
         GoogleIdentity identity;
         try {
-            identity = googleVerifier.verify(request.getCredential());
-        } catch (GoogleIdTokenVerifier.InvalidGoogleTokenException e) {
+            identity = googleVerifier.verify(request.getAccessToken());
+        } catch (GoogleAccessTokenVerifier.InvalidGoogleTokenException e) {
             log.warn("{}", e.getMessage());
             throw googleSignInFailed();
+        } catch (GoogleAccessTokenVerifier.GoogleUnavailableException e) {
+            log.warn("Google could not be asked: {}", e.getMessage());
+            throw new ApiException(ResponseStatus.SERVICE_UNAVAILABLE, "Google sign-in is unavailable. Try again.");
         }
 
         User user = findOrCreateGoogleUser(identity);
@@ -187,7 +192,7 @@ public class AuthFacadeImpl implements AuthFacade {
                 .orElseThrow(() -> new ApiException(
                     ResponseStatus.INVALID_REFRESH_TOKEN, "Invalid refresh token"));
 
-        if (!refreshTokenEntity.isValid()) {
+        if (!refreshTokenEntity.isValid() && !isRetryOfARefresh(refreshTokenEntity)) {
             throw new ApiException(
                 ResponseStatus.TOKEN_EXPIRED, "Refresh token expired or revoked");
         }
@@ -198,21 +203,51 @@ public class AuthFacadeImpl implements AuthFacade {
                 ResponseStatus.ACCOUNT_DISABLED, "Account is disabled");
         }
 
-        // Revoke old refresh token
-        refreshTokenEntity.setRevokedAt(Instant.now());
-        refreshTokenRepository.save(refreshTokenEntity);
+        // Revoke old refresh token; a retry keeps the time of the first exchange, so the window does not move
+        if (!refreshTokenEntity.isRevoked()) {
+            Instant now = Instant.now();
+            refreshTokenEntity.setRevokedAt(now);
+            refreshTokenEntity.setRotatedAt(now);
+            refreshTokenRepository.save(refreshTokenEntity);
+        }
 
         log.info("Refreshed token for user: {}", user.getEmail());
-        return generateTokenResponse(user);
+        return generateTokenResponse(user, refreshTokenEntity.getId());
+    }
+
+    /**
+     * True when the token was exchanged moments ago and nothing it gave out has been used or logged out since:
+     * the client most likely never got the answer.
+     */
+    private boolean isRetryOfARefresh(RefreshToken token) {
+        if (token.isExpired() || token.getRotatedAt() == null
+                || Instant.now().isAfter(token.getRotatedAt().plus(jwtService.getRefreshGrace()))) {
+            return false;
+        }
+        List<RefreshToken> given = refreshTokenRepository.findByRotatedFrom(token.getId());
+        return !given.isEmpty() && given.stream().noneMatch(RefreshToken::isRevoked);
     }
 
     @Override
     @Transactional
     public void logout(String refreshToken) {
         refreshTokenRepository.findByToken(refreshToken).ifPresent(rt -> {
-            rt.setRevokedAt(Instant.now());
-            refreshTokenRepository.save(rt);
+            revoke(rt);
+            // what this token was exchanged for, and what a retry gave out beside it
+            refreshTokenRepository.findByRotatedFrom(rt.getId()).forEach(this::revoke);
+            if (rt.getRotatedFrom() != null) {
+                refreshTokenRepository.findByRotatedFrom(rt.getRotatedFrom()).forEach(this::revoke);
+            }
         });
+    }
+
+    /** Ends a token for good: it gets no grace. */
+    private void revoke(RefreshToken token) {
+        if (!token.isRevoked()) {
+            token.setRevokedAt(Instant.now());
+        }
+        token.setRotatedAt(null);
+        refreshTokenRepository.save(token);
     }
 
     @Override
@@ -239,12 +274,17 @@ public class AuthFacadeImpl implements AuthFacade {
     }
 
     private TokenResponse generateTokenResponse(User user) {
+        return generateTokenResponse(user, null);
+    }
+
+    private TokenResponse generateTokenResponse(User user, UUID rotatedFrom) {
         String accessToken = jwtService.generateAccessToken(user);
         String refreshToken = jwtService.generateRefreshToken(user);
 
         RefreshToken refreshTokenEntity = RefreshToken.builder()
                 .user(user)
                 .token(refreshToken)
+                .rotatedFrom(rotatedFrom)
                 .expiresAt(Instant.now().plusMillis(jwtService.getRefreshExpiration()))
                 .build();
         refreshTokenRepository.save(refreshTokenEntity);

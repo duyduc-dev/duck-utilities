@@ -2,6 +2,9 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <!-- What a frame may load. It stops an assistant widget (sandboxed iframe) from sending data out by
+         navigating itself. Google Sign-In is the only page the app frames; srcdoc frames need no entry. -->
+    <meta http-equiv="Content-Security-Policy" content="frame-src blob: https://accounts.google.com" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />

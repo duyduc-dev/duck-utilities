@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { deleteAttachment, uploadAttachment } from "@/api/chat";
 import type { Attachment } from "@/api/chat/models";
+import { ApiError } from "@/lib/http";
+import { sayError } from "@/utilities/errorText";
 import { MAX_ATTACHMENTS, attachmentProblem, isImageName } from "@/utilities/attachments";
 
 export interface AttachmentDraft {
@@ -16,6 +18,38 @@ export interface AttachmentDraft {
 }
 
 let nextKey = 0;
+const newDraftKey = () => `draft-${nextKey++}`;
+
+/** Uploads one file, reporting how it goes. It is listed in `running` until it is over, so it can be aborted. */
+async function runUpload(
+  file: File,
+  key: string,
+  running: Map<string, AbortController>,
+  report: (change: Partial<AttachmentDraft>) => void,
+) {
+  const controller = new AbortController();
+  running.set(key, controller);
+  try {
+    const attachment = await uploadAttachment({
+      file,
+      signal: controller.signal,
+      onProgress: (progress) => report({ progress }),
+    });
+    report({ status: "done", progress: 1, attachment });
+  } catch (failure) {
+    if (controller.signal.aborted) return;
+    report({
+      status: "error",
+      // a 400 says which rule the file broke; anything else is not worded for the user
+      error:
+        failure instanceof ApiError && failure.httpStatus === 400
+          ? failure.message
+          : sayError(failure),
+    });
+  } finally {
+    running.delete(key);
+  }
+}
 
 /** Files chosen for the next message: each is uploaded at once and can be removed. */
 export function useAttachmentDrafts() {
@@ -31,26 +65,8 @@ export function useAttachmentDrafts() {
   const patch = (key: string, change: Partial<AttachmentDraft>) =>
     update((list) => list.map((draft) => (draft.key === key ? { ...draft, ...change } : draft)));
 
-  const upload = async (key: string, file: File) => {
-    const controller = new AbortController();
-    uploads.current.set(key, controller);
-    try {
-      const attachment = await uploadAttachment({
-        file,
-        signal: controller.signal,
-        onProgress: (progress) => patch(key, { progress }),
-      });
-      patch(key, { status: "done", progress: 1, attachment });
-    } catch (failure) {
-      if (controller.signal.aborted) return;
-      patch(key, {
-        status: "error",
-        error: failure instanceof Error ? failure.message : "Upload failed.",
-      });
-    } finally {
-      uploads.current.delete(key);
-    }
-  };
+  const upload = (key: string, file: File) =>
+    runUpload(file, key, uploads.current, (change) => patch(key, change));
 
   /** Starts uploading what fits; returns a message about whatever was refused. */
   const add = (files: File[]): string => {
@@ -68,7 +84,7 @@ export function useAttachmentDrafts() {
       }
     }
     const added = accepted.map<AttachmentDraft>((file) => ({
-      key: `draft-${nextKey++}`,
+      key: newDraftKey(),
       file,
       previewUrl: isImageName(file.name) ? URL.createObjectURL(file) : undefined,
       status: "uploading",

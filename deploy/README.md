@@ -36,6 +36,18 @@ The ports above avoid the ones the other project on the server uses (3000, 8080,
 Open https://duckutils-fcc.wcvmjs.com/admin and sign in as `admin` with `FCC_ADMIN_PASSWORD` from
 `/opt/duckutils/.env` (the first deploy generates it). That page controls the provider keys: do not share the password.
 
+Users pick a model in the app. Which real model is behind each choice is set on that page, under Model Config:
+
+| In the app | On the admin page |
+|---|---|
+| Duck (default) | Sonnet Override |
+| Duck Max | Fable Override |
+| Duck Pro | Opus Override |
+| Duck Mini | Haiku Override |
+
+Duck Max, Duck Pro and Duck Mini are listed only while their override is set; Duck is always listed and uses the
+Default Model when Sonnet Override is None. PDF translation uses the same model as Duck.
+
 ## Day to day
 
 - Deploy: merge to `main`. Run it by hand from the Actions tab (`all` rebuilds every image).

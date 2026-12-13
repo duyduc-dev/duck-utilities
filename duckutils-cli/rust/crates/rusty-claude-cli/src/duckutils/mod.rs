@@ -106,7 +106,7 @@ fn sign_in() -> Result<Session, String> {
 fn model_id(models: &[Model], model: &str) -> Result<String, String> {
     let wanted = model.strip_prefix(PREFIX).unwrap_or(model);
     let found = if wanted == AUTO {
-        models.first()
+        models.iter().find(|m| m.is_default).or_else(|| models.first())
     } else {
         models.iter().find(|m| m.id == wanted)
     };

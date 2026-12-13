@@ -7,6 +7,7 @@ import { ArtifactCard } from "./ArtifactCard";
 import { GeneratedImage } from "./GeneratedImage";
 import { MessageActions } from "./MessageActions";
 import { QuestionCard } from "./QuestionCard";
+import { ReviewStatus } from "./ReviewStatus";
 import { Thinking } from "./Thinking";
 
 interface AssistantMessageProps {
@@ -22,6 +23,8 @@ interface AssistantMessageProps {
   /** No choice can be sent while a reply is being written. */
   busy: boolean;
   onAnswer: (text: string) => void;
+  /** Set for the latest reply while a message can be sent: its widgets may send one. */
+  onWidgetSend?: (text: string) => void;
 }
 
 const NOTES: Partial<Record<ChatMessage["status"], string>> = {
@@ -39,6 +42,7 @@ export function AssistantMessage({
   answer,
   busy,
   onAnswer,
+  onWidgetSend,
 }: AssistantMessageProps) {
   const streaming = isWriting(message);
   const note = NOTES[message.status];
@@ -46,6 +50,8 @@ export function AssistantMessage({
   const thinking = message.thinking ?? "";
   const artifacts = message.artifacts ?? [];
   const hasContent = message.content.length > 0;
+  const reviewing =
+    streaming && calls.some((call) => call.tool === "review_answer" && call.status === "running");
   const images = message.attachments.filter((attachment) => attachment.kind === "image");
   const files = message.attachments.filter((attachment) => attachment.kind === "file");
 
@@ -59,7 +65,17 @@ export function AssistantMessage({
         {calls.length > 0 || thinking || (streaming && !hasContent) ? (
           <Thinking calls={calls} thinking={thinking} active={streaming} hasContent={hasContent} />
         ) : null}
-        {hasContent ? <Markdown onOpenFile={onOpenFile}>{message.content}</Markdown> : null}
+        {hasContent ? (
+          <Markdown
+            onOpenFile={onOpenFile}
+            widgets
+            streaming={streaming}
+            onWidgetSend={onWidgetSend}
+          >
+            {message.content}
+          </Markdown>
+        ) : null}
+        <ReviewStatus reviewing={reviewing} adjusted={!!message.revised} />
         {message.question && !streaming ? (
           <QuestionCard
             options={message.question.options}
@@ -86,7 +102,7 @@ export function AssistantMessage({
             ))}
           </div>
         ) : null}
-        {streaming && hasContent ? (
+        {streaming && hasContent && !reviewing ? (
           <span
             aria-label="Writing"
             className="inline-block h-3.5 w-1.5 animate-pulse bg-foreground"

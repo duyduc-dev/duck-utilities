@@ -36,12 +36,13 @@ _RATE_LIMIT_STATUSES = (402, 429)
 _ATTEMPTS = 2
 _MAX_WAIT_SECONDS = 60
 _FILE_NAME_MAX_CHARACTERS = 40
+PROMPT_MAX_CHARACTERS = 1000
 
 
 class GenerateImageInput(BaseModel):
     prompt: str = Field(
         min_length=3,
-        max_length=1000,
+        max_length=PROMPT_MAX_CHARACTERS,
         description=(
             "A detailed description of the picture, in English: the subject, the style, the "
             "lighting and the mood"
@@ -61,7 +62,8 @@ class ChatGenerateImageTool(BaseTool):
         "not write a link to it. Write the prompt in English, even when the user does not."
     )
     args_schema: type[BaseModel] = GenerateImageInput
-    metadata: dict = {"timeout_seconds": 150}
+    # room for a refusal at the free limit, the wait of up to a minute, and then the picture
+    metadata: dict = {"timeout_seconds": 200}
     settings: Settings
     files: FileContentService
     on_file: Callable[[dict], None]  # called with the file made for the user

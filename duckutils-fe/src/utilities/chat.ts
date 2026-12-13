@@ -1,11 +1,11 @@
 import type { Attachment, ChatEvent, ChatMessage, ChatSummary, ToolCall } from "@/api/chat/models";
 
-export const GROUP_ORDER = ["Today", "Yesterday", "Previous 7 days", "Older"] as const;
-export type ChatGroup = (typeof GROUP_ORDER)[number];
+const GROUP_ORDER = ["Today", "Yesterday", "Previous 7 days", "Older"] as const;
+type ChatGroup = (typeof GROUP_ORDER)[number];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export function groupOf(iso: string, now = new Date()): ChatGroup {
+function groupOf(iso: string, now = new Date()): ChatGroup {
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const time = new Date(iso).getTime();
   if (time >= startOfToday) return "Today";
@@ -14,7 +14,7 @@ export function groupOf(iso: string, now = new Date()): ChatGroup {
   return "Older";
 }
 
-export interface ChatSection {
+interface ChatSection {
   label: ChatGroup;
   chats: ChatSummary[];
 }
@@ -60,10 +60,25 @@ export function pendingMessage(
   };
 }
 
+/** `saved` with what was only shown while it was written, which the server does not store. */
+export function keepLiveParts(shown: ChatMessage, saved: ChatMessage): ChatMessage {
+  return {
+    ...saved,
+    ...(shown.toolCalls && !saved.toolCalls ? { toolCalls: shown.toolCalls } : {}),
+    ...(shown.thinking && !saved.thinking ? { thinking: shown.thinking } : {}),
+    ...(shown.revised ? { revised: true } : {}),
+  };
+}
+
 /** Messages before the one with this id (all of them if it is not found). */
 export function messagesBefore(messages: ChatMessage[], id: string): ChatMessage[] {
   const at = messages.findIndex((message) => message.id === id);
   return at === -1 ? messages : messages.slice(0, at);
+}
+
+/** The messages with `change` made to the reply being received. */
+function updateStreaming(messages: ChatMessage[], change: (message: ChatMessage) => ChatMessage) {
+  return messages.map((message) => (message.status === "streaming" ? change(message) : message));
 }
 
 /** The messages after one stream event. */
@@ -78,31 +93,31 @@ export function applyEvent(messages: ChatMessage[], event: ChatEvent): ChatMessa
         return message;
       });
     case "delta":
-      return messages.map((message) =>
-        message.status === "streaming"
-          ? { ...message, content: message.content + event.text }
-          : message,
-      );
+      return updateStreaming(messages, (message) => ({
+        ...message,
+        content: message.content + event.text,
+      }));
+    case "revised":
+      return updateStreaming(messages, (message) => ({
+        ...message,
+        content: event.text,
+        revised: true,
+      }));
     case "tool_call":
-      return messages.map((message) =>
-        message.status === "streaming"
-          ? {
-              ...message,
-              toolCalls: [
-                ...(message.toolCalls ?? []),
-                {
-                  id: `${message.id}-tool-${(message.toolCalls ?? []).length}`,
-                  tool: event.tool,
-                  args: event.args,
-                  status: "running",
-                },
-              ],
-            }
-          : message,
-      );
+      return updateStreaming(messages, (message) => ({
+        ...message,
+        toolCalls: [
+          ...(message.toolCalls ?? []),
+          {
+            id: `${message.id}-tool-${(message.toolCalls ?? []).length}`,
+            tool: event.tool,
+            args: event.args,
+            status: "running",
+          },
+        ],
+      }));
     case "tool_result":
-      return messages.map((message) => {
-        if (message.status !== "streaming") return message;
+      return updateStreaming(messages, (message) => {
         // Tools run one after another: the result belongs to the first one still running.
         const calls = message.toolCalls ?? [];
         const at = calls.findIndex((call) => call.tool === event.tool && call.status === "running");
@@ -110,13 +125,14 @@ export function applyEvent(messages: ChatMessage[], event: ChatEvent): ChatMessa
         return {
           ...message,
           toolCalls: calls.map((call, index) =>
-            index === at ? { ...call, status: event.ok ? "done" : "failed" } : call,
+            index === at
+              ? { ...call, status: event.ok ? "done" : "failed", result: event.result }
+              : call,
           ),
         };
       });
     case "tool_step":
-      return messages.map((message) => {
-        if (message.status !== "streaming") return message;
+      return updateStreaming(messages, (message) => {
         // Tools run one after another: the steps belong to the first call of this tool still running.
         const calls = message.toolCalls ?? [];
         const at = calls.findIndex((call) => call.tool === event.tool && call.status === "running");
@@ -162,38 +178,30 @@ export function applyEvent(messages: ChatMessage[], event: ChatEvent): ChatMessa
         };
       });
     case "artifact":
-      return messages.map((message) =>
-        message.status === "streaming"
-          ? {
-              ...message,
-              // a document changed twice in one reply is one card, with the latest version
-              artifacts: [
-                ...(message.artifacts ?? []).filter((item) => item.id !== event.artifact.id),
-                event.artifact,
-              ],
-            }
-          : message,
-      );
+      return updateStreaming(messages, (message) => ({
+        ...message,
+        // a document changed twice in one reply is one card, with the latest version
+        artifacts: [
+          ...(message.artifacts ?? []).filter((item) => item.id !== event.artifact.id),
+          event.artifact,
+        ],
+      }));
     case "thinking":
-      return messages.map((message) =>
-        message.status === "streaming"
-          ? { ...message, thinking: (message.thinking ?? "") + event.text }
-          : message,
-      );
+      return updateStreaming(messages, (message) => ({
+        ...message,
+        thinking: (message.thinking ?? "") + event.text,
+      }));
     case "question":
-      return messages.map((message) =>
-        message.status === "streaming"
-          ? { ...message, question: { question: event.question, options: event.options } }
-          : message,
-      );
+      return updateStreaming(messages, (message) => ({
+        ...message,
+        question: { question: event.question, options: event.options },
+      }));
     case "completed":
-      return messages.map((message) =>
-        message.status === "streaming" ? normalizeMessage(event.assistantMessage) : message,
+      return updateStreaming(messages, (message) =>
+        keepLiveParts(message, normalizeMessage(event.assistantMessage)),
       );
     case "error":
-      return messages.map((message) =>
-        message.status === "streaming" ? { ...message, status: "failed" } : message,
-      );
+      return updateStreaming(messages, (message) => ({ ...message, status: "failed" }));
     default:
       return messages;
   }
@@ -230,7 +238,6 @@ export function codeFileName(language: string | undefined, index: number): strin
   return `snippet${index > 0 ? index + 1 : ""}.${ext}`;
 }
 
-/** `?id=` of the open chat. */
 /** `id` is the open chat; `artifact` is the document open in the side panel. */
 export const validateChatSearch = ({
   id,

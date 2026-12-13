@@ -77,7 +77,7 @@ public class ConversationController {
         return ResponseDto.success(null);
     }
 
-    /** Saves the message and streams the reply: message_started, delta*, completed, title, or error. */
+    /** Saves the message and streams the reply: message_started, delta*, revised (replaces the text so far), completed, title, or error. */
     @PostMapping(value = "/conversations/{id}/messages", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter send(
             @AuthenticationPrincipal AuthenticatedUser user,

@@ -64,15 +64,49 @@ class AgentConversationClientTest {
     // models
 
     @Test
-    void mapsModelsWithTheDefaultFirst() {
+    void mapsModelsInTheAgentsOrderAndFlagsTheDefault() {
         List<ModelResponse> models = client(HttpStatus.OK, MediaType.APPLICATION_JSON, MODELS).listModels(userId);
 
-        assertThat(models).extracting(ModelResponse::id).containsExactly("b", "a");
-        assertThat(models.get(0).name()).isEqualTo("Beta (y)");
-        assertThat(models.get(0).note()).isEqualTo("Default · y");
-        assertThat(models.get(1).note()).isEqualTo("x");
+        assertThat(models).extracting(ModelResponse::id).containsExactly("a", "b");
+        assertThat(models).extracting(ModelResponse::isDefault).containsExactly(false, true);
+        assertThat(models.get(1).name()).isEqualTo("Beta (y)");
+        assertThat(models.get(1).note()).isEqualTo("Default · y");
+        assertThat(models.get(0).note()).isEqualTo("x");
         assertThat(requests.get(0).url().getPath()).isEqualTo("/api/v1/chat/models");
         assertThat(requests.get(0).headers().getFirst("X-User-Id")).isEqualTo(userId.toString());
+    }
+
+    @Test
+    void eitherTheFlagOrTheDefaultIdMarksTheDefault() throws Exception {
+        JsonNode body = json.readTree(
+                "{\"default_id\":\"b\",\"models\":[{\"id\":\"a\",\"is_default\":true},{\"id\":\"b\"},{\"id\":\"c\"}]}");
+
+        assertThat(AgentConversationClient.toModels(body))
+                .extracting(ModelResponse::isDefault)
+                .containsExactly(true, true, false);
+    }
+
+    @Test
+    void aDescriptionReplacesTheProviderInTheNote() throws Exception {
+        JsonNode body = json.readTree("""
+                {"default_id":"a","models":[
+                  {"id":"a","provider":"x","description":"Best for code"},
+                  {"id":"b","provider":"y","description":"Fast"},
+                  {"id":"c","provider":"z","description":""},
+                  {"id":"d","provider":"w","description":null}]}
+                """);
+
+        assertThat(AgentConversationClient.toModels(body))
+                .extracting(ModelResponse::note)
+                .containsExactly("Default · Best for code", "Fast", "z", "w");
+    }
+
+    @Test
+    void aModelIsSerializedWithTheIsDefaultProperty() throws Exception {
+        String written = json.writeValueAsString(new ModelResponse("a", "Alpha", "x", true));
+
+        assertThat(json.readTree(written))
+                .isEqualTo(json.readTree("{\"id\":\"a\",\"name\":\"Alpha\",\"note\":\"x\",\"isDefault\":true}"));
     }
 
     @Test
@@ -135,6 +169,21 @@ class AgentConversationClientTest {
         assertThat(toolData.get(1)).containsEntry("ok", true).containsEntry("result", "42");
         assertThat(toolData.get(2)).containsEntry("kind", "step_progress").containsKey("progress");
         assertThat(deltas).containsExactly("42");
+    }
+
+    @Test
+    void streamReplyPassesARevisedAnswerOnInOrderAndSkipsAnEmptyOne() {
+        String body = sse(
+                event("delta", "{\"text\":\"draft\"}"),
+                event("revised", "{\"text\":\"\"}"),
+                event("revised", "{\"text\":\"better\"}"),
+                event("completed", "{\"run_id\":\"r\",\"finish_reason\":\"stop\"}"));
+        List<String> seen = new ArrayList<>();
+
+        client(HttpStatus.OK, MediaType.TEXT_EVENT_STREAM, body).streamReply(
+                reply(null), text -> seen.add("delta " + text), (name, data) -> seen.add(name + " " + data.get("text")));
+
+        assertThat(seen).containsExactly("delta draft", "revised better");
     }
 
     @Test
@@ -287,10 +336,10 @@ class AgentConversationClientTest {
     }
 
     @Test
-    void aWebReplyGetsNoKeepalives() {
+    void aWebReplyGetsTheKeepalivesToo() {
         String body = sse(": keepalive\n\n", event("completed", "{}"));
 
-        assertThat(eventsOf(reply(null), body)).isEmpty();
+        assertThat(eventsOf(reply(null), body)).containsExactly("keepalive{}");
     }
 
     @Test

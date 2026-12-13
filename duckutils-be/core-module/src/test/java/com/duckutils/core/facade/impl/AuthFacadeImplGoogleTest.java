@@ -4,9 +4,10 @@ import com.duckutils.common.dto.response.ResponseStatus;
 import com.duckutils.common.exceptions.ApiException;
 import com.duckutils.core.dto.auth.GoogleLoginRequest;
 import com.duckutils.core.dto.auth.TokenResponse;
-import com.duckutils.core.service.GoogleIdTokenVerifier;
-import com.duckutils.core.service.GoogleIdTokenVerifier.GoogleIdentity;
-import com.duckutils.core.service.GoogleIdTokenVerifier.InvalidGoogleTokenException;
+import com.duckutils.core.service.GoogleAccessTokenVerifier;
+import com.duckutils.core.service.GoogleAccessTokenVerifier.GoogleIdentity;
+import com.duckutils.core.service.GoogleAccessTokenVerifier.GoogleUnavailableException;
+import com.duckutils.core.service.GoogleAccessTokenVerifier.InvalidGoogleTokenException;
 import com.duckutils.core.service.JwtService;
 import com.duckutils.usermanagement.entities.Role;
 import com.duckutils.usermanagement.entities.User;
@@ -47,18 +48,18 @@ class AuthFacadeImplGoogleTest {
     @Mock PasswordEncoder passwordEncoder;
     @Mock JwtService jwt;
     @Mock AuthenticationManager authenticationManager;
-    @Mock GoogleIdTokenVerifier google;
+    @Mock GoogleAccessTokenVerifier google;
 
     AuthFacadeImpl facade;
     final GoogleIdentity identity = new GoogleIdentity(
             "sub-1", "ann@example.com", "Ann", "Lee", "https://lh3.example/photo.png");
-    final GoogleLoginRequest request = new GoogleLoginRequest("id-token");
+    final GoogleLoginRequest request = new GoogleLoginRequest("access-token");
 
     @BeforeEach
     void setUp() {
         facade = new AuthFacadeImpl(users, roles, refreshTokens, passwordEncoder, jwt, authenticationManager, google);
         when(google.isConfigured()).thenReturn(true);
-        when(google.verify("id-token")).thenReturn(identity);
+        when(google.verify("access-token")).thenReturn(identity);
         when(jwt.generateAccessToken(any())).thenReturn("access");
         when(jwt.generateRefreshToken(any())).thenReturn("refresh");
         when(jwt.getExpiration()).thenReturn(86_400_000L);
@@ -165,7 +166,7 @@ class AuthFacadeImplGoogleTest {
 
     @Test
     void anInvalidTokenIsA401WithAGenericMessage() {
-        when(google.verify("id-token")).thenThrow(new InvalidGoogleTokenException("wrong audience", null));
+        when(google.verify("access-token")).thenThrow(new InvalidGoogleTokenException("wrong audience"));
 
         assertThatThrownBy(() -> facade.loginWithGoogle(request))
                 .isInstanceOfSatisfying(ApiException.class, e -> {
@@ -173,6 +174,17 @@ class AuthFacadeImplGoogleTest {
                     assertThat(e.getMessage()).isEqualTo("Google sign-in failed").doesNotContain("audience");
                 });
         verify(users, never()).saveAndFlush(any(User.class));
+    }
+
+    @Test
+    void googleOutOfReachIsA503NotAFailedSignIn() {
+        when(google.verify("access-token")).thenThrow(new GoogleUnavailableException("tokeninfo answered 500"));
+
+        assertThatThrownBy(() -> facade.loginWithGoogle(request))
+                .isInstanceOfSatisfying(ApiException.class,
+                        e -> assertThat(e.getResponseStatus()).isEqualTo(ResponseStatus.SERVICE_UNAVAILABLE));
+        verify(users, never()).saveAndFlush(any(User.class));
+        verify(refreshTokens, never()).save(any());
     }
 
     @Test

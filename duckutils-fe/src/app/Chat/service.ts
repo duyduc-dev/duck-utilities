@@ -1,9 +1,38 @@
+import type { ArtifactRef } from "@/api/artifacts/models";
+import type { ChatModel } from "@/api/chat/models";
+import type { AssistantEdit } from "@/containers/ArtifactView/models";
+import { sayError } from "@/utilities/errorText";
+
 /** Runs a task and returns its error message, or an empty string when it worked. */
 export async function failureOf(task: () => Promise<void>): Promise<string> {
   try {
     await task();
     return "";
   } catch (error) {
-    return error instanceof Error ? error.message : "Could not send the message.";
+    return sayError(error);
   }
+}
+
+/** The model to use: the one the user picked, else the default, else the first. */
+export function pickModel(models: ChatModel[], storedId: string | null) {
+  return (
+    models.find((model) => model.id === storedId) ??
+    models.find((model) => model.isDefault) ??
+    models[0]
+  );
+}
+
+/** What Undo takes back after the assistant changed a document from `versionBefore`. */
+export function buildAssistantEdit(
+  previous: AssistantEdit | null,
+  artifact: ArtifactRef,
+  versionBefore: number,
+): AssistantEdit {
+  // changed twice in one reply is one change to undo: it goes back to where the reply started
+  const continued = previous?.artifactId === artifact.id && previous.versionAfter === versionBefore;
+  return {
+    artifactId: artifact.id,
+    versionBefore: continued ? previous.versionBefore : versionBefore,
+    versionAfter: artifact.version,
+  };
 }

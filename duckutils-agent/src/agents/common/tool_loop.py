@@ -2,16 +2,15 @@
 
 import asyncio
 import json
-from collections.abc import AsyncIterator
 
-from langchain_anthropic import StreamChunkTimeoutError
 from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import BaseMessage, BaseMessageChunk, HumanMessage, ToolMessage
-from langchain_core.runnables import Runnable, RunnableConfig
+from langchain_core.messages import BaseMessage, HumanMessage, ToolMessage
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 
 from src.agents.common.llm import message_text, thinking_text
 from src.agents.common.progress import get_emit
+from src.agents.common.retry import invoke_model, stream_model
 from src.core.events import EventType
 from src.core.exceptions import ToolFailedError
 from src.core.logging import get_logger
@@ -53,30 +52,20 @@ async def _call_tool(
         return f"Error while running tool {name}: {error}", False, []
 
 
-async def _stream(runnable: Runnable, messages: list[BaseMessage]) -> AsyncIterator[BaseMessageChunk]:
-    """The chunks of one model call. A call that goes silent before its first chunk is made once more."""
-    arrived = False
-    try:
-        async for chunk in runnable.astream(messages):
-            arrived = True
-            yield chunk
-    except StreamChunkTimeoutError as exc:
-        if arrived:
-            raise
-        logger.warning("model_stream_timeout_retry", error=str(exc))
-        async for chunk in runnable.astream(messages):
-            yield chunk
-
-
-async def _invoke(runnable: Runnable, messages: list[BaseMessage]) -> BaseMessage:
-    """`_stream` for a call whose text is not sent on as it arrives."""
-    try:
-        return await runnable.ainvoke(messages)
-    except StreamChunkTimeoutError as exc:
-        if exc.chunks_received:
-            raise
-        logger.warning("model_stream_timeout_retry", error=str(exc))
-        return await runnable.ainvoke(messages)
+def _batches(calls: list[dict], tool_map: dict[str, BaseTool]) -> list[list[dict]]:
+    """The calls of one round in the order to run them. Those of tools marked `parallel` form one
+    batch, run at the same time where the first of them stands; every other call is its own batch."""
+    batches: list[list[dict]] = []
+    parallel: list[dict] = []
+    for call in calls:
+        tool = tool_map.get(call["name"])
+        if not (tool and (tool.metadata or {}).get("parallel")):
+            batches.append([call])
+            continue
+        if not parallel:
+            batches.append(parallel)
+        parallel.append(call)
+    return batches
 
 
 async def run_tool_loop(
@@ -87,7 +76,6 @@ async def run_tool_loop(
     config: RunnableConfig,
     step_id: str,
     max_iterations: int = 6,
-    stream_forced_answer: bool = False,
 ) -> str:
     """Return the model's final answer and emit token/tool_call/tool_result events."""
     emit = get_emit(config)
@@ -96,18 +84,26 @@ async def run_tool_loop(
     runnable = llm.bind_tools(tools) if tools else llm
     messages = list(messages)
     asked_again = False
+    # without it (a subagent) nothing reaches the client, so a failed call can always be made again
+    has_client = bool((config.get("configurable") or {}).get("emit"))
+    streamed = ""
+
+    def send(chunk) -> bool:
+        nonlocal streamed
+        if not has_client:
+            return False
+        reasoning = thinking_text(chunk.content)
+        if reasoning:
+            emit(EventType.THINKING, step_id=step_id, text=reasoning)
+        text = message_text(chunk.content)
+        if text:
+            streamed += text
+            emit(EventType.TOKEN, step_id=step_id, text=text)
+        return bool(reasoning or text)
+
     for _ in range(max_iterations):
-        ai = None
         streamed = ""
-        async for chunk in _stream(runnable, messages):
-            ai = chunk if ai is None else ai + chunk
-            reasoning = thinking_text(chunk.content)
-            if reasoning:
-                emit(EventType.THINKING, step_id=step_id, text=reasoning)
-            text = message_text(chunk.content)
-            if text:
-                streamed += text
-                emit(EventType.TOKEN, step_id=step_id, text=text)
+        ai = await stream_model(runnable, messages, send)
         if ai is None:
             return ""
         calls = getattr(ai, "tool_calls", None) or []
@@ -124,39 +120,42 @@ async def run_tool_loop(
             return answer
         messages.append(ai)
         seen_images: list[dict] = []
-        for call in calls:
-            emit(
-                EventType.TOOL_CALL,
-                step_id=step_id,
-                tool=call["name"],
-                args=call["args"],
-            )
-            output, ok, images = await _call_tool(
-                tool_map.get(call["name"]),
-                call["name"],
-                call["args"],
-                timeout,
-            )
-            emit(
-                EventType.TOOL_RESULT,
-                step_id=step_id,
-                tool=call["name"],
-                ok=ok,
-                result=output[:_RESULT_PREVIEW],
-            )
-            messages.append(
-                ToolMessage(
-                    content=output,
-                    tool_call_id=call["id"],
-                    name=call["name"],
+        for batch in _batches(calls, tool_map):
+            for call in batch:
+                emit(
+                    EventType.TOOL_CALL,
+                    step_id=step_id,
+                    tool=call["name"],
+                    args=call["args"],
+                )
+            results = await asyncio.gather(
+                *(
+                    _call_tool(tool_map.get(call["name"]), call["name"], call["args"], timeout)
+                    for call in batch
                 )
             )
-            seen_images.extend(images)
+            # in the order of the calls, so a client can match each result to its call
+            for call, (output, ok, images) in zip(batch, results):
+                emit(
+                    EventType.TOOL_RESULT,
+                    step_id=step_id,
+                    tool=call["name"],
+                    ok=ok,
+                    result=output[:_RESULT_PREVIEW],
+                )
+                messages.append(
+                    ToolMessage(
+                        content=output,
+                        tool_call_id=call["id"],
+                        name=call["name"],
+                    )
+                )
+                seen_images.extend(images)
 
-            # a tool that waits for the user (ask_user) ends the reply: the answer comes next turn
-            tool = tool_map.get(call["name"])
-            if ok and tool and (tool.metadata or {}).get("ends_turn"):
-                return ""
+                # a tool that waits for the user (ask_user) ends the reply: the answer comes next turn
+                tool = tool_map.get(call["name"])
+                if ok and tool and (tool.metadata or {}).get("ends_turn"):
+                    return ""
 
         # the pictures come after every tool result of the round: a tool call must be answered
         # by its result right away, before anything else
@@ -184,8 +183,8 @@ async def run_tool_loop(
             "Stop calling tools. Synthesize the final answer from the information collected."
         )
     )
-    final = await _invoke(runnable, messages)  # same tools, or the earlier calls are not accepted
+    final = await invoke_model(runnable, messages)  # same tools, or the earlier calls are not accepted
     answer = message_text(final.content)
-    if stream_forced_answer and answer:  # not streamed above, so the client has not seen it
+    if has_client and answer:  # not streamed above, so the client has not seen it
         emit(EventType.TOKEN, step_id=step_id, text=answer)
     return answer

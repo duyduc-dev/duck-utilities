@@ -17,7 +17,9 @@ from src.agents.common.deps import AppDeps
 from src.api import deps as api_deps
 from src.api.routes import conversations
 from src.api.schemas import ChatRequest
+from src.core.config import get_settings
 from src.llm.catalog import ModelCatalog, ModelInfo
+from src.llm.fcc_admin import FccAdminClient
 from src.llm.providers.free_claude_code import FreeClaudeCodeProvider
 from src.llm.types import ChatCompletionRequest, ChatMessage, ModelConfig, ModelProvider
 from src.models import JobStatus
@@ -97,7 +99,7 @@ def make_service(monkeypatch, provider, recorder):
 
     monkeypatch.setattr(run_module.JobRecorder, "start", start)
     deps = AppDeps(
-        settings=SimpleNamespace(chat_tool_names=[], tool_timeout_seconds=30),
+        settings=SimpleNamespace(chat_tool_names=[], tool_timeout_seconds=30, chat_review_enabled=False),
         llm=FakeLLM(provider),
     )
     return ChatRunService(deps, SimpleNamespace(tool_timeout_seconds=30))
@@ -252,11 +254,115 @@ def test_the_system_prompt_sets_the_identity_and_leads_the_request():
     assert "Today is " in first.content
 
 
+def fcc_catalog(monkeypatch, set_keys):
+    """The catalog of the settings, with `set_keys` (a set, changeable) as what fcc has set."""
+    for name in ("llm_fallback_provider", "llm_fallback_model", "llm_fallback_api_key"):
+        monkeypatch.setattr(get_settings(), name, None)
+
+    async def read(self):
+        return set(set_keys)
+
+    monkeypatch.setattr(FccAdminClient, "set_model_keys", read)
+    return ModelCatalog.from_settings()
+
+
+def test_the_user_picks_from_the_models_fcc_has_set(monkeypatch):
+    llm = FakeLLM(FakeProvider())
+    llm.catalog = fcc_catalog(monkeypatch, {"MODEL_FABLE", "MODEL_OPUS", "MODEL_HAIKU"})
+
+    result = asyncio.run(ChatReplyService(llm).models())
+
+    assert result["default_id"] == "duckutils-sonnet"
+    assert [(m["id"], m["name"], m["display_name"], m["provider"]) for m in result["models"]] == [
+        ("duckutils-fable", "duckutils-fable", "Duck Max", ""),
+        ("duckutils-opus", "duckutils-opus", "Duck Pro", ""),
+        ("duckutils-sonnet", "duckutils-sonnet", "Duck", ""),
+        ("duckutils-haiku", "duckutils-haiku", "Duck Mini", ""),
+    ]
+    # Duck is the default although it is not the first
+    assert [m["id"] for m in result["models"] if m["is_default"]] == ["duckutils-sonnet"]
+    assert [m["description"] for m in result["models"]] == [
+        "Strongest · hardest problems and deep analysis",
+        "Very strong · complex tasks, code and long documents",
+        "Balanced · everyday questions and study",
+        "Light and fast · quick, simple questions",
+    ]
+    assert asyncio.run(llm.catalog.resolve()).id == "duckutils-sonnet"
+    assert asyncio.run(llm.catalog.for_run()).get().id == "duckutils-sonnet"
+    assert asyncio.run(llm.catalog.resolve("duckutils-opus")).id == "duckutils-opus"
+
+
+def test_a_model_fcc_has_not_set_is_not_offered_and_a_stored_id_of_it_means_the_default(monkeypatch):
+    catalog = fcc_catalog(monkeypatch, {"MODEL_OPUS"})
+
+    assert [m.id for m in asyncio.run(catalog.models())] == ["duckutils-opus", "duckutils-sonnet"]
+    for stored in ("duckutils-haiku", "free-claude-code-default"):
+        assert asyncio.run(catalog.resolve(stored)).id == "duckutils-sonnet"
+        assert asyncio.run(catalog.for_run(stored)).get().id == "duckutils-sonnet"
+    for unknown in (catalog.resolve("nope"), catalog.for_run("nope")):
+        with pytest.raises(ValueError):
+            asyncio.run(unknown)
+
+
+def test_the_model_list_is_read_again_after_a_minute(monkeypatch):
+    set_keys, now = set(), [1000.0]
+    catalog = fcc_catalog(monkeypatch, set_keys)
+    monkeypatch.setattr("src.llm.catalog.time.monotonic", lambda: now[0])
+
+    async def ids():
+        return [m.id for m in await catalog.models()]
+
+    assert asyncio.run(ids()) == ["duckutils-sonnet"]
+    set_keys.add("MODEL_HAIKU")
+    now[0] += 59
+    assert asyncio.run(ids()) == ["duckutils-sonnet"]
+    now[0] += 2
+    assert asyncio.run(ids()) == ["duckutils-sonnet", "duckutils-haiku"]
+
+
+def fcc_admin(handler):
+    return FccAdminClient("http://fcc:9001/", transport=httpx.MockTransport(handler))
+
+
+def test_only_the_model_overrides_with_a_value_are_read_from_the_fcc_config():
+    def handler(request):
+        assert str(request.url) == "http://fcc:9001/admin/api/config"
+        fields = [
+            {"key": "MODEL_OPUS", "value": "a/real-model"},
+            {"key": "MODEL_FABLE", "value": "  "},
+            {"key": "MODEL_HAIKU", "value": None},
+            {"key": "SOME_API_KEY", "value": "secret"},
+        ]
+        return httpx.Response(200, json={"fields": fields})
+
+    assert asyncio.run(fcc_admin(handler).set_model_keys()) == {"MODEL_OPUS"}
+
+
+def unreachable(request):
+    raise httpx.ConnectTimeout("no answer", request=request)
+
+
+@pytest.mark.parametrize(
+    "handler",
+    [
+        unreachable,
+        lambda request: httpx.Response(500, json={"fields": []}),
+        lambda request: httpx.Response(200, text="<html>"),
+        lambda request: httpx.Response(200, json={"fields": None}),
+        lambda request: httpx.Response(200, json=["junk"]),
+    ],
+)
+def test_an_fcc_config_that_cannot_be_read_offers_no_override(handler, caplog):
+    assert asyncio.run(fcc_admin(handler).set_model_keys()) == set()
+    assert "Cannot read the free-claude-code config" in caplog.text
+
+
 def test_models_mark_the_default():
     replies = ChatReplyService(FakeLLM(FakeProvider()))
     result = asyncio.run(replies.models())
     assert result["default_id"] == "m1"
     assert [(m["id"], m["is_default"]) for m in result["models"]] == [("m1", True), ("m2", False)]
+    assert [m["description"] for m in result["models"]] == ["", ""]  # only our own models have one
     assert "api_key" not in json.dumps(result)
 
 

@@ -50,6 +50,9 @@ pub struct Model {
     pub name: String,
     #[serde(default)]
     pub note: Option<String>,
+    /// The list is ordered by strength, so the default need not come first.
+    #[serde(default, rename = "isDefault")]
+    pub is_default: bool,
 }
 
 /// Conversation text in the order returned by the backend.

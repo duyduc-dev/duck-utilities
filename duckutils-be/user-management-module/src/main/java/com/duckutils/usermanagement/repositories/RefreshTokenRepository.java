@@ -27,6 +27,9 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID
 
     List<RefreshToken> findByUserId(UUID userId);
 
+    /** The tokens a refresh with the token {@code id} gave out. */
+    List<RefreshToken> findByRotatedFrom(UUID id);
+
     @Modifying
     @Transactional
     @Query("UPDATE RefreshToken rt SET rt.revokedAt = :now WHERE rt.user.id = :userId AND rt.revokedAt IS NULL")

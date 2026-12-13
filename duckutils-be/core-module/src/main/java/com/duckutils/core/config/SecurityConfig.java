@@ -46,8 +46,11 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .authorizeHttpRequests(auth -> auth
-                        // The second pass of a request that streamed (SSE) has no login of its own
-                        .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
+                        // The second pass of a request that streamed (SSE), and the container's error page of a
+                        // request that was already let in, have no login of their own: refusing them would write a
+                        // 401 over the real answer. A client cannot make these dispatches; asking for /error
+                        // directly is a normal request and needs a login
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/auth/register",

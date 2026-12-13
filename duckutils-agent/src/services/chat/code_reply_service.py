@@ -86,7 +86,6 @@ class CodeReplyService(ChatReplyService):
                 config=config,
                 step_id=step_id,
                 max_iterations=self.settings.code_max_tool_rounds,
-                stream_forced_answer=True,
             )
 
         if not self.settings.chat_thinking_budget_tokens:

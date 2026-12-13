@@ -74,7 +74,7 @@ public class AgentConversationClient implements ConversationAgent {
         }
     }
 
-    /** The default model comes first; its note says so. */
+    /** Keeps the agent's order; the default model is flagged and its note says so. */
     static List<ModelResponse> toModels(JsonNode body) {
         if (body == null) {
             return List.of();
@@ -92,13 +92,10 @@ public class AgentConversationClient implements ConversationAgent {
                 name = text(model, "name");
             }
             String provider = text(model, "provider");
-            String note = isDefault ? ("Default" + (provider.isEmpty() ? "" : " · " + provider)) : provider;
-            ModelResponse response = new ModelResponse(id, name.isEmpty() ? id : name, note);
-            if (isDefault) {
-                models.add(0, response);
-            } else {
-                models.add(response);
-            }
+            String description = text(model, "description");
+            String detail = description.isEmpty() ? provider : description;
+            String note = isDefault ? ("Default" + (detail.isEmpty() ? "" : " · " + detail)) : detail;
+            models.add(new ModelResponse(id, name.isEmpty() ? id : name, note, isDefault));
         }
         return models;
     }
@@ -170,8 +167,8 @@ public class AgentConversationClient implements ConversationAgent {
     ) {
         String name = event.event();
         if (name == null || event.data() == null) {
-            // a keepalive comment: passed on only to a command line client, which waits while its tools run
-            if (event.comment() != null && !clientTools.isEmpty()) {
+            // a keepalive comment: passed on, so a proxy does not cut a stream that is silent while tools run
+            if (event.comment() != null) {
                 onToolEvent.accept(ReplyEventSink.KEEPALIVE, Map.of());
             }
             return;
@@ -181,6 +178,13 @@ public class AgentConversationClient implements ConversationAgent {
                 String text = text(parse(event.data()), "text");
                 if (!text.isEmpty()) {
                     onDelta.accept(text);
+                }
+            }
+            case "revised" -> {
+                // an empty one is skipped, so a bad event cannot wipe the answer
+                String text = text(parse(event.data()), "text");
+                if (!text.isEmpty()) {
+                    onToolEvent.accept(ReplyEventSink.REVISED, Map.of("text", text));
                 }
             }
             case "tool_call", "tool_result", "tool_step", "file", "artifact", "question", "thinking" -> onToolEvent.accept(

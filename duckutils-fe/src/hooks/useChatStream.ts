@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { stopChat, streamMessage, streamRegenerate } from "@/api/chat";
+import { getChat, stopChat, streamMessage, streamRegenerate } from "@/api/chat";
 import type { ArtifactRef } from "@/api/artifacts/models";
 import type {
   Attachment,
@@ -9,6 +9,7 @@ import type {
   ChatMessage,
   SendMessageRequest,
 } from "@/api/chat/models";
+import { useAuthStore } from "@/hooks/useAuthStore";
 import { ApiError } from "@/lib/http";
 import {
   artifactKey,
@@ -25,6 +26,9 @@ import {
   pendingMessage,
   settle,
 } from "@/utilities/chat";
+import { saveDraft } from "@/utilities/draft";
+import { isRefusal, RECONNECTING, sayError, UNFINISHED } from "@/utilities/errorText";
+import { findReply, followReply, type Sent } from "@/utilities/streamRecovery";
 
 export interface SendInput extends SendMessageRequest {
   /** Shown at once, before the server confirms the message. */
@@ -32,8 +36,14 @@ export interface SendInput extends SendMessageRequest {
 }
 
 const STOP_GRACE_MS = 3000;
+/** Back on the page, how long a stream may stay silent before the saved chat is read instead. */
+const SILENCE_MS = 8000;
+/** A shorter absence does not break a connection. */
+const AWAY_MS = 3000;
 
 const isAbort = (error: unknown) => error instanceof DOMException && error.name === "AbortError";
+
+const accessToken = () => useAuthStore.getState().tokens?.accessToken;
 
 /** Reads the stream to its end; resolves to the failure, or null when it ended or was aborted. */
 async function consume(
@@ -48,11 +58,54 @@ async function consume(
   }
 }
 
+/** One request for a reply. */
+interface Request {
+  chatId: string;
+  begin: (messages: ChatMessage[]) => ChatMessage[];
+  open: (signal: AbortSignal) => AsyncGenerator<ChatEvent>;
+  /** The text of the user's message; none for a regeneration. */
+  content?: string;
+  modelId?: string;
+  /** Already a regeneration made to recover: there is no second one. */
+  recovering?: boolean;
+}
+
+/** What is being received now. */
+interface Live {
+  chatId: string;
+  sent: Sent;
+  stream: AbortController;
+  lastEventAt: number;
+}
+
+/** Whether the server is done with the reply being received; false while it cannot be asked. */
+async function isOverOnServer({ chatId, sent }: Live) {
+  try {
+    const reply = findReply(await getChat(chatId), sent);
+    return !!reply && reply.status !== "running";
+  } catch {
+    return false;
+  }
+}
+
+/** The request that writes one reply again, in its place. */
+function regenerationOf(chatId: string, replyId: string, modelId: string | undefined): Request {
+  return {
+    chatId,
+    modelId,
+    begin: (messages) => [
+      ...messagesBefore(messages, replyId),
+      pendingMessage(PENDING_ASSISTANT_ID, "assistant", ""),
+    ],
+    open: (signal) => streamRegenerate(chatId, replyId, modelId, signal),
+  };
+}
+
 /**
  * The reply that is arriving. Events are written into the chat's query cache, so the
- * conversation renders from one place; when the stream ends the server's copy replaces it.
- */
-/**
+ * conversation renders from one place; when the stream ends the server's copy replaces it. A stream that
+ * breaks is not an error by itself: the server goes on writing, so the saved reply is followed instead.
+ *
  * `openChatId` is the chat on screen; none while a new chat is being created. `onArtifact` is called when
  * the assistant makes or changes a document, but only while its chat is the one on screen.
  */
@@ -72,8 +125,13 @@ export function useChatStream(
 
   const controller = useRef<AbortController | null>(null);
   const activeChat = useRef<string | null>(null);
+  const live = useRef<Live | null>(null);
+  /** The run the user stopped: its stream ending early is what they asked for. */
+  const stopped = useRef<AbortController | null>(null);
   const [streamingChatId, setStreamingChatId] = useState<string | null>(null);
   const [error, setError] = useState("");
+  /** Set with an error when the message never reached the server, so it can be sent again. */
+  const [retry, setRetry] = useState<(() => void) | null>(null);
 
   const edit = (chatId: string, change: (messages: ChatMessage[]) => ChatMessage[]) =>
     queryClient.setQueryData<Chat>(
@@ -89,8 +147,6 @@ export function useChatStream(
         return { id: chatId, title: event.title, messages: [] };
       });
       void queryClient.invalidateQueries({ queryKey: LIST_KEY });
-    } else if (event.type === "error") {
-      setError(event.message);
     } else if (event.type === "artifact") {
       // a new document belongs in the library, whichever chat made it
       void queryClient.invalidateQueries({ queryKey: ARTIFACT_LIST_KEY });
@@ -106,23 +162,67 @@ export function useChatStream(
     if (event.type === "completed" && activeChat.current === chatId) setStreamingChatId(null);
   };
 
-  const run = async (
-    chatId: string,
-    begin: (messages: ChatMessage[]) => ChatMessage[],
-    open: (signal: AbortSignal) => AsyncGenerator<ChatEvent>,
-  ) => {
+  const offerSendAgain = (request: Request, sent: Sent) =>
+    setRetry(() => () => void sendAgain(request, sent));
+
+  const run = async (request: Request): Promise<void> => {
+    const { chatId, begin, open, content, modelId, recovering } = request;
     controller.current?.abort();
     const mine = new AbortController();
     controller.current = mine;
     activeChat.current = chatId;
     setError("");
+    setRetry(null);
     setStreamingChatId(chatId);
+    const known = queryClient.getQueryData<Chat>(chatKey(chatId))?.messages ?? [];
+    const sent: Sent = { knownIds: new Set(known.map((message) => message.id)), content };
     edit(chatId, begin);
-    const failure = await consume(open(mine.signal), (event) => handle(chatId, event));
-    if (failure) {
-      setError(failure instanceof ApiError ? failure.message : "The reply was interrupted.");
-      edit(chatId, (messages) => settle(messages, "failed"));
+
+    // the stream can be given up on its own, to read the saved chat instead
+    const stream = new AbortController();
+    mine.signal.addEventListener("abort", () => stream.abort());
+    const current: Live = { chatId, sent, stream, lastEventAt: 0 };
+    live.current = current;
+
+    let token = accessToken();
+    let completed = false;
+    let serverFailed = false;
+    const failure = await consume(open(stream.signal), (event) => {
+      // the token the stream was opened with: opening it may have refreshed an older one
+      if (!sent.replyId) token = accessToken();
+      current.lastEventAt = Date.now();
+      if (event.type === "message_started") {
+        sent.replyId = event.assistantMessageId;
+        if (content !== undefined) saveDraft("unsent", "");
+      }
+      if (event.type === "completed") completed = true;
+      if (event.type === "error") serverFailed = true;
+      handle(chatId, event);
+    });
+    if (live.current === current) live.current = null;
+
+    if (!mine.signal.aborted && stopped.current !== mine && !completed) {
+      if (serverFailed) {
+        setError(UNFINISHED);
+      } else if (failure && isRefusal(failure) && !sent.replyId && !isSignIn(failure)) {
+        // refused before anything happened
+        setError(sayError(failure));
+        edit(chatId, () => known);
+        // only "a reply is still being written" can pass on another try
+        if (content !== undefined && (failure as ApiError).httpStatus === 409) {
+          offerSendAgain(request, sent);
+        }
+      } else {
+        const again = await recover(
+          request,
+          sent,
+          mine,
+          () => token !== accessToken() || isSignIn(failure),
+        );
+        if (again) return run(again);
+      }
     }
+
     if (controller.current === mine) {
       controller.current = null;
       setStreamingChatId(null);
@@ -132,41 +232,126 @@ export function useChatStream(
     void queryClient.invalidateQueries({ queryKey: LIST_KEY });
     // sending links documents to the chat
     void queryClient.invalidateQueries({ queryKey: CHAT_ARTIFACTS_KEY });
+
+    /** Follows the saved reply. Returns the request to make when it has to be written again. */
+    async function recover(
+      original: Request,
+      asked: Sent,
+      owner: AbortController,
+      expired: () => boolean,
+    ): Promise<Request | null> {
+      const outcome = await followReply({
+        sent: asked,
+        signal: owner.signal,
+        load: () => getChat(chatId),
+        onChat: (chat) => queryClient.setQueryData<Chat>(chatKey(chatId), chat),
+        onOffline: (offline) => setError(offline ? RECONNECTING : ""),
+      });
+      if (owner.signal.aborted) return null;
+      if (!outcome) {
+        edit(chatId, (messages) => settle(messages, "failed"));
+        return null;
+      }
+
+      const { reply } = outcome;
+      if (!reply) {
+        // never taken by the server: offered again, not sent by itself
+        setError(
+          content === undefined ? UNFINISHED : "Your message was not sent. Check your connection.",
+        );
+        if (content !== undefined) offerSendAgain(original, asked);
+        return null;
+      }
+      if (content !== undefined) saveDraft("unsent", "");
+      if (reply.status === "completed") return null;
+      if (expired() && !recovering) {
+        return { ...regenerationOf(chatId, reply.id, modelId), recovering: true };
+      }
+      // stopped from somewhere else is not a failure
+      if (reply.status === "failed") setError(UNFINISHED);
+      return null;
+    }
+  };
+
+  /** Looks once more before sending: an earlier try may have reached the server after all. */
+  const sendAgain = async (request: Request, sent: Sent) => {
+    setError("");
+    setRetry(null);
+    try {
+      const chat = await getChat(request.chatId);
+      queryClient.setQueryData<Chat>(chatKey(request.chatId), chat);
+      if (findReply(chat, sent)) return;
+    } catch (failure) {
+      setError(sayError(failure));
+      offerSendAgain(request, sent);
+      return;
+    }
+    await run(request);
   };
 
   const send = (chatId: string, { attachments, ...body }: SendInput) =>
-    run(
+    run({
       chatId,
-      (messages) => [
+      content: body.content,
+      modelId: body.modelId,
+      begin: (messages) => [
         ...(body.editMessageId ? messagesBefore(messages, body.editMessageId) : messages),
         pendingMessage(PENDING_USER_ID, "user", body.content, attachments),
         pendingMessage(PENDING_ASSISTANT_ID, "assistant", ""),
       ],
-      (signal) => streamMessage(chatId, body, signal),
-    );
+      open: (signal) => streamMessage(chatId, body, signal),
+    });
 
   const regenerate = (chatId: string, assistantMessageId: string, modelId?: string) =>
-    run(
-      chatId,
-      (messages) => [
-        ...messagesBefore(messages, assistantMessageId),
-        pendingMessage(PENDING_ASSISTANT_ID, "assistant", ""),
-      ],
-      (signal) => streamRegenerate(chatId, assistantMessageId, modelId, signal),
-    );
+    run(regenerationOf(chatId, assistantMessageId, modelId));
 
   const stop = async (chatId: string) => {
     // The text so far is already shown; mark it, then ask the server to keep it as stopped.
     edit(chatId, (messages) => settle(messages, "stopped"));
+    const stopping = controller.current;
+    stopped.current = stopping;
+    // nothing is streaming while the saved reply is being followed: stop following at once
+    if (!live.current) stopping?.abort();
     try {
       await stopChat(chatId);
     } catch {
       // A reply that just ended cannot be stopped; the refetch below shows what was saved.
     }
     // The server ends the stream once it has saved the text; closing it here is only a fallback.
-    const stopping = controller.current;
     window.setTimeout(() => stopping?.abort(), STOP_GRACE_MS);
   };
+
+  // A phone that slept or switched apps can leave a stream that neither delivers nor fails.
+  useEffect(() => {
+    let hiddenAt = 0;
+    let timer: number | undefined;
+    const check = async () => {
+      const current = live.current;
+      if (!current) return;
+      const since = Date.now();
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (current.lastEventAt < since) current.stream.abort();
+      }, SILENCE_MS);
+      // the server is done with it, yet the stream has not said so
+      if ((await isOverOnServer(current)) && live.current === current) {
+        await new Promise((resolve) => window.setTimeout(resolve, 500));
+        if (live.current === current) current.stream.abort();
+      }
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === "hidden") hiddenAt = Date.now();
+      else if (hiddenAt && Date.now() - hiddenAt >= AWAY_MS) void check();
+    };
+    const handleOnline = () => void check();
+    document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("online", handleOnline);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("online", handleOnline);
+    };
+  }, []);
 
   // Opening another chat leaves the reply of the old one to finish on the server.
   useEffect(() => {
@@ -175,5 +360,12 @@ export function useChatStream(
 
   useEffect(() => () => controller.current?.abort(), []);
 
-  return { streamingChatId, error, send, regenerate, stop, clearError: () => setError("") };
+  const clearError = () => {
+    setError("");
+    setRetry(null);
+  };
+
+  return { streamingChatId, error, retry, send, regenerate, stop, clearError };
 }
+
+const isSignIn = (failure: unknown) => failure instanceof ApiError && failure.httpStatus === 401;

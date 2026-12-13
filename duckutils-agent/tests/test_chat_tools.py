@@ -1115,6 +1115,18 @@ def test_the_system_prompt_asks_for_detail_and_thinking_is_off_unless_set():
         assert tool in SYSTEM_PROMPT
 
 
+def test_interactive_widgets_are_taught_to_the_chat_but_not_to_code_mode():
+    from src.agents.chat.prompts.code import CODE_PROMPT
+    from src.agents.chat.prompts.system import SYSTEM_PROMPT
+
+    assert "<interactive_widgets>" in SYSTEM_PROMPT
+    assert "language is exactly html-widget" in SYSTEM_PROMPT
+    # the old blanket ban would contradict the widgets
+    assert "Do not output raw HTML unless asked" not in SYSTEM_PROMPT
+    # the terminal cannot render them
+    assert "html-widget" not in CODE_PROMPT
+
+
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 100
 
 

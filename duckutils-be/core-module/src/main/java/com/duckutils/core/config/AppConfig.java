@@ -24,7 +24,7 @@ public class AppConfig {
 
     @Data
     public static class GoogleConfig {
-        /** The OAuth Web client id the Google ID tokens are issued for; empty turns Google login off. */
+        /** The OAuth Web client id the Google access tokens must be issued for; empty turns Google login off. */
         private String clientId = "";
     }
 

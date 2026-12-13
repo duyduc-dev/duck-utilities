@@ -13,6 +13,7 @@ import { ChatListItem } from "@/containers/ChatList/ChatListItem";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useChats } from "@/queries/chat/list";
 import { groupChats } from "@/utilities/chat";
+import { sayError } from "@/utilities/errorText";
 
 /** The chats of the signed-in user, searchable and grouped by day. Hidden when the sidebar is icons only. */
 export function ChatList() {
@@ -22,11 +23,11 @@ export function ChatList() {
   const openId = useSearch({ strict: false, select: (s) => (s as { id?: string }).id });
   const navigate = useNavigate();
 
+  const sections = chats ? groupChats(chats) : [];
+
   const handleDeleted = (id: string) => {
     if (id === openId) void navigate({ to: "/chat", search: {} });
   };
-
-  const sections = chats ? groupChats(chats) : [];
 
   return (
     <SidebarGroup className="min-h-0 flex-1 group-data-[collapsible=icon]:hidden">
@@ -53,7 +54,7 @@ export function ChatList() {
         {isPending ? <Skeleton className="mt-2 h-16 w-full" aria-label="Loading chats" /> : null}
         {error ? (
           <p role="alert" className="px-2 py-3 text-destructive">
-            {error.message}
+            {sayError(error)}
           </p>
         ) : null}
         {chats?.length === 0 ? (
