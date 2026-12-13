@@ -10,7 +10,7 @@ export const DEFAULT_PAGE_SETTINGS: PageSettings = {
   marginRight: 20,
   pageWidth: "auto",
   justify: true,
-  indent: true,
+  indent: false,
 };
 
 export const FONT_SIZE = { min: 8, max: 32 };
@@ -61,7 +61,7 @@ export function pageSettingsOf(stored: Partial<PageSettings> | null | undefined)
     marginRight: margin("marginRight"),
     pageWidth: given.pageWidth === "a4" ? "a4" : "auto",
     justify: given.justify !== false,
-    indent: given.indent !== false,
+    indent: given.indent === true,
   };
 }
 
