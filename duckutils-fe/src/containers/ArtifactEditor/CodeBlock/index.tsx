@@ -17,7 +17,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/DropdownMenu";
 import { useCopy } from "@/hooks/useCopy";
-import { codeHighlightClasses, codeLanguages } from "./constants";
+import { codeHighlightClasses } from "@/utilities/codeHighlight";
+import { codeLanguages } from "./constants";
 import { useT } from "@/i18n";
 
 function LanguagePicker() {

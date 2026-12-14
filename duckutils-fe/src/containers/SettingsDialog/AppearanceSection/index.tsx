@@ -3,6 +3,7 @@ import { Language, setLanguage, useT } from "@/i18n";
 import type { Shows } from "../models";
 import { SettingRow } from "../SettingRow";
 import { Choice } from "./Choice";
+import type { AppLanguage } from "@/i18n/models";
 
 const THEMES = ["light", "dark", "system"] as const;
 const LANGUAGES = [Language.VI, Language.EN];
@@ -35,7 +36,7 @@ export function AppearanceSection({ shows }: { shows: Shows }) {
             label={t("settings:appearance.language")}
             value={language}
             options={LANGUAGES.map((value) => ({ value, text: t(`common:language.${value}`) }))}
-            onChange={(value) => setLanguage(value as Language)}
+            onChange={(value) => setLanguage(value as AppLanguage)}
           />
         </SettingRow>
       ) : null}

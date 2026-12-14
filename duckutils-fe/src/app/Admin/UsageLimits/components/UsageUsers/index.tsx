@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, lazy, Suspense } from "react";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { USAGE_PAGE_SIZE } from "@/api/admin";
 import { Button } from "@/components/Button";
@@ -9,8 +9,11 @@ import { useT } from "@/i18n";
 import { useUsageUsers } from "@/queries/admin/usage-users";
 import { messageText } from "@/utilities/message";
 import { Pager } from "@/app/Admin/components/Pager";
-import { limitLabel } from "../../service";
-import { ManageUsage } from "./ManageUsage";
+import { limitLabel } from "@/app/Admin/UsageLimits/service";
+
+const ManageUsage = lazy(() =>
+  import("./ManageUsage").then((module) => ({ default: module.ManageUsage })),
+);
 
 export function UsageUsers() {
   const { t, language } = useT();
@@ -112,7 +115,11 @@ export function UsageUsers() {
         </>
       ) : null}
 
-      {user ? <ManageUsage user={user} onClose={() => setManaged(null)} /> : null}
+      {user ? (
+        <Suspense fallback={null}>
+          <ManageUsage user={user} onClose={() => setManaged(null)} />
+        </Suspense>
+      ) : null}
     </section>
   );
 }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, lazy, Suspense } from "react";
 import { PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/Button";
 import { Skeleton } from "@/components/Skeleton";
@@ -10,10 +10,13 @@ import { useHashRoute } from "@/hashRoutes/useHashRoute";
 import { useT } from "@/i18n";
 import { useDocument } from "@/queries/memory/document";
 import { useRemoveDocument } from "@/queries/memory/remove-document";
-import { LoadError } from "../../LoadError";
+import { LoadError } from "@/containers/SettingsDialog/MemorySection/LoadError";
 import { updatedOn } from "../service";
-import { DocumentForm } from "./DocumentForm";
 import { History } from "./History";
+
+const DocumentForm = lazy(() =>
+  import("./DocumentForm").then((module) => ({ default: module.DocumentForm })),
+);
 
 export function DocumentView({ id }: { id: string }) {
   const { t, language } = useT();
@@ -31,7 +34,15 @@ export function DocumentView({ id }: { id: string }) {
   }
   const { title, description, content, updatedAt } = document.data;
 
-  if (editing) return <DocumentForm document={document.data} onDone={() => setEditing(false)} />;
+  if (editing) {
+    return (
+      <Suspense
+        fallback={<Skeleton className="my-4 h-40 w-full" aria-label={t("settings:loading")} />}
+      >
+        <DocumentForm document={document.data} onDone={() => setEditing(false)} />
+      </Suspense>
+    );
+  }
 
   function handleDelete() {
     openModal(ModalId.CONFIRM, {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, lazy, Suspense } from "react";
 import { Button } from "@/components/Button";
 import {
   Dialog,
@@ -13,7 +13,6 @@ import { useCreateArtifact } from "@/queries/artifacts/create";
 import { useFindArtifacts } from "@/queries/artifacts/list";
 import { useImportAttachments, useImportChats } from "@/queries/chat/import";
 import type { Message } from "@/utilities/message";
-import { ChatPicker } from "./ChatPicker";
 import { FileList } from "./FileList";
 import { FilesStep } from "./FilesStep";
 import { ImportReport } from "./ImportReport";
@@ -22,6 +21,11 @@ import { PickStep } from "./PickStep";
 import { addFiles, planFiles } from "./plan";
 import { createExportReader, runImport, type ExportReader } from "./service";
 import { createDocuments, createUploader } from "./uploads";
+import { Skeleton } from "@/components/Skeleton";
+
+const ChatPicker = lazy(() =>
+  import("./ChatPicker").then((module) => ({ default: module.ChatPicker })),
+);
 
 export default function ImportChatsDialog({ onClose }: BaseModalProps) {
   const { t } = useT();
@@ -192,13 +196,15 @@ export default function ImportChatsDialog({ onClose }: BaseModalProps) {
     );
   } else if (contents) {
     step = (
-      <ChatPicker
-        contents={contents}
-        selected={selected}
-        onSelect={setSelected}
-        onBack={() => setContents(null)}
-        onContinue={() => setOnFiles(true)}
-      />
+      <Suspense fallback={<Skeleton className="m-5 mt-0 h-64" />}>
+        <ChatPicker
+          contents={contents}
+          selected={selected}
+          onSelect={setSelected}
+          onBack={() => setContents(null)}
+          onContinue={() => setOnFiles(true)}
+        />
+      </Suspense>
     );
   } else {
     step = (

@@ -1,8 +1,13 @@
+import { lazy, Suspense } from "react";
 import type { PanelFile } from "@/app/Chat/models";
 import { ArtifactPicker } from "@/containers/ArtifactPicker";
 import { ArtifactView } from "@/containers/ArtifactView";
 import type { AssistantEdit } from "@/containers/ArtifactView/models";
-import { FilePanel } from "./FilePanel";
+import { Skeleton } from "@/components/Skeleton";
+
+const FilePanel = lazy(() =>
+  import("./FilePanel").then((module) => ({ default: module.FilePanel })),
+);
 
 interface SidePanelProps {
   chatId: string | undefined;
@@ -43,5 +48,9 @@ export function SidePanel({
       />
     );
   }
-  return codeFile ? <FilePanel file={codeFile} onClose={onClose} /> : null;
+  return codeFile ? (
+    <Suspense fallback={<Skeleton className="m-4 h-40" />}>
+      <FilePanel file={codeFile} onClose={onClose} />
+    </Suspense>
+  ) : null;
 }

@@ -1,13 +1,15 @@
+import dayjs from "@/lib/dayjs";
+import { formatDate } from "@/utilities/date";
+
 /** The time alone for today, with the date for any other day (and the year when it is not this one). */
-export function formatShort(date: Date, language: string, now = new Date()): string {
-  const time: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit" };
-  if (date.toDateString() === now.toDateString()) return date.toLocaleTimeString(language, time);
-  const year = date.getFullYear() === now.getFullYear() ? undefined : "numeric";
-  return date.toLocaleString(language, { ...time, day: "numeric", month: "short", year });
+export function formatShort(at: string, language: string, now = dayjs()): string {
+  const time = formatDate(at, "time", language);
+  if (now.isSame(at, "day")) return time;
+  return `${formatDate(at, now.isSame(at, "year") ? "day" : "date", language)}, ${time}`;
 }
 
-export const formatFull = (date: Date, language: string): string =>
-  date.toLocaleString(language, { dateStyle: "full", timeStyle: "medium" });
+export const formatFull = (at: string, language: string): string =>
+  formatDate(at, "full", language);
 
 /** "12s", "2m 5s", "1h 3m": whole seconds, at least one. */
 export function formatDuration(milliseconds: number, language: string): string {

@@ -1,3 +1,4 @@
+import { formatDate } from "@/utilities/date";
 import { useState } from "react";
 import { Button } from "@/components/Button";
 import { useT } from "@/i18n";
@@ -84,7 +85,7 @@ export function ChatPicker({ contents, selected, onSelect, onBack, onContinue }:
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{chat.title}</span>
                   <span className="block text-muted-foreground">
-                    {new Date(chat.updatedAt).toLocaleDateString(language)} ·{" "}
+                    {formatDate(chat.updatedAt, "numeric", language)} ·{" "}
                     {t("chat:import.messages", { count: chat.messages })}
                   </span>
                 </span>

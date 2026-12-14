@@ -31,5 +31,16 @@
   },
   "theme": {
     "toggle": "Toggle theme"
+  },
+  "tour": {
+    "next": "Next",
+    "previous": "Back",
+    "done": "Done",
+    "progress": "{{current}} of {{total}}"
+  },
+  "time": {
+    "hour": "Hour",
+    "minute": "Minute",
+    "period": "AM or PM"
   }
 }

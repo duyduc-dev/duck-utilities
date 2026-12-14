@@ -1,7 +1,7 @@
 import type { Artifact } from "@/api/artifacts/models";
 import { ApiError } from "@/lib/http";
 import type { SaveResult } from "./models";
-import type { Translate } from "@/i18n";
+import type { Translate } from "@/i18n/models";
 
 /** Runs one save and says how it ended, so the caller does not need a try/catch. */
 export async function runSave(save: () => Promise<Artifact>): Promise<SaveResult> {

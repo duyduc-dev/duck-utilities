@@ -121,9 +121,21 @@
     "useDefaults": "Return to defaults",
     "noResets": "No resets waiting to be used.",
     "remove": "Remove",
-    "scope": "Resets",
+    "scope": "Which limit",
     "expiresAt": "Expires",
     "count": "How many",
-    "give": "Give resets"
+    "removeOne": "Remove one",
+    "removeAll": "Remove all {{total}}",
+    "removeAllTitle": "Remove all {{total}} “{{name}}” resets?",
+    "removeAllBody": "The user can no longer use them. This cannot be undone.",
+    "more": "More actions for {{name}}",
+    "customDate": "Custom",
+    "fewer": "One fewer",
+    "additional": "One more",
+    "giveOne": "Give 1 reset",
+    "giveMany": "Give {{total}} resets",
+    "expiryDate": "Expiry date",
+    "expiryTime": "Expiry time",
+    "pastExpiry": "That time has passed. Pick one still to come."
   }
 }

@@ -1,6 +1,6 @@
 import type { HistoryText } from "@/containers/HistoryPanel";
 import { formatPages } from "@/utilities/jobs";
-import type { Translate } from "@/i18n";
+import type { Translate } from "@/i18n/models";
 import type { Conversion } from "@/api/pdfToWord/models";
 
 export const statusBadge = ({ status }: Conversion, t: Translate) =>

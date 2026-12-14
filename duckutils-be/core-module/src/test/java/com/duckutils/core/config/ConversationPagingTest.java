@@ -165,6 +165,15 @@ class ConversationPagingTest {
         assertThatThrownBy(() -> service.page(userId, null, null, 101)).isInstanceOf(ApiException.class);
     }
 
+    @Test
+    void theMigratedDatabaseTakesAResetOfAllAndRefusesAnUnknownScope() {
+        String insert = "insert into usage_resets (id, user_id, scope, expires_at) values (?, ?, ?, now())";
+
+        assertThat(jdbc.update(insert, UUID.randomUUID(), userId, "ALL")).isEqualTo(1);
+        assertThatThrownBy(() -> jdbc.update(insert, UUID.randomUUID(), userId, "MONTH"))
+                .hasMessageContaining("usage_resets_scope_check");
+    }
+
     private static String encode(String text) {
         return Base64.getUrlEncoder().encodeToString(text.getBytes());
     }

@@ -9,7 +9,7 @@ import { JobActions, type ActionTexts } from "@/containers/JobActions";
 import type { Job } from "@/api/jobs/models";
 import { useJob } from "@/queries/jobs/detail";
 import { useT } from "@/i18n";
-import type { Translate } from "@/i18n";
+import type { Translate } from "@/i18n/models";
 import { messageText } from "@/utilities/message";
 
 export interface JobDescription {

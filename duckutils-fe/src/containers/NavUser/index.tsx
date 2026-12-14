@@ -55,6 +55,7 @@ export function NavUser() {
         <DropdownMenu>
           <DropdownMenuTrigger
             render={<SidebarMenuButton size="lg" className="aria-expanded:bg-muted" />}
+            data-tour="userMenu"
           >
             <Avatar>
               {avatarUrl && <AvatarImage src={avatarUrl} alt={name} referrerPolicy="no-referrer" />}

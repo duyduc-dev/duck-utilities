@@ -1,4 +1,4 @@
-import type { Translate } from "@/i18n";
+import type { Translate } from "@/i18n/models";
 import type { SectionEntry, Shows } from "./models";
 
 /** Without case or accents, so "tai khoan" finds "Tài khoản". */

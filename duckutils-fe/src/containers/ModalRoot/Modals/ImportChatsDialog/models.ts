@@ -1,4 +1,4 @@
-import type { TextKey } from "@/i18n";
+import type { TextKey } from "@/i18n/models";
 import type { ReferencedFile } from "@/utilities/claudeExport";
 import type { Message } from "@/utilities/message";
 

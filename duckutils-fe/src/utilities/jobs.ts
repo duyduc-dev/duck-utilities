@@ -1,6 +1,15 @@
-import type { Translate, TextKey } from "@/i18n";
+import { formatDate } from "@/utilities/date";
+import dayjs from "@/lib/dayjs";
+import type { Translate, TextKey } from "@/i18n/models";
 import { ApiError } from "@/lib/http";
 import type { Job, JobStep, StepPages, StepState } from "@/api/jobs/models";
+import type { LanguageCode } from "@/utilities/models";
+
+/** The languages a document can be in; each is named by `jobs:language.<code>`. */
+export const LANGUAGE_CODES: LanguageCode[] = ["en", "vi", "ja", "zh", "ko", "fr", "de", "es"];
+
+const MAX_FILE_BYTES = 50 * 1024 * 1024;
+export const POLL_INTERVAL_MS = 2000;
 
 export const isActive = (job: Job) => job.status === "queued" || job.status === "running";
 
@@ -21,12 +30,10 @@ export function uploadMessage(error: Error): string {
 export const formatPages = (count: number, t: Translate) => t("jobs:pages", { count });
 
 export function formatDay(iso: string, t: Translate, language: string): string {
-  const date = new Date(iso);
-  const today = new Date();
-  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
-  if (date.toDateString() === today.toDateString()) return t("common:date.today");
-  if (date.toDateString() === yesterday.toDateString()) return t("common:date.yesterday");
-  return date.toLocaleDateString(language, { day: "numeric", month: "short", year: "numeric" });
+  const date = dayjs(iso);
+  if (date.isSame(dayjs(), "day")) return t("common:date.today");
+  if (date.isSame(dayjs().subtract(1, "day"), "day")) return t("common:date.yesterday");
+  return formatDate(iso, "date", language);
 }
 
 export function saveBlob(blob: Blob, fileName: string): void {
@@ -69,14 +76,7 @@ export function describeStep(
 export const validateJobSearch = ({ id }: Record<string, unknown>): { id?: string } =>
   typeof id === "string" || typeof id === "number" ? { id: String(id) } : {};
 
-/** The languages a document can be in; each is named by `jobs:language.<code>`. */
-export const LANGUAGE_CODES = ["en", "vi", "ja", "zh", "ko", "fr", "de", "es"] as const;
-
 export const languageName = (code: string, t: Translate) => {
   const known = LANGUAGE_CODES.find((item) => item === code);
   return known ? t(`jobs:language.${known}`) : code;
 };
-
-export const MAX_FILE_BYTES = 50 * 1024 * 1024;
-
-export const POLL_INTERVAL_MS = 2000;

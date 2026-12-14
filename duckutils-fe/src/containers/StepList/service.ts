@@ -1,5 +1,5 @@
 import type { Job, JobStep } from "@/api/jobs/models";
-import type { Translate } from "@/i18n";
+import type { Translate } from "@/i18n/models";
 import { isActive } from "@/utilities/jobs";
 
 const KNOWN_STEPS = [

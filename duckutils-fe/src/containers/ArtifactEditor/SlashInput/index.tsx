@@ -10,7 +10,7 @@ import { useImageUploader } from "../Image/upload";
 import { slashGroups, type SlashItem } from "./constants";
 import { insertBlock, insertInline } from "./service";
 import { useT } from "@/i18n";
-import type { TextKey, Translate } from "@/i18n";
+import type { TextKey, Translate } from "@/i18n/models";
 
 const TRIGGER = "/";
 

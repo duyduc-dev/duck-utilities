@@ -14,7 +14,7 @@ import { ReviewStatus } from "./ReviewStatus";
 import { Thinking } from "./Thinking";
 import { WritingIndicator } from "./WritingIndicator";
 import { useT } from "@/i18n";
-import type { TextKey } from "@/i18n";
+import type { TextKey } from "@/i18n/models";
 
 interface AssistantMessageProps {
   message: ChatMessage;

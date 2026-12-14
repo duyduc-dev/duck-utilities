@@ -296,10 +296,32 @@
     "resets": "Đặt lại lúc {{time}}",
     "wait": "Hãy đợi hạn mức đặt lại, hoặc liên hệ quản trị viên để được cấp thêm.",
     "contact": "Hãy liên hệ quản trị viên để được cấp thêm.",
-    "sessionReset": "Bạn còn một lượt đặt lại chưa dùng cho hạn mức 5 giờ.",
-    "weekReset": "Bạn còn một lượt đặt lại chưa dùng cho hạn mức tuần.",
     "view": "Xem mức sử dụng",
-    "dismiss": "Đóng cảnh báo hạn mức"
+    "dismiss": "Đóng cảnh báo hạn mức",
+    "offer": {
+      "used": "Đã dùng {{percent}}%.",
+      "expires": "Hết hạn {{time}}.",
+      "total": "Bạn có {{total}} lượt loại này; lượt hết hạn sớm nhất sẽ được dùng.",
+      "userOnly": "Chỉ người dùng mới dùng được.",
+      "use": "Dùng lượt đặt lại",
+      "show": "Chỉ cho tôi",
+      "session": {
+        "title": "Bạn có một lượt đặt lại cho hạn mức 5 giờ",
+        "done": "Xong. Mức dùng 5 giờ đã về 0.",
+        "next": "Khoảng 5 giờ mới bắt đầu từ tin nhắn tiếp theo."
+      },
+      "week": {
+        "title": "Bạn có một lượt đặt lại cho hạn mức tuần",
+        "done": "Xong. Mức dùng tuần đã về 0.",
+        "next": "Tuần mới bắt đầu từ tin nhắn tiếp theo."
+      },
+      "usedBoth": "Đã dùng: 5 giờ {{session}}%, tuần {{week}}%.",
+      "all": {
+        "title": "Bạn có một lượt đặt lại cả hai hạn mức",
+        "next": "Khoảng mới bắt đầu từ tin nhắn tiếp theo.",
+        "done": "Xong. Mức dùng 5 giờ và mức dùng tuần đã về 0."
+      }
+    }
   },
   "limit": {
     "session": "Bạn đã dùng hết hạn mức phiên 5 giờ.",

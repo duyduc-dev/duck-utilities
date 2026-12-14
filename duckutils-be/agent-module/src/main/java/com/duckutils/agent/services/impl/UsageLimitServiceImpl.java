@@ -10,6 +10,7 @@ import com.duckutils.agent.entities.UsageSettings;
 import com.duckutils.agent.entities.UsageUserLimit;
 import com.duckutils.agent.entities.UsageWindow;
 import com.duckutils.agent.entities.UsageWindowId;
+import com.duckutils.agent.enums.UsageResetScope;
 import com.duckutils.agent.enums.UsageScope;
 import com.duckutils.agent.repositories.UsageResetRepository;
 import com.duckutils.agent.repositories.UsageSettingsRepository;
@@ -94,8 +95,10 @@ public class UsageLimitServiceImpl implements UsageLimitService {
         if (resets.use(resetId, userId, Instant.now()) == 0) {
             throw new ResourceNotFoundException("Reset not found");
         }
-        UsageScope scope = resets.findById(resetId).orElseThrow().getScope();
-        windows.deleteById(new UsageWindowId(userId, scope));
+        UsageResetScope scope = resets.findById(resetId).orElseThrow().getScope();
+        for (UsageScope window : scope.windows()) {
+            windows.deleteById(new UsageWindowId(userId, window));
+        }
         return limits(userId);
     }
 

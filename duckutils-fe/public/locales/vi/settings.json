@@ -144,17 +144,74 @@
     "resets": "Lượt đặt lại hạn mức",
     "noResets": "Hiện chưa có lượt đặt lại nào. Khi có, lượt đó sẽ hiện ở đây cùng ngày hết hạn.",
     "scope": {
-      "session": "Đặt lại phiên",
-      "week": "Đặt lại tuần"
+      "session": "Phiên",
+      "week": "Tuần",
+      "all": "Tất cả"
     },
     "expires": "Hết hạn {{time}}",
     "use": "Dùng",
     "useTitle": {
       "session": "Đặt lại phiên hiện tại?",
-      "week": "Đặt lại tuần này?"
+      "week": "Đặt lại tuần này?",
+      "all": "Dùng lượt đặt lại cả hai hạn mức?"
     },
-    "useBody": "Mức đã dùng của khoảng đó trở về 0. Mỗi lượt đặt lại chỉ dùng được một lần.",
+    "useBody": "Mỗi lượt đặt lại chỉ dùng được một lần.",
     "refresh": "Làm mới mức sử dụng",
-    "updated": "Cập nhật lúc {{time}}"
+    "updated": "Cập nhật lúc {{time}}",
+    "clears": {
+      "session": "Chỉ xóa mức dùng 5 giờ; mức dùng tuần vẫn là {{percent}}%.",
+      "week": "Chỉ xóa mức dùng tuần; mức dùng 5 giờ vẫn là {{percent}}%.",
+      "all": "Xóa cả mức dùng 5 giờ và mức dùng tuần."
+    },
+    "clearsOnly": {
+      "session": "Chỉ xóa mức dùng 5 giờ; mức dùng tuần không đổi.",
+      "week": "Chỉ xóa mức dùng tuần; mức dùng 5 giờ không đổi."
+    },
+    "stillBlocked": {
+      "session": "Hạn mức tuần đã hết, nên lượt này không giúp bạn chat lại được.",
+      "week": "Hạn mức 5 giờ đã hết, nên lượt này chưa giúp bạn chat lại được."
+    },
+    "useBoth": {
+      "session": "Hạn mức tuần cũng đã hết: cần dùng cả lượt đặt lại tuần mới chat lại được.",
+      "week": "Hạn mức 5 giờ cũng đã hết: cần dùng cả lượt đặt lại 5 giờ mới chat lại được."
+    },
+    "useAll": {
+      "session": "Hạn mức tuần đã hết, nên riêng lượt này không giúp bạn chat lại; lượt đặt lại cả hai thì được.",
+      "week": "Hạn mức 5 giờ đã hết, nên riêng lượt này không giúp bạn chat lại; lượt đặt lại cả hai thì được."
+    },
+    "what": {
+      "session": "Chỉ xóa mức dùng 5 giờ.",
+      "week": "Chỉ xóa mức dùng tuần.",
+      "all": "Xóa cả mức dùng 5 giờ và mức dùng tuần."
+    },
+    "available": "Còn {{total}} lượt",
+    "now": "Hiện đã dùng {{percent}}%.",
+    "nowBoth": "Hiện tại: 5 giờ {{session}}%, tuần {{week}}%.",
+    "useOne": "Dùng 1 lượt",
+    "left": "Số lượt loại này còn lại sau đó: {{left}}."
+  },
+  "resetTour": {
+    "title": "Bạn có lượt đặt lại hạn mức",
+    "intro": "Lượt này có thể xóa mức đã dùng của {{limits}}.",
+    "limit": {
+      "session": "hạn mức 5 giờ",
+      "week": "hạn mức tuần"
+    },
+    "sidebar": "Nhấn Tiếp để mở menu.",
+    "menu": "Cài đặt nằm trong menu này, dưới tên của bạn. Nhấn Tiếp để mở mục Mức sử dụng.",
+    "usage": "Hạn mức và các lượt đặt lại nằm ở đây.",
+    "reset": {
+      "session": "Đặt lại hạn mức 5 giờ",
+      "week": "Đặt lại hạn mức tuần",
+      "all": "Đặt lại cả hai hạn mức"
+    },
+    "used": "Hiện đã dùng {{percent}}% hạn mức.",
+    "unlimited": "Hiện không đặt giới hạn.",
+    "expires": "Lượt này hết hạn {{time}}.",
+    "count": "Bạn có {{total}} lượt như vậy.",
+    "yours": "Lượt chỉ được dùng khi bạn nhấn Dùng và xác nhận; hướng dẫn không bao giờ làm thay.",
+    "usedBoth": "Hiện đã dùng {{session}}% hạn mức 5 giờ và {{week}}% hạn mức tuần.",
+    "useNow": "Đây là lượt nên dùng lúc này.",
+    "keepAll": "Nếu chỉ cần xóa một hạn mức, dùng lượt riêng của nó là đủ; giữ lượt này cho khi cần cả hai."
   }
 }

@@ -26,15 +26,6 @@ export type TourTarget = HeaderTarget | EditingTarget | "help";
 /** By account, the tours already shown. */
 export type Seen = Partial<Record<string, Partial<Record<SeenKind, boolean>>>>;
 
-/** The words on the tour's card. */
-export interface TourTexts {
-  next: string;
-  previous: string;
-  done: string;
-  close: string;
-  progress: string;
-}
-
 export interface ArtifactTourOptions {
   root: RefObject<HTMLDivElement | null>;
   /** The document is on screen. */

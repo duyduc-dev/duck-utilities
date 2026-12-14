@@ -1,6 +1,6 @@
 import type { ZodError } from "zod";
 import { ApiError } from "@/lib/http";
-import type { TextKey } from "@/i18n";
+import type { TextKey } from "@/i18n/models";
 import type { User } from "@/api/auth/models";
 import { z } from "zod";
 import type { FieldErrors, UserDisplay } from "@/app/Auth/models";

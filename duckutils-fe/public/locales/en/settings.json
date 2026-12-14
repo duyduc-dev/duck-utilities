@@ -144,17 +144,74 @@
     "resets": "Limit resets",
     "noResets": "No resets right now. When you get one, it shows up here with its expiry date.",
     "scope": {
-      "session": "Session reset",
-      "week": "Weekly reset"
+      "session": "Session",
+      "week": "Week",
+      "all": "All"
     },
     "expires": "Expires {{time}}",
     "use": "Use",
     "useTitle": {
       "session": "Reset the current session?",
-      "week": "Reset this week?"
+      "week": "Reset this week?",
+      "all": "Use a reset for both limits?"
     },
-    "useBody": "The usage of that window goes back to zero. A reset can be used only once.",
+    "useBody": "A reset can be used only once.",
     "refresh": "Refresh usage",
-    "updated": "Updated {{time}}"
+    "updated": "Updated {{time}}",
+    "clears": {
+      "session": "Clears your 5-hour usage only; your weekly usage stays at {{percent}}%.",
+      "week": "Clears your weekly usage only; your 5-hour usage stays at {{percent}}%.",
+      "all": "Clears both your 5-hour and weekly usage."
+    },
+    "clearsOnly": {
+      "session": "Clears your 5-hour usage only; your weekly usage is not changed.",
+      "week": "Clears your weekly usage only; your 5-hour usage is not changed."
+    },
+    "stillBlocked": {
+      "session": "Your weekly limit is used up, so this will not let you chat again.",
+      "week": "Your 5-hour limit is used up, so this will not let you chat again yet."
+    },
+    "useBoth": {
+      "session": "Your weekly limit is used up too: you need its reset as well to chat again.",
+      "week": "Your 5-hour limit is used up too: you need its reset as well to chat again."
+    },
+    "useAll": {
+      "session": "Your weekly limit is used up, so this alone will not let you chat again; your reset for both limits would.",
+      "week": "Your 5-hour limit is used up, so this alone will not let you chat again; your reset for both limits would."
+    },
+    "what": {
+      "session": "Clears 5-hour usage only.",
+      "week": "Clears weekly usage only.",
+      "all": "Clears both 5-hour and weekly usage."
+    },
+    "available": "{{total}} available",
+    "now": "Now {{percent}}% used.",
+    "nowBoth": "Now: 5-hour {{session}}%, weekly {{week}}%.",
+    "useOne": "Use one",
+    "left": "Resets of this kind left after this: {{left}}."
+  },
+  "resetTour": {
+    "title": "You have a usage reset",
+    "intro": "It can clear your {{limits}}.",
+    "limit": {
+      "session": "5-hour limit",
+      "week": "weekly limit"
+    },
+    "sidebar": "Press Next to open the menu.",
+    "menu": "Settings is in this menu, under your name. Press Next to open its Usage section.",
+    "usage": "Your limits and resets are here.",
+    "reset": {
+      "session": "Reset for your 5-hour limit",
+      "week": "Reset for your weekly limit",
+      "all": "Reset for both limits"
+    },
+    "used": "{{percent}}% of the limit is used now.",
+    "unlimited": "No limit is set on it now.",
+    "expires": "This reset expires {{time}}.",
+    "count": "You have {{total}} of them.",
+    "yours": "It is used only when you press Use and confirm; this guide never does.",
+    "usedBoth": "{{session}}% of the 5-hour limit and {{week}}% of the weekly limit are used now.",
+    "useNow": "This is the one to use now.",
+    "keepAll": "If only one limit needs clearing, its own reset is enough; keep this one for when both do."
   }
 }

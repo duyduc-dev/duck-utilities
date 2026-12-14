@@ -31,5 +31,16 @@
   },
   "theme": {
     "toggle": "Đổi giao diện sáng/tối"
+  },
+  "tour": {
+    "next": "Tiếp",
+    "previous": "Quay lại",
+    "done": "Xong",
+    "progress": "{{current}}/{{total}}"
+  },
+  "time": {
+    "hour": "Giờ",
+    "minute": "Phút",
+    "period": "Sáng hay chiều"
   }
 }

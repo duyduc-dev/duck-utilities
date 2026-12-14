@@ -1,3 +1,4 @@
+import dayjs from "@/lib/dayjs";
 import type { ChatSummary, ChatSummaryPage } from "@/api/chat/models";
 
 /**
@@ -14,8 +15,9 @@ export function mergeHead(pages: ChatSummaryPage[], head: ChatSummaryPage): Chat
   // nothing in common: too much changed to tell what lies between, so the list starts again
   if (!loaded.some((chat) => fresh.has(chat.id))) return [head];
 
-  const end = Date.parse(head.items[head.items.length - 1].updatedAt);
-  const older = (chat: ChatSummary) => !fresh.has(chat.id) && Date.parse(chat.updatedAt) <= end;
+  const end = dayjs(head.items[head.items.length - 1].updatedAt).valueOf();
+  const older = (chat: ChatSummary) =>
+    !fresh.has(chat.id) && dayjs(chat.updatedAt).valueOf() <= end;
 
   return pages.map((page, index) => ({
     ...page,

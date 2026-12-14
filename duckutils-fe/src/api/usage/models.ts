@@ -25,10 +25,13 @@ export interface UsageWindow {
   windowSeconds: number;
 }
 
+/** What a reset clears: one window, or both. */
+export type ResetScope = UsageScope | "all";
+
 /** A gift that empties one window when used. */
 export interface UsageReset {
   id: string;
-  scope: UsageScope;
+  scope: ResetScope;
   expiresAt: string;
 }
 

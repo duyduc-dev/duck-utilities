@@ -120,9 +120,21 @@
     "useDefaults": "Về mặc định",
     "noResets": "Không có lượt đặt lại nào đang chờ dùng.",
     "remove": "Xóa",
-    "scope": "Đặt lại",
+    "scope": "Hạn mức nào",
     "expiresAt": "Hết hạn",
     "count": "Số lượng",
-    "give": "Tặng lượt đặt lại"
+    "removeOne": "Xóa 1 lượt",
+    "removeAll": "Xóa cả {{total}} lượt",
+    "removeAllTitle": "Xóa cả {{total}} lượt “{{name}}”?",
+    "removeAllBody": "Người dùng sẽ không dùng được nữa. Không thể hoàn tác.",
+    "more": "Thao tác khác cho {{name}}",
+    "customDate": "Tùy chọn",
+    "fewer": "Bớt một",
+    "additional": "Thêm một",
+    "giveOne": "Tặng 1 lượt đặt lại",
+    "giveMany": "Tặng {{total}} lượt đặt lại",
+    "expiryDate": "Ngày hết hạn",
+    "expiryTime": "Giờ hết hạn",
+    "pastExpiry": "Thời điểm này đã qua. Hãy chọn một thời điểm sắp tới."
   }
 }

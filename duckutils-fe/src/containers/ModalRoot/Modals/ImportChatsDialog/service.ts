@@ -1,5 +1,5 @@
 import type { ImportConversation, ImportResult } from "@/api/chat/models";
-import type { TextKey } from "@/i18n";
+import type { TextKey } from "@/i18n/models";
 import { ApiError } from "@/lib/http";
 import { sayError } from "@/utilities/errorText";
 import type { ChatPreview, ReadReply, Report, Unzipped, Uploaded, WorkerRequest } from "./models";

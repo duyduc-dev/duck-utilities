@@ -5,7 +5,7 @@ import { conversionApi } from "@/api/pdfToWord";
 import { PENDING_STEPS } from "@/app/PdfToWord/constants";
 import type { Conversion } from "@/api/pdfToWord/models";
 import { completedSummary, formatSummary, statusBadge } from "@/app/PdfToWord/service";
-import type { Translate } from "@/i18n";
+import type { Translate } from "@/i18n/models";
 
 function describe(conversion: Conversion, t: Translate): JobDescription {
   return {

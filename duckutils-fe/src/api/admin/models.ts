@@ -1,4 +1,4 @@
-import type { UsageReset, UsageScope } from "@/api/usage/models";
+import type { ResetScope, UsageReset } from "@/api/usage/models";
 
 export interface AdminUser {
   id: string;
@@ -16,7 +16,7 @@ export interface AdminUser {
   online?: boolean;
 }
 
-export interface UserActivity {
+interface UserActivity {
   conversations: number;
   pdfTranslations: number;
   pdfToWordJobs: number;
@@ -100,7 +100,7 @@ export interface UsageUserPage {
 }
 
 export interface NewResets {
-  scope: UsageScope;
+  scope: ResetScope;
   expiresAt: string;
   count: number;
 }

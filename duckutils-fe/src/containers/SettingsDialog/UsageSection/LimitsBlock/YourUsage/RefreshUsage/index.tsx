@@ -1,3 +1,4 @@
+import dayjs from "@/lib/dayjs";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { ArrowsClockwiseIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/Button";
@@ -6,8 +7,12 @@ import { useT } from "@/i18n";
 import { USAGE_KEY } from "@/queries/usage/service";
 import { formatMoment } from "@/utilities/usageLimit";
 
+interface RefreshUsageProps {
+  updatedAt: number;
+}
+
 /** When the usage was last read, and a way to read it again: the limits and the counts. */
-export function RefreshUsage({ updatedAt }: { updatedAt: number }) {
+export function RefreshUsage({ updatedAt }: RefreshUsageProps) {
   const { t, language } = useT();
   const queryClient = useQueryClient();
   const fetching = useIsFetching({ queryKey: USAGE_KEY }) > 0;
@@ -28,7 +33,7 @@ export function RefreshUsage({ updatedAt }: { updatedAt: number }) {
       </Tooltip>
       <span className="text-muted-foreground">
         {t("settings:limits.updated", {
-          time: formatMoment(new Date(updatedAt).toISOString(), language),
+          time: formatMoment(dayjs(updatedAt).toISOString(), language),
         })}
       </span>
     </div>

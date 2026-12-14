@@ -1,7 +1,8 @@
 import { useState, type SubmitEvent } from "react";
-import { MEMORY_CATEGORIES, type MemoryDocument } from "@/api/memory/models";
+import { MEMORY_CATEGORIES, type DocumentInput, type MemoryDocument } from "@/api/memory/models";
 import { Button } from "@/components/Button";
 import { Input } from "@/components/Input";
+import { OptionSelect } from "@/containers/OptionSelect";
 import { useT } from "@/i18n";
 import { useUpdateDocument } from "@/queries/memory/update-document";
 import { memoryError } from "@/utilities/memory";
@@ -28,7 +29,7 @@ export function DocumentForm({ document, onDone }: DocumentFormProps) {
     update.mutate({ id: document.id, input }, { onSuccess: onDone });
   }
 
-  const set = (field: keyof typeof input, value: string) =>
+  const set = (field: keyof DocumentInput, value: string) =>
     setInput((current) => ({ ...current, [field]: value }));
 
   return (
@@ -40,18 +41,16 @@ export function DocumentForm({ document, onDone }: DocumentFormProps) {
           maxLength={80}
           onChange={(event) => set("title", event.target.value)}
         />
-        <select
-          aria-label={t("settings:memory.fieldCategory")}
+        <OptionSelect
+          label={t("settings:memory.fieldCategory")}
           value={input.category}
-          onChange={(event) => set("category", event.target.value)}
-          className="h-8 rounded-lg border bg-background px-2 outline-none focus-visible:border-ring"
-        >
-          {MEMORY_CATEGORIES.map((category) => (
-            <option key={category} value={category}>
-              {t(`settings:memory.category.${category}`)}
-            </option>
-          ))}
-        </select>
+          options={MEMORY_CATEGORIES.map((category) => ({
+            value: category,
+            label: t(`settings:memory.category.${category}`),
+          }))}
+          onChange={(category) => set("category", category)}
+          className="shrink-0"
+        />
       </div>
       <Input
         aria-label={t("settings:memory.fieldDescription")}

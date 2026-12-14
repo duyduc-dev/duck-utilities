@@ -22,7 +22,8 @@ import {
 } from "@phosphor-icons/react";
 import { ADMIN_ROLE } from "@/app/Admin/constants";
 import { useCurrentUser } from "@/queries/auth/authUser";
-import { useT, type TextKey } from "@/i18n";
+import { useT } from "@/i18n";
+import type { TextKey } from "@/i18n/models";
 
 const data: { navMain: { titleKey: TextKey; url: string; icon: React.ReactNode }[] } = {
   navMain: [

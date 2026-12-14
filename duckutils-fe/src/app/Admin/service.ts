@@ -1,5 +1,6 @@
+import { formatDate } from "@/utilities/date";
 import type { AdminUser } from "@/api/admin/models";
-import type { Translate } from "@/i18n";
+import type { Translate } from "@/i18n/models";
 import { AUDIT_ACTIONS } from "@/app/Admin/constants";
 
 export const fullName = (user: AdminUser) =>
@@ -26,4 +27,4 @@ export function actionLabel(action: string, t: Translate) {
 }
 
 export const dateTime = (iso: string | null, t: Translate, language: string) =>
-  iso ? new Date(iso).toLocaleString(language) : t("admin:never");
+  iso ? formatDate(iso, "numericTime", language) : t("admin:never");

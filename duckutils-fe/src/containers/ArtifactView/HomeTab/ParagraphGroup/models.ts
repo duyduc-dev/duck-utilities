@@ -1,5 +1,5 @@
 import type { Icon } from "@phosphor-icons/react";
-import type { TextKey } from "@/i18n";
+import type { TextKey } from "@/i18n/models";
 
 export type ListKind = "disc" | "decimal" | "todo";
 

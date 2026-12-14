@@ -1,7 +1,7 @@
 import type { HistoryText } from "@/containers/HistoryPanel";
 import type { StepPages } from "@/api/jobs/models";
 import { formatPages, languageName, stepsOf } from "@/utilities/jobs";
-import type { Translate } from "@/i18n";
+import type { Translate } from "@/i18n/models";
 import { PENDING_STEPS } from "@/app/TranslatePdf/constants";
 import type { Translation } from "@/api/translatePdf/models";
 

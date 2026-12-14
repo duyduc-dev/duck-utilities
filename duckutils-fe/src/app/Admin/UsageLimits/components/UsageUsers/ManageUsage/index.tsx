@@ -7,21 +7,32 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/Dialog";
+import { useModalStore } from "@/containers/ModalRoot/useModalStore";
 import { useT } from "@/i18n";
 import { useRemoveUserLimits, useSetUserLimits } from "@/queries/admin/usage-change";
 import { messageText } from "@/utilities/message";
-import { LimitsForm } from "../../LimitsForm";
+import { LimitsForm } from "@/app/Admin/UsageLimits/components/LimitsForm";
 import { UserResets } from "./UserResets";
 
+interface ManageUsageProps {
+  user: UsageUser;
+  onClose: () => void;
+}
+
 /** One user's own limits and resets. */
-export function ManageUsage({ user, onClose }: { user: UsageUser; onClose: () => void }) {
+export function ManageUsage({ user, onClose }: ManageUsageProps) {
   const { t } = useT();
   const save = useSetUserLimits();
   const remove = useRemoveUserLimits();
   const failure = save.error ?? remove.error;
 
+  function handleOpenChange(open: boolean) {
+    // while a question is asked over this, keys and clicks are its own
+    if (!open && !useModalStore.getState().stack.length) onClose();
+  }
+
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={handleOpenChange}>
       <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{user.name || user.email}</DialogTitle>

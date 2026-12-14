@@ -1,5 +1,5 @@
 import type { EditResult } from "@/api/memory/models";
-import type { Translate } from "@/i18n";
+import type { Translate } from "@/i18n/models";
 import { ApiError } from "@/lib/http";
 import { sayError } from "./errorText";
 import { limitReached } from "./usageLimit";

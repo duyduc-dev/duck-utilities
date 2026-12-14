@@ -1,10 +1,13 @@
-// loaded when a tour starts: the library is not part of the document view
+// loaded when a tour starts: the library is no part of any page
 import { driver, type DriveStep } from "driver.js";
 import "driver.js/dist/driver.css";
 import "./tour.css";
-import type { TourTexts } from "./models";
+import type { EndTour, TourTexts } from "./models";
+import { isTourRunning } from "./service";
 
-export function runTour(steps: DriveStep[], texts: TourTexts, onEnd: () => void) {
+/** Shows the steps; null, and nothing shown, while another tour is on screen. */
+export function runTour(steps: DriveStep[], texts: TourTexts, onEnd: () => void): EndTour | null {
+  if (isTourRunning()) return null;
   const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const tour = driver({
     steps,

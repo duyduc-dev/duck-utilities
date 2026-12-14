@@ -10,7 +10,7 @@ import {
   statusBadge,
   stepPagesOf,
 } from "@/app/TranslatePdf/service";
-import type { Translate } from "@/i18n";
+import type { Translate } from "@/i18n/models";
 
 function describe(translation: Translation, t: Translate): JobDescription {
   const keptPages = (translation.progress?.completed ?? 0) > 0;

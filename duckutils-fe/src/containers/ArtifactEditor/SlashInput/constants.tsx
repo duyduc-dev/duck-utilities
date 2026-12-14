@@ -17,7 +17,7 @@ import {
   TextHTwoIcon,
 } from "@phosphor-icons/react";
 import { KEYS } from "platejs";
-import type { TextKey } from "@/i18n";
+import type { TextKey } from "@/i18n/models";
 
 export interface SlashItem {
   value: string;

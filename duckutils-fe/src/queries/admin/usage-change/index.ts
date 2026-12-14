@@ -9,16 +9,29 @@ import {
 import { USAGE_KEY } from "@/queries/usage/service";
 import { ADMIN_KEY } from "../service";
 
+function useReadAgain() {
+  const queryClient = useQueryClient();
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ADMIN_KEY }),
+      queryClient.invalidateQueries({ queryKey: USAGE_KEY }),
+    ]);
+}
+
 /** A change to limits or resets: what the admin sees, and their own usage, are read again. */
 function useUsageChange<Input, Output>(change: (input: Input) => Promise<Output>) {
-  const queryClient = useQueryClient();
+  return useMutation({ mutationFn: change, onSuccess: useReadAgain() });
+}
+
+/** Removes several resets, a call each: there is none for many. Read again even if some failed. */
+export function useRemoveResets() {
   return useMutation({
-    mutationFn: change,
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: ADMIN_KEY }),
-        queryClient.invalidateQueries({ queryKey: USAGE_KEY }),
-      ]),
+    mutationFn: async (ids: string[]) => {
+      const results = await Promise.allSettled(ids.map(removeReset));
+      const failed = results.find((result) => result.status === "rejected");
+      if (failed) throw failed.reason;
+    },
+    onSettled: useReadAgain(),
   });
 }
 

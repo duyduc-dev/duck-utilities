@@ -8,7 +8,7 @@ import { useJobs } from "@/queries/jobs/list";
 import { formatDay } from "@/utilities/jobs";
 import { useT } from "@/i18n";
 import { messageText } from "@/utilities/message";
-import type { Translate } from "@/i18n";
+import type { Translate } from "@/i18n/models";
 
 export interface HistoryText {
   detail: string;

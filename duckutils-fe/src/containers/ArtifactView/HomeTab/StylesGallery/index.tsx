@@ -1,5 +1,5 @@
 import { useT } from "@/i18n";
-import type { TextKey } from "@/i18n";
+import type { TextKey } from "@/i18n/models";
 import { cn } from "@/lib/utils";
 
 const STYLES: { type: string; labelKey: TextKey; sample: string }[] = [

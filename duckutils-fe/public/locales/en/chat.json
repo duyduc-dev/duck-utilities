@@ -302,10 +302,32 @@
     "resets": "Resets {{time}}",
     "wait": "Wait for the reset, or contact your admin to get more usage.",
     "contact": "Contact your admin to get more usage.",
-    "sessionReset": "You have an unused reset for the 5-hour limit.",
-    "weekReset": "You have an unused reset for the weekly limit.",
     "view": "View usage",
-    "dismiss": "Dismiss usage warning"
+    "dismiss": "Dismiss usage warning",
+    "offer": {
+      "used": "{{percent}}% used now.",
+      "expires": "Expires {{time}}.",
+      "total": "You have {{total}} of these resets; the one expiring first is used.",
+      "userOnly": "Only the user can use it.",
+      "use": "Use reset",
+      "show": "Show me where",
+      "session": {
+        "title": "You have a reset for your 5-hour limit",
+        "done": "Done. Your 5-hour usage is back to 0.",
+        "next": "A new 5-hour window starts with your next message."
+      },
+      "week": {
+        "title": "You have a reset for your weekly limit",
+        "done": "Done. Your weekly usage is back to 0.",
+        "next": "A new week starts with your next message."
+      },
+      "usedBoth": "Used now: 5-hour {{session}}%, weekly {{week}}%.",
+      "all": {
+        "title": "You have a reset for both limits",
+        "next": "New windows start with your next message.",
+        "done": "Done. Your 5-hour and weekly usage are back to 0."
+      }
+    }
   },
   "limit": {
     "session": "You have reached your 5-hour session limit.",

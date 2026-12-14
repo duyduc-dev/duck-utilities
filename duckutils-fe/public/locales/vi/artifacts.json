@@ -104,10 +104,6 @@
   },
   "tour": {
     "show": "Xem hướng dẫn",
-    "next": "Tiếp",
-    "previous": "Quay lại",
-    "done": "Xong",
-    "progress": "{{current}}/{{total}}",
     "modeViewing": {
       "title": "Xem và Chỉnh sửa",
       "text": "Bạn đang đọc tài liệu. Chuyển sang Chỉnh sửa để dùng công cụ định dạng và thiết lập trang."

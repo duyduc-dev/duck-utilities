@@ -1,12 +1,13 @@
-import i18n, { type ParseKeys } from "i18next";
+import dayjs from "@/lib/dayjs";
+import i18n from "i18next";
 import LanguageDetector from "i18next-browser-languagedetector";
 import HttpBackend from "i18next-http-backend";
 import { initReactI18next, useTranslation } from "react-i18next";
+import type { AppLanguage, Languages, Namespaces } from "./models";
 
-export const Language = { VI: "vi", EN: "en" } as const;
-export type Language = (typeof Language)[keyof typeof Language];
+export const Language: Languages = { VI: "vi", EN: "en" };
 
-export const NAMESPACES = [
+const NAMESPACES: Namespaces = [
   "common",
   "errors",
   "auth",
@@ -18,16 +19,16 @@ export const NAMESPACES = [
   "editor",
   "admin",
   "settings",
-] as const;
+];
 
 /** Where the language the user picked is kept. Nothing is kept until they pick one. */
 const STORAGE_KEY = "duckutils-language";
 const VIETNAM_TIME_ZONES = ["Asia/Ho_Chi_Minh", "Asia/Saigon"];
 
 /** The language of a device that has made no choice: Vietnamese in Vietnam, English anywhere else. */
-function languageOfTimeZone(): Language {
+function languageOfTimeZone(): AppLanguage {
   try {
-    const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+    const timeZone = dayjs.tz.guess();
     return VIETNAM_TIME_ZONES.includes(timeZone) ? Language.VI : Language.EN;
   } catch {
     return Language.EN;
@@ -63,7 +64,7 @@ export const i18nReady = i18n
   });
 
 /** The user's own choice: applied, and kept for the next visit. */
-export function setLanguage(language: Language) {
+export function setLanguage(language: AppLanguage) {
   try {
     localStorage.setItem(STORAGE_KEY, language);
   } catch {
@@ -81,8 +82,5 @@ export function useT() {
   const { t, i18n: instance } = useTranslation(NAMESPACES);
   return { t, language: instance.language };
 }
-
-export type Translate = ReturnType<typeof useT>["t"];
-export type TextKey = ParseKeys<typeof NAMESPACES>;
 
 export default i18n;

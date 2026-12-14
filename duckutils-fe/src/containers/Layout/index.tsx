@@ -3,6 +3,7 @@ import { Separator } from "@/components/Separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/Sidebar";
 import { AppSidebar } from "@/containers/AppSidebar";
 import { ImpersonationBanner } from "@/containers/ImpersonationBanner";
+import { ResetTour } from "@/containers/ResetTour";
 import { HashRouteOutlet } from "@/hashRoutes/HashRouteOutlet";
 import { ThemeToggle } from "@/containers/ThemeToggle";
 
@@ -14,7 +15,7 @@ const Layout = ({ children }: PropsWithChildren) => {
         <ImpersonationBanner />
         <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b px-4">
           <div className="flex items-center gap-2">
-            <SidebarTrigger className="-ml-1" />
+            <SidebarTrigger className="-ml-1" data-tour="sidebarToggle" />
             <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-5" />
             <span className="font-semibold">DuckUtils</span>
           </div>
@@ -23,6 +24,7 @@ const Layout = ({ children }: PropsWithChildren) => {
         <main className="flex flex-1 flex-col overflow-auto">{children}</main>
       </SidebarInset>
       <HashRouteOutlet />
+      <ResetTour />
     </SidebarProvider>
   );
 };

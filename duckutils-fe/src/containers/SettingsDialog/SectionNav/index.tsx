@@ -33,6 +33,7 @@ export function SectionNav({ sections, active, query, onQueryChange, onSelect }:
           <button
             key={id}
             type="button"
+            data-tour={`settings-${id}`}
             aria-current={active === id ? "page" : undefined}
             onClick={() => onSelect(id)}
             className={cn(

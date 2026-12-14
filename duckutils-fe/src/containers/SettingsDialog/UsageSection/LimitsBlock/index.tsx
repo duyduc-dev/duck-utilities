@@ -3,17 +3,22 @@ import { Skeleton } from "@/components/Skeleton";
 import { useT } from "@/i18n";
 import { useUsageLimits } from "@/queries/usage/limits";
 import { messageText } from "@/utilities/message";
-import type { Shows } from "../../models";
+import type { Shows } from "@/containers/SettingsDialog/models";
 import { LimitResets } from "./LimitResets";
+import type { UsageRow } from "./models";
 import { YourUsage } from "./YourUsage";
 
+const USAGE_ROWS: UsageRow[] = ["yourUsage", "session", "week"];
+
+interface LimitsBlockProps {
+  shows: Shows;
+}
+
 /** The token limits and the resets that empty them. */
-export function LimitsBlock({ shows }: { shows: Shows }) {
+export function LimitsBlock({ shows }: LimitsBlockProps) {
   const { t } = useT();
   const limits = useUsageLimits();
-  const usageShown = (["yourUsage", "session", "week"] as const).some((name) =>
-    shows(`settings:limits.${name}`),
-  );
+  const usageShown = USAGE_ROWS.some((name) => shows(`settings:limits.${name}`));
   const resetsShown = shows("settings:limits.resets");
 
   if (!usageShown && !resetsShown) return null;
@@ -35,7 +40,7 @@ export function LimitsBlock({ shows }: { shows: Shows }) {
   return (
     <>
       {usageShown ? <YourUsage limits={limits.data} updatedAt={limits.dataUpdatedAt} /> : null}
-      {resetsShown ? <LimitResets resets={limits.data.resets} /> : null}
+      {resetsShown ? <LimitResets limits={limits.data} updatedAt={limits.dataUpdatedAt} /> : null}
     </>
   );
 }

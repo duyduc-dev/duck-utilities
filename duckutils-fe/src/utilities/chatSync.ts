@@ -22,6 +22,8 @@ export function startReceiving(chatId: string) {
 
 export const isReceivingHere = (chatId: string) => receiving.has(chatId);
 
+export const isReceivingAny = () => receiving.size > 0;
+
 export const markRelayed = (replyId: string) => relayed.set(replyId, Date.now() + RELAY_FRESH_MS);
 
 export const dropRelayed = (replyId: string) => relayed.delete(replyId);

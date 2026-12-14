@@ -3,14 +3,8 @@ import { useAuthStore } from "@/hooks/useAuthStore";
 import { useT } from "@/i18n";
 import { scopeOf } from "@/lib/sync/token";
 import type { ArtifactTourOptions, TourKind } from "./models";
-import {
-  buildTourTexts,
-  hasSeen,
-  isDialogOpen,
-  loadTourRunner,
-  markSeen,
-  stepsOf,
-} from "./service";
+import { buildTourTexts, isDialogOpen, isTourRunning, loadTourRunner } from "@/lib/tour/service";
+import { hasSeen, markSeen, stepsOf } from "./service";
 
 /** How often a tour that cannot start yet (still loading, a dialog open) is tried again. */
 const WAIT_MS = 500;
@@ -56,8 +50,8 @@ export function useArtifactTour({
       const { runTour } = await loadTourRunner();
       const element = root.current;
       if (cancelled || !element) return;
-      // the ribbon's commands are loaded when it is first shown
-      if (withTools && !element.querySelector('[data-tour="groupInsert"]')) {
+      // the ribbon's commands are loaded when it is first shown; another tour is waited out
+      if (isTourRunning() || (withTools && !element.querySelector('[data-tour="groupInsert"]'))) {
         timer = window.setTimeout(() => void show().catch(restore), WAIT_MS);
         return;
       }
@@ -66,14 +60,14 @@ export function useArtifactTour({
       if (kind !== "replay") markSeen(account, kind);
       // replaying in Editing shows all there is
       if (kind === "replay" && withTools) markSeen(account, "editing");
-      end = runTour(steps, buildTourTexts(t), restore);
+      end = runTour(steps, buildTourTexts(t), restore) ?? undefined;
     }
 
     function whenReady() {
       const element = root.current;
       // the editor is loaded when its commands are in the ribbon
       const loading = withTools && !element?.querySelector("[contenteditable=true]");
-      if (!element || loading || isDialogOpen(element) || document.hidden) {
+      if (!element || loading || isDialogOpen(element) || isTourRunning() || document.hidden) {
         timer = window.setTimeout(whenReady, WAIT_MS);
         return;
       }

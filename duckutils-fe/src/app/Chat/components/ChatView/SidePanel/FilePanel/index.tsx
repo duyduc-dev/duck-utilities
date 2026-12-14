@@ -1,6 +1,7 @@
 import { CheckIcon, CopyIcon, DownloadSimpleIcon, XIcon } from "@phosphor-icons/react";
 import type { PanelFile } from "@/app/Chat/models";
 import { Button } from "@/components/Button";
+import { CodeView } from "@/containers/CodeView";
 import { useCopy } from "@/hooks/useCopy";
 import { saveBlob } from "@/utilities/jobs";
 import { useT } from "@/i18n";
@@ -42,9 +43,12 @@ export function FilePanel({ file, onClose }: FilePanelProps) {
           </Button>
         </div>
       </div>
-      <pre className="m-0 flex-1 overflow-auto p-4 leading-relaxed">
-        <code>{file.code}</code>
-      </pre>
+      <CodeView
+        code={file.code}
+        // by the file's ending
+        language={file.name.split(".").pop()}
+        className="flex-1 overflow-auto p-4 leading-relaxed"
+      />
     </aside>
   );
 }

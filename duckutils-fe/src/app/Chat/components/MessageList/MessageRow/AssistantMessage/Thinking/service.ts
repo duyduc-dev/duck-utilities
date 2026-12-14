@@ -1,7 +1,7 @@
 import type { ToolCall } from "@/api/chat/models";
 import type { Job } from "@/api/jobs/models";
 import { KNOWN_TOOLS } from "./constants";
-import type { Translate } from "@/i18n";
+import type { Translate } from "@/i18n/models";
 
 const MAX_ROLE_LENGTH = 40;
 

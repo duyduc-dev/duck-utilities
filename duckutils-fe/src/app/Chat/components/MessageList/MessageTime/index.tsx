@@ -1,3 +1,4 @@
+import dayjs from "@/lib/dayjs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/Tooltip";
 import { useT } from "@/i18n";
 import { formatDuration, formatFull, formatShort } from "./service";
@@ -12,12 +13,12 @@ interface MessageTimeProps {
 export function MessageTime({ createdAt, completedAt }: MessageTimeProps) {
   const { language } = useT();
   const at = completedAt || createdAt;
-  const date = new Date(at);
-  if (Number.isNaN(date.getTime())) return null;
+  const date = dayjs(at);
+  if (!date.isValid()) return null;
 
-  const elapsed = completedAt ? date.getTime() - new Date(createdAt).getTime() : NaN;
+  const elapsed = completedAt ? date.diff(createdAt) : NaN;
   const duration = elapsed >= 0 ? formatDuration(elapsed, language) : null;
-  const full = formatFull(date, language);
+  const full = formatFull(at, language);
 
   return (
     <Tooltip>
@@ -25,7 +26,7 @@ export function MessageTime({ createdAt, completedAt }: MessageTimeProps) {
         aria-label={duration ? `${full} · ${duration}` : full}
         className="cursor-default px-2 text-xs whitespace-nowrap text-muted-foreground"
       >
-        <time dateTime={at}>{formatShort(date, language)}</time>
+        <time dateTime={at}>{formatShort(at, language)}</time>
         {duration ? ` · ${duration}` : null}
       </TooltipTrigger>
       <TooltipContent>{full}</TooltipContent>

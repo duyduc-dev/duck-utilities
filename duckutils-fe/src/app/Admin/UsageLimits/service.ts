@@ -1,4 +1,4 @@
-import type { Translate } from "@/i18n";
+import type { Translate } from "@/i18n/models";
 
 /** An empty field is no limit. */
 export const parseLimit = (text: string) => (text.trim() ? Number(text) : null);

@@ -1,9 +1,12 @@
 package com.duckutils.agent.services.impl;
 
+import com.duckutils.agent.dto.GrantResetsRequest;
+import com.duckutils.agent.entities.UsageReset;
 import com.duckutils.agent.entities.UsageSettings;
 import com.duckutils.agent.entities.UsageUserLimit;
 import com.duckutils.agent.entities.UsageWindow;
 import com.duckutils.agent.entities.UsageWindowId;
+import com.duckutils.agent.enums.UsageResetScope;
 import com.duckutils.agent.enums.UsageScope;
 import com.duckutils.agent.repositories.UsageResetRepository;
 import com.duckutils.agent.repositories.UsageSettingsRepository;
@@ -13,6 +16,7 @@ import com.duckutils.common.exceptions.ResourceNotFoundException;
 import com.duckutils.common.exceptions.UsageLimitReachedException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -26,8 +30,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -121,5 +128,50 @@ class UsageLimitServiceImplTest {
                 .isInstanceOf(ResourceNotFoundException.class);
 
         verify(windows, never()).deleteById(any());
+    }
+
+    @Test
+    void grantedResetsKeepTheirScopeAllIncluded() {
+        service.grantResets(userId, new GrantResetsRequest(UsageResetScope.of("ALL"), now.plusSeconds(60), 2));
+
+        ArgumentCaptor<List<UsageReset>> saved = ArgumentCaptor.captor();
+        verify(resets).saveAll(saved.capture());
+        assertThat(saved.getValue())
+                .hasSize(2)
+                .allSatisfy(reset -> {
+                    assertThat(reset.getScope()).isEqualTo(UsageResetScope.ALL);
+                    assertThat(reset.getScope().value()).isEqualTo("all");
+                    assertThat(reset.getUserId()).isEqualTo(userId);
+                });
+    }
+
+    @Test
+    void usingAResetClearsTheWindowsOfItsScope() {
+        for (UsageResetScope scope : UsageResetScope.values()) {
+            clearInvocations(windows);
+            UsageReset reset = new UsageReset();
+            reset.setScope(scope);
+            UUID resetId = UUID.randomUUID();
+            when(resets.use(eq(resetId), eq(userId), any())).thenReturn(1);
+            when(resets.findById(resetId)).thenReturn(Optional.of(reset));
+
+            service.useReset(userId, resetId);
+
+            boolean clearsSession = scope != UsageResetScope.WEEK;
+            boolean clearsWeek = scope != UsageResetScope.SESSION;
+            verify(windows, times(clearsSession ? 1 : 0))
+                    .deleteById(new UsageWindowId(userId, UsageScope.SESSION));
+            verify(windows, times(clearsWeek ? 1 : 0))
+                    .deleteById(new UsageWindowId(userId, UsageScope.WEEK));
+        }
+    }
+
+    @Test
+    void usageIsCountedInTheTwoWindowsOnly() {
+        service.record(userId, 5);
+
+        ArgumentCaptor<String> scopes = ArgumentCaptor.forClass(String.class);
+        verify(windows, times(2)).add(eq(userId), scopes.capture(), eq(5L), any(), any());
+        assertThat(scopes.getAllValues()).containsExactly("SESSION", "WEEK");
     }
 }

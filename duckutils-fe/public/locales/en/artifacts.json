@@ -106,10 +106,6 @@
   },
   "tour": {
     "show": "Show the tour",
-    "next": "Next",
-    "previous": "Back",
-    "done": "Done",
-    "progress": "{{current}} of {{total}}",
     "modeViewing": {
       "title": "Viewing and Editing",
       "text": "You are reading the document. Switch to Editing to get the formatting tools and page setup."

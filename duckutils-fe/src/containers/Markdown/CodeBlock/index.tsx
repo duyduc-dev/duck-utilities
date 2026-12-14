@@ -1,5 +1,6 @@
 import { CheckIcon, CopyIcon, SidebarSimpleIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/Button";
+import { CodeView } from "@/containers/CodeView";
 import { useCopy } from "@/hooks/useCopy";
 import type { MarkdownFile } from "@/containers/Markdown/models";
 import { codeFileName } from "@/utilities/chat";
@@ -38,9 +39,7 @@ export function CodeBlock({ code, language, onOpen }: CodeBlockProps) {
           </Button>
         </span>
       </figcaption>
-      <pre className="m-0 overflow-x-auto p-3 leading-relaxed">
-        <code>{code}</code>
-      </pre>
+      <CodeView code={code} language={language} className="overflow-x-auto p-3 leading-relaxed" />
     </figure>
   );
 }

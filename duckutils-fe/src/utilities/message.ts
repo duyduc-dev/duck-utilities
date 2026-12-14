@@ -1,4 +1,5 @@
-import i18n, { type TextKey, type Translate } from "@/i18n";
+import i18n from "@/i18n";
+import type { TextKey, Translate } from "@/i18n/models";
 
 /**
  * Something to say, kept untranslated so that it follows a change of language: a text key, a key with its

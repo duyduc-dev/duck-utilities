@@ -1,6 +1,6 @@
 package com.duckutils.agent.entities;
 
-import com.duckutils.agent.enums.UsageScope;
+import com.duckutils.agent.enums.UsageResetScope;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -28,7 +28,7 @@ public class UsageReset {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "scope", nullable = false, length = 10, updatable = false)
-    private UsageScope scope;
+    private UsageResetScope scope;
 
     @Column(name = "expires_at", nullable = false, updatable = false)
     private Instant expiresAt;

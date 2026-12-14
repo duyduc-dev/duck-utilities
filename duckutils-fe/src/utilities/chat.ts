@@ -1,3 +1,6 @@
+import type { Dayjs } from "dayjs";
+import { dateLocale } from "@/utilities/date";
+import dayjs from "@/lib/dayjs";
 import type {
   Attachment,
   Chat,
@@ -7,8 +10,14 @@ import type {
   MessagePage,
   ToolCall,
 } from "@/api/chat/models";
-import type { Translate } from "@/i18n";
+import type { Translate } from "@/i18n/models";
 import type { ChatGroup, ChatSection } from "./models";
+
+/** The title the server gives a chat that has none yet; shown in the reader's language. */
+const UNTITLED_CHAT = "New chat"; // i18n-ignore
+
+export const PENDING_USER_ID = "pending-user";
+export const PENDING_ASSISTANT_ID = "pending-assistant";
 
 const GROUP_ORDER: ChatGroup[] = [
   "common:date.today",
@@ -17,27 +26,24 @@ const GROUP_ORDER: ChatGroup[] = [
   "common:date.older",
 ];
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
 
-function groupOf(iso: string, now = new Date()): ChatGroup {
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const time = new Date(iso).getTime();
-  if (time >= startOfToday) return "common:date.today";
-  if (time >= startOfToday - DAY_MS) return "common:date.yesterday";
-  if (time >= startOfToday - 7 * DAY_MS) return "common:date.previousWeek";
+function groupOf(iso: string, now: Dayjs): ChatGroup {
+  const today = now.startOf("day");
+  const time = dayjs(iso);
+  if (!time.isBefore(today)) return "common:date.today";
+  if (!time.isBefore(today.subtract(1, "day"))) return "common:date.yesterday";
+  if (!time.isBefore(today.subtract(7, "day"))) return "common:date.previousWeek";
   return "common:date.older";
 }
 
 /** The server's newest-first list, split into dated sections (empty ones left out). */
-export function groupChats(chats: ChatSummary[], now = new Date()): ChatSection[] {
+export function groupChats(chats: ChatSummary[], now = dayjs()): ChatSection[] {
   return GROUP_ORDER.map((label) => ({
     label,
     chats: chats.filter((chat) => groupOf(chat.updatedAt, now) === label),
   })).filter((section) => section.chats.length > 0);
 }
-
-/** The title the server gives a chat that has none yet; shown in the reader's language. */
-const UNTITLED_CHAT = "New chat"; // i18n-ignore
 
 export const chatTitle = (title: string, t: Translate) =>
   title === UNTITLED_CHAT ? t("chat:newChat") : title;
@@ -56,9 +62,6 @@ export function normalizeMessage(message: ChatMessage): ChatMessage {
   };
 }
 
-export const PENDING_USER_ID = "pending-user";
-export const PENDING_ASSISTANT_ID = "pending-assistant";
-
 export function pendingMessage(
   id: string,
   role: ChatMessage["role"],
@@ -71,12 +74,12 @@ export function pendingMessage(
     content,
     attachments,
     status: role === "assistant" ? "streaming" : "completed",
-    createdAt: new Date().toISOString(),
+    createdAt: dayjs().toISOString(),
   };
 }
 
 /** `saved` with what was only shown while it was written, which the server does not store. */
-export function keepLiveParts(shown: ChatMessage, saved: ChatMessage): ChatMessage {
+function keepLiveParts(shown: ChatMessage, saved: ChatMessage): ChatMessage {
   return {
     ...saved,
     ...(shown.toolCalls && !saved.toolCalls ? { toolCalls: shown.toolCalls } : {}),
@@ -276,6 +279,7 @@ export function codeFileName(language: string | undefined, index: number): strin
     typescript: "ts",
     ts: "ts",
     tsx: "tsx",
+    jsx: "jsx",
     json: "json",
     bash: "sh",
     sh: "sh",
@@ -301,22 +305,14 @@ export const validateChatSearch = ({
   ...(typeof artifact === "string" && artifact ? { artifact } : {}),
 });
 
-const RELATIVE_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
-  ["day", DAY_MS],
-  ["hour", 60 * 60 * 1000],
-  ["minute", 60 * 1000],
-];
-/** "5 minutes ago", "yesterday", ... for a past time. */
+/** "5 minutes ago", "a day ago", ... for a past time. */
 export function relativeTime(
   iso: string,
   t: Translate,
   language: string,
   now = Date.now(),
 ): string {
-  const relativeFormat = new Intl.RelativeTimeFormat(language, { numeric: "auto" });
-  const elapsed = new Date(iso).getTime() - now;
-  for (const [unit, size] of RELATIVE_UNITS) {
-    if (Math.abs(elapsed) >= size) return relativeFormat.format(Math.round(elapsed / size), unit);
-  }
-  return t("common:date.justNow");
+  const date = dayjs(iso);
+  if (Math.abs(date.diff(now)) < MINUTE_MS) return t("common:date.justNow");
+  return date.locale(dateLocale(language)).from(now);
 }

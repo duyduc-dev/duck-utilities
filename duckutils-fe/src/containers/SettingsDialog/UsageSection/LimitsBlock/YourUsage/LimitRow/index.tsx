@@ -1,7 +1,8 @@
 import type { UsageWindow } from "@/api/usage/models";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { formatMoment, LEVEL_BAR, levelOf, type WindowState } from "@/utilities/usageLimit";
+import type { WindowState } from "@/utilities/models";
+import { formatMoment, LEVEL_BAR, levelOf } from "@/utilities/usageLimit";
 
 interface LimitRowProps {
   label: string;

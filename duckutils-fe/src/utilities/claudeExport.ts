@@ -11,9 +11,16 @@
  *   cutting attachment text, never the rest.
  * - a file the user adds takes the place of its name in the first of their messages that has it.
  */
+import dayjs from "@/lib/dayjs";
 import type { ImportConversation } from "@/api/chat/models";
 
-export interface ParsedMessage {
+const ROLES: Record<string, "user" | "assistant"> = {
+  human: "user",
+  user: "user",
+  assistant: "assistant",
+};
+
+interface ParsedMessage {
   role: "user" | "assistant";
   createdAt: string;
   /** The typed text and the artifacts. */
@@ -62,8 +69,8 @@ const text = (value: unknown) => (typeof value === "string" ? value.replaceAll("
 
 function date(...values: unknown[]) {
   for (const value of values) {
-    const time = Date.parse(text(value));
-    if (!Number.isNaN(time)) return new Date(time).toISOString();
+    const time = dayjs(text(value));
+    if (time.isValid()) return time.toISOString();
   }
   return "";
 }
@@ -174,12 +181,6 @@ function partsOf(message: Raw) {
   return { body: parts.filter(Boolean).join("\n\n"), files, attachments };
 }
 
-const ROLES: Record<string, "user" | "assistant"> = {
-  human: "user",
-  user: "user",
-  assistant: "assistant",
-};
-
 const messagesOf = (chat: Raw) => chat.chat_messages ?? chat.messages;
 
 function isChat(value: unknown): value is Raw {
@@ -244,7 +245,7 @@ export function toConversation(
 }
 
 /** The chats of one parsed JSON file, those without any text included; null when it holds no chats at all. */
-export function readChats(json: unknown, now = new Date().toISOString()) {
+export function readChats(json: unknown, now = dayjs().toISOString()) {
   const wrapped = isObject(json) ? (json.conversations ?? json.chats ?? json.data ?? [json]) : json;
   if (!Array.isArray(wrapped)) return null;
   const chats = wrapped.filter(isChat);
