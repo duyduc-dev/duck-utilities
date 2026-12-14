@@ -159,29 +159,37 @@
 }
 
 /*
- * One thin rounded thumb and no track, with its room kept so that nothing moves when it appears.
+ * Every scrollbar is one thin rounded thumb with no track and no arrow buttons.
  * Chrome drops ::-webkit-scrollbar once scrollbar-width or scrollbar-color is set, so those two are only for
- * browsers without it (Firefox).
+ * browsers without it (Firefox). A utility such as no-scrollbar wins over these, being in a later layer.
  */
-@utility scroll-quiet {
-  scrollbar-gutter: stable;
+@layer base {
   @supports not selector(::-webkit-scrollbar) {
-    scrollbar-width: thin;
-    scrollbar-color: var(--scrollbar-thumb) transparent;
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--scrollbar-thumb) transparent;
+    }
   }
-  &::-webkit-scrollbar {
+  ::-webkit-scrollbar {
     width: 8px;
+    height: 8px;
   }
-  &::-webkit-scrollbar-track {
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
     background: transparent;
   }
-  &::-webkit-scrollbar-thumb {
+  ::-webkit-scrollbar-thumb {
     border: 1px solid transparent;
     border-radius: 9999px;
     background-color: var(--scrollbar-thumb);
     background-clip: content-box;
   }
-  &::-webkit-scrollbar-thumb:hover {
+  ::-webkit-scrollbar-thumb:hover {
     background-color: var(--scrollbar-thumb-hover);
   }
+}
+
+/* The room of the scrollbar is kept, so that nothing moves when it appears. */
+@utility scroll-quiet {
+  scrollbar-gutter: stable;
 }
