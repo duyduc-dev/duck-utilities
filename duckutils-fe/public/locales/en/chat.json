@@ -8,7 +8,9 @@
     "title": "Chat title",
     "deleteNamed": "Delete {{title}}",
     "confirmDelete": "Delete?",
-    "options": "Options for {{title}}"
+    "options": "Options for {{title}}",
+    "loadingMore": "Loading more chats",
+    "moreFailed": "Could not load more. Retry"
   },
   "header": {
     "documents": "Documents",

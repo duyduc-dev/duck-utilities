@@ -1,4 +1,5 @@
 import { MarkdownPlugin } from "@platejs/markdown";
+import { escapeCurrencyDollars, unescapeCurrencyDollars } from "@/containers/Markdown/service";
 import { SlashInputPlugin } from "@platejs/slash-command/react";
 import { KEYS, NodeApi, type Value } from "platejs";
 import type { PlateEditor } from "platejs/react";
@@ -18,7 +19,9 @@ export function initialValue(editor: PlateEditor, source: EditorSource): Value {
   const fresh = source.contentJson && source.jsonVersion === source.version;
   if (fresh) return source.contentJson as Value;
 
-  const fromText = editor.getApi(MarkdownPlugin).markdown.deserialize(source.contentText);
+  const fromText = editor
+    .getApi(MarkdownPlugin)
+    .markdown.deserialize(escapeCurrencyDollars(source.contentText));
   if (!source.contentJson) return fromText;
   return mergeIntoDocument(editor, fromText, source.contentJson as Value);
 }
@@ -28,18 +31,27 @@ export function initialValue(editor: PlateEditor, source: EditorSource): Value {
  * cannot hold everything the editor does (text and highlight colours), so a block whose Markdown is the same as before
  * keeps its editor form, and only the blocks that changed come from the text.
  */
-export function mergeIntoDocument(editor: PlateEditor, fresh: Value, old: Value): Value {
+function mergeIntoDocument(editor: PlateEditor, fresh: Value, old: Value): Value {
   const markdown = editor.getApi(MarkdownPlugin).markdown;
   const markdownOf = (block: Value[number]) =>
-    markdown.serialize({ value: [block] }).replaceAll("\u200B", "").trim();
+    markdown
+      .serialize({ value: [block] })
+      .replaceAll("\u200B", "")
+      .trim();
 
-  const kept = old.map((block) => ({ block, markdown: markdownOf(block), used: false }));
+  const kept = old.map((block) => ({
+    block,
+    markdown: markdownOf(block),
+    used: false,
+  }));
   let from = 0;
 
   return fresh.map((block) => {
     const text = markdownOf(block);
     // blocks keep their order: a match is looked for after the one matched before
-    const at = kept.findIndex((item, index) => index >= from && !item.used && item.markdown === text);
+    const at = kept.findIndex(
+      (item, index) => index >= from && !item.used && item.markdown === text,
+    );
     if (at === -1) return block;
     kept[at].used = true;
     from = at + 1;
@@ -48,9 +60,9 @@ export function mergeIntoDocument(editor: PlateEditor, fresh: Value, old: Value)
 }
 
 /** The markdown the model reads: empty blocks come out as a zero-width space, which is dropped. */
-export function toMarkdown(editor: PlateEditor): string {
+function toMarkdown(editor: PlateEditor): string {
   const text = editor.getApi(MarkdownPlugin).markdown.serialize().replaceAll("\u200B", "");
-  return text.trimEnd() + "\n";
+  return unescapeCurrencyDollars(text).trimEnd() + "\n";
 }
 
 export function toDocument(editor: PlateEditor): EditorDocument {
@@ -66,17 +78,15 @@ export function selectionMarkdown(editor: PlateEditor): string {
   const value = editor.api.fragment<Value[number]>(editor.selection);
   if (!value || value.length === 0) return "";
   // the serializer writes a space at the edge of the text as an entity; the assistant needs the plain text
-  return editor
-    .getApi(MarkdownPlugin)
-    .markdown.serialize({ value })
-    .replaceAll("\u200B", "")
-    .replaceAll("&#x20;", " ")
-    .trim();
+  const text = editor.getApi(MarkdownPlugin).markdown.serialize({ value });
+  return unescapeCurrencyDollars(text).replaceAll("\u200B", "").replaceAll("&#x20;", " ").trim();
 }
 
 /** The block menu is a temporary node of the document: what is typed is saved once the menu has closed. */
 export function isSlashOpen(editor: PlateEditor): boolean {
-  return editor.api.some({ match: { type: editor.getType(SlashInputPlugin.key) } });
+  return editor.api.some({
+    match: { type: editor.getType(SlashInputPlugin.key) },
+  });
 }
 
 export function outlineOf(value: Value): OutlineItem[] {

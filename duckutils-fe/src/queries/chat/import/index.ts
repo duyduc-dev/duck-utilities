@@ -7,7 +7,7 @@ export function useImportChats() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: importChats,
-    onSettled: () => void queryClient.invalidateQueries({ queryKey: LIST_KEY }),
+    onSettled: () => void queryClient.resetQueries({ queryKey: LIST_KEY }),
   });
 }
 

@@ -7,15 +7,15 @@ import type {
   MessagePage,
   ToolCall,
 } from "@/api/chat/models";
-import type { TextKey, Translate } from "@/i18n";
+import type { Translate } from "@/i18n";
+import type { ChatGroup, ChatSection } from "./models";
 
-const GROUP_ORDER = [
+const GROUP_ORDER: ChatGroup[] = [
   "common:date.today",
   "common:date.yesterday",
   "common:date.previousWeek",
   "common:date.older",
-] as const satisfies readonly TextKey[];
-type ChatGroup = (typeof GROUP_ORDER)[number];
+];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -26,11 +26,6 @@ function groupOf(iso: string, now = new Date()): ChatGroup {
   if (time >= startOfToday - DAY_MS) return "common:date.yesterday";
   if (time >= startOfToday - 7 * DAY_MS) return "common:date.previousWeek";
   return "common:date.older";
-}
-
-interface ChatSection {
-  label: ChatGroup;
-  chats: ChatSummary[];
 }
 
 /** The server's newest-first list, split into dated sections (empty ones left out). */
@@ -252,9 +247,7 @@ export function applyEvent(messages: ChatMessage[], event: ChatEvent): ChatMessa
         messages.findLast((message) => message.status === "streaming") ??
         messages.findLast((message) => message.role === "assistant");
       return messages.map((message) =>
-        message === target
-          ? { ...message, memory: [...(message.memory ?? []), change] }
-          : message,
+        message === target ? { ...message, memory: [...(message.memory ?? []), change] } : message,
       );
     }
     case "completed":

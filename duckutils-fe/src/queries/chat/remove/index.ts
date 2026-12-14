@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { deleteChat } from "@/api/chat";
-import { chatKey, LIST_KEY } from "../service";
+import { chatKey, editChatList, refreshChatList } from "../service";
 
 export function useDeleteChat() {
   const queryClient = useQueryClient();
@@ -8,7 +8,8 @@ export function useDeleteChat() {
     mutationFn: deleteChat,
     onSuccess: (_, id) => {
       queryClient.removeQueries({ queryKey: chatKey(id) });
-      void queryClient.invalidateQueries({ queryKey: LIST_KEY });
+      editChatList(queryClient, (chats) => chats.filter((chat) => chat.id !== id));
+      refreshChatList(queryClient);
     },
   });
 }

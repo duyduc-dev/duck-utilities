@@ -1,6 +1,7 @@
 package com.duckutils.agent.repositories;
 
 import com.duckutils.agent.entities.AgentConversation;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -26,6 +27,24 @@ public interface AgentConversationRepository extends JpaRepository<AgentConversa
             order by c.updatedAt desc
             """)
     List<AgentConversation> searchByTitle(@Param("userId") UUID userId, @Param("pattern") String pattern);
+
+    /**
+     * The conversations that come after the one with this date and id, newest first and by id among equal dates.
+     * {@code pattern} is as for {@code searchByTitle}.
+     */
+    @Query("""
+            select c from AgentConversation c
+            where c.userId = :userId and lower(c.title) like :pattern escape '\\'
+              and (c.updatedAt < :updatedAt or (c.updatedAt = :updatedAt and c.id < :id))
+            order by c.updatedAt desc, c.id desc
+            """)
+    List<AgentConversation> findPageAfter(
+            @Param("userId") UUID userId,
+            @Param("pattern") String pattern,
+            @Param("updatedAt") Instant updatedAt,
+            @Param("id") UUID id,
+            Limit limit
+    );
 
     /**
      * Inserts an imported conversation with its own dates, unless the user already has this external one: then 0.

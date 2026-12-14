@@ -101,5 +101,80 @@
     "marginNormal": "Chuẩn",
     "marginNarrow": "Hẹp",
     "marginCustom": "Tùy chỉnh (cm)"
+  },
+  "tour": {
+    "show": "Xem hướng dẫn",
+    "next": "Tiếp",
+    "previous": "Quay lại",
+    "done": "Xong",
+    "progress": "{{current}}/{{total}}",
+    "modeViewing": {
+      "title": "Xem và Chỉnh sửa",
+      "text": "Bạn đang đọc tài liệu. Chuyển sang Chỉnh sửa để dùng công cụ định dạng và thiết lập trang."
+    },
+    "modeEditing": {
+      "title": "Xem và Chỉnh sửa",
+      "text": "Bạn đang chỉnh sửa. Chuyển về Xem nếu chỉ muốn đọc."
+    },
+    "offer": {
+      "title": "Công cụ chỉnh sửa",
+      "text": "Xem nhanh những gì bạn làm được. Bấm Tiếp, hoặc Esc để bỏ qua."
+    },
+    "history": {
+      "title": "Lịch sử",
+      "text": "Xem các phiên bản trước và khôi phục một phiên bản."
+    },
+    "copyLink": {
+      "title": "Sao chép liên kết",
+      "text": "Sao chép địa chỉ của tài liệu này."
+    },
+    "copy": {
+      "title": "Sao chép",
+      "text": "Sao chép nội dung tài liệu."
+    },
+    "download": {
+      "title": "Tải xuống",
+      "text": "Lưu thành Markdown hoặc PDF."
+    },
+    "fullScreen": {
+      "title": "Toàn màn hình",
+      "text": "Mở tài liệu trên trang riêng."
+    },
+    "setup": {
+      "title": "Thiết lập trang",
+      "text": "Mở hoặc đóng công cụ Trang chủ và Bố cục: định dạng, lề và độ rộng trang."
+    },
+    "tabHome": {
+      "title": "Trang chủ",
+      "text": "Định dạng chữ và đoạn văn."
+    },
+    "groupHistory": {
+      "title": "Hoàn tác và làm lại",
+      "text": "Bỏ một thay đổi, hoặc lấy lại nó."
+    },
+    "groupFont": {
+      "title": "Phông chữ",
+      "text": "Kiểu chữ, cỡ chữ, đậm, nghiêng, liên kết và hơn nữa."
+    },
+    "groupParagraph": {
+      "title": "Đoạn văn",
+      "text": "Danh sách, căn lề, thụt đầu dòng và trích dẫn."
+    },
+    "groupStyles": {
+      "title": "Kiểu",
+      "text": "Đổi một dòng thành tiêu đề hoặc về văn bản thường."
+    },
+    "groupInsert": {
+      "title": "Chèn",
+      "text": "Thêm bảng, hình ảnh hoặc đường phân cách."
+    },
+    "tabLayout": {
+      "title": "Bố cục",
+      "text": "Lề và độ rộng trang."
+    },
+    "help": {
+      "title": "Cần xem lại?",
+      "text": "Nút này phát lại phần hướng dẫn."
+    }
   }
 }

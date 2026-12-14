@@ -11,12 +11,13 @@ import type { FormatControls } from "@/containers/ArtifactEditor/models";
 import { RibbonButton } from "@/containers/ArtifactView/Ribbon/RibbonButton";
 import { RibbonGroup } from "@/containers/ArtifactView/Ribbon/RibbonGroup";
 import { useT } from "@/i18n";
+import type { ListOption } from "./models";
 
-const LISTS = [
-  ["disc", "editor:blocks.bulleted_list", ListBulletsIcon],
-  ["decimal", "editor:blocks.numbered_list", ListNumbersIcon],
-  ["todo", "editor:blocks.todo_list", ListChecksIcon],
-] as const;
+const LISTS: ListOption[] = [
+  { list: "disc", labelKey: "editor:blocks.bulleted_list", Icon: ListBulletsIcon },
+  { list: "decimal", labelKey: "editor:blocks.numbered_list", Icon: ListNumbersIcon },
+  { list: "todo", labelKey: "editor:blocks.todo_list", Icon: ListChecksIcon },
+];
 
 interface ParagraphGroupProps {
   settings: PageSettings;
@@ -29,10 +30,10 @@ export function ParagraphGroup({ settings, onSettingsChange, format }: Paragraph
   const { t } = useT();
 
   return (
-    <RibbonGroup name={t("artifacts:ribbon.paragraph")}>
+    <RibbonGroup tour="groupParagraph" name={t("artifacts:ribbon.paragraph")}>
       <div className="flex flex-col gap-0.5 max-sm:flex-row">
         <div className="flex gap-0.5">
-          {LISTS.map(([list, labelKey, Icon]) => (
+          {LISTS.map(({ list, labelKey, Icon }) => (
             <RibbonButton
               key={list}
               label={t(labelKey)}

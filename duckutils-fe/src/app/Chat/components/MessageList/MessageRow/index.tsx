@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import type { ChatMessage } from "@/api/chat/models";
 import type { PanelFile } from "@/app/Chat/models";
-import { AssistantMessage } from "../AssistantMessage";
+import { AssistantMessage } from "./AssistantMessage";
 import { holdsState } from "../service";
 import { UserMessage } from "../UserMessage";
 

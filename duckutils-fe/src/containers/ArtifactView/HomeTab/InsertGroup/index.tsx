@@ -3,12 +3,13 @@ import type { FormatControls } from "@/containers/ArtifactEditor/models";
 import { RibbonButton } from "@/containers/ArtifactView/Ribbon/RibbonButton";
 import { RibbonGroup } from "@/containers/ArtifactView/Ribbon/RibbonGroup";
 import { useT } from "@/i18n";
+import type { InsertOption } from "./models";
 
-const INSERTS = [
-  ["table", "editor:blocks.table", TableIcon],
-  ["img", "editor:blocks.image", ImageIcon],
-  ["hr", "editor:blocks.divider", MinusIcon],
-] as const;
+const INSERTS: InsertOption[] = [
+  { block: "table", labelKey: "editor:blocks.table", Icon: TableIcon },
+  { block: "img", labelKey: "editor:blocks.image", Icon: ImageIcon },
+  { block: "hr", labelKey: "editor:blocks.divider", Icon: MinusIcon },
+];
 
 interface InsertGroupProps {
   /** What can be done to the text; nothing while the document is only read. */
@@ -19,8 +20,8 @@ export function InsertGroup({ format }: InsertGroupProps) {
   const { t } = useT();
 
   return (
-    <RibbonGroup name={t("artifacts:ribbon.insert")}>
-      {INSERTS.map(([block, labelKey, Icon]) => (
+    <RibbonGroup tour="groupInsert" name={t("artifacts:ribbon.insert")}>
+      {INSERTS.map(({ block, labelKey, Icon }) => (
         <RibbonButton
           key={block}
           label={t(labelKey)}

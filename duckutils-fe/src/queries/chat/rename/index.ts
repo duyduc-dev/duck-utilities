@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { renameChat } from "@/api/chat";
 import type { Chat } from "@/api/chat/models";
-import { chatKey, LIST_KEY } from "../service";
+import { chatKey, editChatList, refreshChatList } from "../service";
 
 export function useRenameChat() {
   const queryClient = useQueryClient();
@@ -9,7 +9,10 @@ export function useRenameChat() {
     mutationFn: renameChat,
     onSuccess: (_, { id, title }) => {
       queryClient.setQueryData<Chat>(chatKey(id), (chat) => chat && { ...chat, title });
-      void queryClient.invalidateQueries({ queryKey: LIST_KEY });
+      editChatList(queryClient, (chats) =>
+        chats.map((chat) => (chat.id === id ? { ...chat, title } : chat)),
+      );
+      refreshChatList(queryClient, id);
     },
   });
 }

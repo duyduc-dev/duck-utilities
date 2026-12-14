@@ -1,3 +1,4 @@
+import type { InfiniteData } from "@tanstack/react-query";
 import type { ArtifactContext, ArtifactRef } from "@/api/artifacts/models";
 import type { JobStep, StepPages } from "@/api/jobs/models";
 import type { MemoryChange } from "@/api/memory/models";
@@ -15,6 +16,15 @@ export interface ChatSummary {
   title: string;
   updatedAt: string;
 }
+
+/** A page of the chats, newest first; `nextCursor` asks for the one after, and is null on the last. */
+export interface ChatSummaryPage {
+  items: ChatSummary[];
+  nextCursor: string | null;
+}
+
+/** The loaded pages of one chat list, each with the cursor it was asked with. */
+export type ChatPages = InfiniteData<ChatSummaryPage, string | null>;
 
 /**
  * "running": the server is still writing the reply (seen when a chat is opened mid-reply).

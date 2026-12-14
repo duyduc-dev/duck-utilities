@@ -13,7 +13,7 @@ import { assetIdOf } from "@/utilities/artifactAssets";
 import { CodeBlock } from "./CodeBlock";
 import { MarkdownImage } from "./MarkdownImage";
 import { escapeCurrencyDollars, isFenceClosed, withMathDelimiters } from "./service";
-import type { MarkdownFile } from "./models";
+import type { MarkdownFile, RehypePlugins } from "./models";
 import { WidgetBlock } from "./WidgetBlock";
 import { widgetAnchors } from "./rehypeWidgetAnchors";
 import { rehypeCaptions } from "./rehypeCaptions";
@@ -24,11 +24,6 @@ interface MarkdownProps {
   onOpenFile?: (file: MarkdownFile) => void;
   /** Extra classes on the wrapper; they win over the defaults. */
   className?: string;
-  /**
-   * Read $...$ as inline math. A document is written that way by its editor; in a chat a single $ stays text,
-   * so prices like "$5 and $10" are not read as math.
-   */
-  inlineDollarMath?: boolean;
   /** The text is a document: its table and figure captions are marked. */
   captions?: boolean;
   /** Run ```html-widget blocks as live widgets. Off, they are listed like any other code. */
@@ -95,16 +90,23 @@ export function Markdown({
   children,
   onOpenFile,
   className,
-  inlineDollarMath = false,
   captions = false,
   widgets = false,
   streaming = false,
   onWidgetSend,
 }: MarkdownProps) {
-  const source = withMathDelimiters(inlineDollarMath ? escapeCurrencyDollars(children) : children);
+  // $...$ is inline math; a dollar that cannot be math stays text, so "$5 and $10" is not a formula
+  const source = withMathDelimiters(escapeCurrencyDollars(children));
 
   // widgetAnchors adds to these while rendering, so widgets need a copy of their own
   const renderers = widgets ? { ...components } : components;
+
+  const rehypePlugins: RehypePlugins = [
+    // a formula cut off mid-reply is shown as written, not as a red error
+    [rehypeKatex, { errorColor: "currentColor" }],
+  ];
+  if (captions) rehypePlugins.push(rehypeCaptions);
+  if (widgets) rehypePlugins.push([widgetAnchors, { source, components: renderers }]);
 
   return (
     <div
@@ -115,20 +117,8 @@ export function Markdown({
     >
       <MarkdownContext value={{ source, onOpenFile, widgets, streaming, onWidgetSend }}>
         <ReactMarkdown
-          remarkPlugins={[remarkGfm, [remarkMath, { singleDollarTextMath: inlineDollarMath }]]}
-          rehypePlugins={[
-            // a formula cut off mid-reply is shown as written, not as a red error
-            [rehypeKatex, { errorColor: "currentColor" }] as [typeof rehypeKatex, object],
-            ...(captions ? [rehypeCaptions] : []),
-            ...(widgets
-              ? [
-                  [widgetAnchors, { source, components: renderers }] as [
-                    typeof widgetAnchors,
-                    object,
-                  ],
-                ]
-              : []),
-          ]}
+          remarkPlugins={[remarkGfm, remarkMath]}
+          rehypePlugins={rehypePlugins}
           components={renderers}
           // the images of a document are written asset:{id}; every other address is checked as usual
           urlTransform={(url) => (assetIdOf(url) ? url : defaultUrlTransform(url))}

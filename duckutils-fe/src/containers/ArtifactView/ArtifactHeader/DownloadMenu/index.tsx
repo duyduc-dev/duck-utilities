@@ -29,7 +29,7 @@ export function DownloadMenu({ pending, failed, onDownload, onDownloadPdf }: Dow
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <Button variant="ghost" size="sm" disabled={pending}>
+          <Button variant="ghost" size="sm" disabled={pending} data-tour="download">
             {pending ? (
               <SpinnerGapIcon aria-hidden className="animate-spin" />
             ) : (

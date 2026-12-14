@@ -6,12 +6,15 @@ import { API_URL, refreshAccessToken } from "@/lib/http";
 import { syncClient } from "@/lib/sync/client";
 import type { ChatNotice, HubMessage, Relay } from "@/lib/sync/models";
 import { scopeOf } from "@/lib/sync/token";
-import { chatKey, CHATS_KEY, LIST_KEY } from "@/queries/chat/service";
+import { CHATS_KEY, chatKey, editChatList, refreshChatList } from "@/queries/chat/service";
 import { LIMITS_KEY } from "@/queries/usage/service";
 import { applyRelay, dropRelayed, isReceivingHere, markRelayed } from "@/utilities/chatSync";
 
 function onNotice(queryClient: QueryClient, { type, conversationId: id }: ChatNotice) {
-  void queryClient.invalidateQueries({ queryKey: LIST_KEY });
+  if (type === "deleted" && id) {
+    editChatList(queryClient, (chats) => chats.filter((chat) => chat.id !== id));
+  }
+  refreshChatList(queryClient, id);
   if (!id || isReceivingHere(id)) return;
   // a reply in another window uses up the same limits; several notices make one read
   void queryClient.invalidateQueries({ queryKey: LIMITS_KEY }, { cancelRefetch: false });
@@ -64,9 +67,7 @@ export function useChatSync() {
       if (scope && next && scope !== next) void queryClient.resetQueries({ queryKey: CHATS_KEY });
       scope = next;
       client.post(
-        next && token
-          ? { type: "join", scope: next, token, apiUrl: API_URL }
-          : { type: "leave" },
+        next && token ? { type: "join", scope: next, token, apiUrl: API_URL } : { type: "leave" },
       );
     }
 

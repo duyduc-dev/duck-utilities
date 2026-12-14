@@ -8,7 +8,9 @@
     "title": "Tên đoạn chat",
     "deleteNamed": "Xóa {{title}}",
     "confirmDelete": "Xóa?",
-    "options": "Tùy chọn cho {{title}}"
+    "options": "Tùy chọn cho {{title}}",
+    "loadingMore": "Đang tải thêm đoạn chat",
+    "moreFailed": "Không tải thêm được. Thử lại"
   },
   "header": {
     "documents": "Tài liệu",

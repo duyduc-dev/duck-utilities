@@ -1,5 +1,6 @@
 package com.duckutils.agent.services;
 
+import com.duckutils.agent.dto.ConversationPageResponse;
 import com.duckutils.agent.dto.ConversationResponse;
 import com.duckutils.agent.dto.ConversationSummaryResponse;
 import com.duckutils.agent.dto.MessagePageResponse;
@@ -15,6 +16,12 @@ public interface ConversationService {
 
     /** Newest first; {@code query}, when not blank, keeps the titles that contain it. */
     List<ConversationSummaryResponse> list(UUID userId, String query);
+
+    /**
+     * As {@code list}, {@code limit} of them at a time (1 to 100), 30 when null. {@code cursor} is the
+     * {@code nextCursor} of the page before, or null for the first one.
+     */
+    ConversationPageResponse page(UUID userId, String query, String cursor, Integer limit);
 
     /** With its newest {@code limit} messages (1 to 100), or with all of them when {@code limit} is null. */
     ConversationResponse get(UUID userId, UUID id, Integer limit);

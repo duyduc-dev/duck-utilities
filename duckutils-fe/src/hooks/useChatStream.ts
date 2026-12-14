@@ -18,9 +18,10 @@ import {
   LIST_KEY as ARTIFACT_LIST_KEY,
 } from "@/queries/artifacts/service";
 import { syncClient } from "@/lib/sync/client";
+import type { Relay } from "@/lib/sync/models";
 import { scopeOf } from "@/lib/sync/token";
 import { notifyAssistantEdit } from "@/utilities/artifactSessions";
-import { chatKey, LIST_KEY } from "@/queries/chat/service";
+import { chatKey, refreshChatList } from "@/queries/chat/service";
 import { refreshMemory } from "@/queries/memory/service";
 import { USAGE_KEY } from "@/queries/usage/service";
 import {
@@ -158,7 +159,7 @@ export function useChatStream(
         // Cache entry doesn't exist yet (useChat hasn't fetched); create minimal chat
         return { id: chatId, title: event.title, messages: [] };
       });
-      void queryClient.invalidateQueries({ queryKey: LIST_KEY });
+      refreshChatList(queryClient, chatId);
     } else if (event.type === "memory") {
       void refreshMemory(queryClient);
     } else if (event.type === "artifact") {
@@ -166,7 +167,9 @@ export function useChatStream(
       void queryClient.invalidateQueries({ queryKey: ARTIFACT_LIST_KEY });
       if (event.artifact.action === "updated") {
         // the open copy is out of date; an open editor is told so it does not overwrite the change
-        void queryClient.invalidateQueries({ queryKey: artifactKey(event.artifact.id) });
+        void queryClient.invalidateQueries({
+          queryKey: artifactKey(event.artifact.id),
+        });
         notifyAssistantEdit(event.artifact.id);
       }
       if (onScreen.current === chatId) artifactHandler.current?.(event.artifact);
@@ -201,7 +204,10 @@ export function useChatStream(
     const doneReceiving = startReceiving(chatId);
     const scope = scopeOf(accessToken());
     const known = queryClient.getQueryData<Chat>(chatKey(chatId))?.messages ?? [];
-    const sent: Sent = { knownIds: new Set(known.map((message) => message.id)), content };
+    const sent: Sent = {
+      knownIds: new Set(known.map((message) => message.id)),
+      content,
+    };
     edit(chatId, begin);
 
     // the stream can be given up on its own, to read the saved chat instead
@@ -235,7 +241,7 @@ export function useChatStream(
     window.clearInterval(repeat);
     doneReceiving();
     if (scope && sent.replyId) {
-      const relay = { kind: "end", chatId, replyId: sent.replyId } as const;
+      const relay: Relay = { kind: "end", chatId, replyId: sent.replyId };
       syncClient().post({ type: "relay", scope, relay });
     }
     if (live.current === current) live.current = null;
@@ -274,7 +280,7 @@ export function useChatStream(
     }
     // What the server saved is the truth, whether the reply ended, stopped or broke.
     await queryClient.invalidateQueries({ queryKey: chatKey(chatId) });
-    void queryClient.invalidateQueries({ queryKey: LIST_KEY });
+    refreshChatList(queryClient, chatId);
     // the reply was counted against the limits
     void queryClient.invalidateQueries({ queryKey: USAGE_KEY });
     // sending links documents to the chat
@@ -310,7 +316,10 @@ export function useChatStream(
       if (content !== undefined) saveDraft("unsent", "");
       if (reply.status === "completed") return null;
       if (expired() && !recovering) {
-        return { ...regenerationOf(chatId, reply.id, modelId), recovering: true };
+        return {
+          ...regenerationOf(chatId, reply.id, modelId),
+          recovering: true,
+        };
       }
       // stopped from somewhere else is not a failure
       if (reply.status === "failed") setError(UNFINISHED);
@@ -412,7 +421,16 @@ export function useChatStream(
     setRetry(null);
   };
 
-  return { streamingChatId, error, limit, retry, send, regenerate, stop, clearError };
+  return {
+    streamingChatId,
+    error,
+    limit,
+    retry,
+    send,
+    regenerate,
+    stop,
+    clearError,
+  };
 }
 
 const isSignIn = (failure: unknown) => failure instanceof ApiError && failure.httpStatus === 401;

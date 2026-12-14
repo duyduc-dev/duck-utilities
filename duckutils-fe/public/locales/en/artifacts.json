@@ -103,5 +103,80 @@
     "marginNormal": "Normal",
     "marginNarrow": "Narrow",
     "marginCustom": "Custom (cm)"
+  },
+  "tour": {
+    "show": "Show the tour",
+    "next": "Next",
+    "previous": "Back",
+    "done": "Done",
+    "progress": "{{current}} of {{total}}",
+    "modeViewing": {
+      "title": "Viewing and Editing",
+      "text": "You are reading the document. Switch to Editing to get the formatting tools and page setup."
+    },
+    "modeEditing": {
+      "title": "Viewing and Editing",
+      "text": "You are editing. Switch back to Viewing to just read."
+    },
+    "offer": {
+      "title": "Editing tools",
+      "text": "Here is a quick look at what you can do now. Press Next, or Esc to skip."
+    },
+    "history": {
+      "title": "History",
+      "text": "See earlier versions and restore one."
+    },
+    "copyLink": {
+      "title": "Copy link",
+      "text": "Copy the address of this document."
+    },
+    "copy": {
+      "title": "Copy",
+      "text": "Copy the text of the document."
+    },
+    "download": {
+      "title": "Download",
+      "text": "Save it as Markdown or PDF."
+    },
+    "fullScreen": {
+      "title": "Full screen",
+      "text": "Open the document on its own page."
+    },
+    "setup": {
+      "title": "Page setup",
+      "text": "Opens or closes the Home and Layout tools: formatting, margins and page width."
+    },
+    "tabHome": {
+      "title": "Home",
+      "text": "Text and paragraph formatting."
+    },
+    "groupHistory": {
+      "title": "Undo and redo",
+      "text": "Take back a change, or bring it back."
+    },
+    "groupFont": {
+      "title": "Font",
+      "text": "Typeface, size, bold, italic, links and more."
+    },
+    "groupParagraph": {
+      "title": "Paragraph",
+      "text": "Lists, alignment, indent and quotes."
+    },
+    "groupStyles": {
+      "title": "Styles",
+      "text": "Turn a line into a heading or back to normal text."
+    },
+    "groupInsert": {
+      "title": "Insert",
+      "text": "Add a table, an image or a divider."
+    },
+    "tabLayout": {
+      "title": "Layout",
+      "text": "Margins and page width."
+    },
+    "help": {
+      "title": "Need this again?",
+      "text": "This button replays the tour."
+    }
   }
 }

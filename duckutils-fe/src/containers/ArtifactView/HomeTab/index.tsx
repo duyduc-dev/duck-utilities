@@ -21,7 +21,7 @@ export function HomeTab({ settings, onSettingsChange, format }: HomeTabProps) {
 
   return (
     <>
-      <RibbonGroup name={t("artifacts:ribbon.history")}>
+      <RibbonGroup name={t("artifacts:ribbon.history")} tour="groupHistory">
         <RibbonButton label={t("artifacts:ribbon.undo")} onClick={format?.undo}>
           <ArrowArcLeftIcon aria-hidden />
         </RibbonButton>
@@ -31,7 +31,7 @@ export function HomeTab({ settings, onSettingsChange, format }: HomeTabProps) {
       </RibbonGroup>
       <FontGroup settings={settings} onSettingsChange={onSettingsChange} format={format} />
       <ParagraphGroup settings={settings} onSettingsChange={onSettingsChange} format={format} />
-      <RibbonGroup name={t("artifacts:ribbon.styles")}>
+      <RibbonGroup name={t("artifacts:ribbon.styles")} tour="groupStyles">
         <StylesGallery active={format?.style} onSelect={format?.setStyle} />
       </RibbonGroup>
       <InsertGroup format={format} />

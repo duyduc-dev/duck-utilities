@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createChat } from "@/api/chat";
 import type { Chat } from "@/api/chat/models";
-import { chatKey, LIST_KEY } from "../service";
+import { chatKey, refreshChatList } from "../service";
 
 export function useCreateChat() {
   const queryClient = useQueryClient();
@@ -14,7 +14,7 @@ export function useCreateChat() {
         title: chat.title,
         messages: [],
       });
-      void queryClient.invalidateQueries({ queryKey: LIST_KEY });
+      refreshChatList(queryClient);
     },
   });
 }

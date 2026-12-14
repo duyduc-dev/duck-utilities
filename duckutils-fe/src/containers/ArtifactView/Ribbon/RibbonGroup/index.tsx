@@ -3,13 +3,16 @@ import type { ReactNode } from "react";
 interface RibbonGroupProps {
   name: string;
   children: ReactNode;
+  /** What the guided tour calls the group. */
+  tour?: string;
 }
 
 /** A group of commands with its name under it, as in Word; a phone shows the commands alone. */
-export function RibbonGroup({ name, children }: RibbonGroupProps) {
+export function RibbonGroup({ name, children, tour }: RibbonGroupProps) {
   return (
     <div
       role="group"
+      data-tour={tour}
       aria-label={name}
       className="flex shrink-0 flex-col items-center justify-between gap-0.5 border-r px-2 last:border-r-0 max-sm:px-1"
     >

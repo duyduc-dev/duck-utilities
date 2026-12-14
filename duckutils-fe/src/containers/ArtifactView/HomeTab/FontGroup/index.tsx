@@ -10,15 +10,16 @@ import type { FormatControls } from "@/containers/ArtifactEditor/models";
 import { RibbonButton } from "@/containers/ArtifactView/Ribbon/RibbonButton";
 import { RibbonGroup } from "@/containers/ArtifactView/Ribbon/RibbonGroup";
 import { useT } from "@/i18n";
+import type { MarkOption } from "./models";
 import { FontMenu } from "./FontMenu";
 import { SizeSelect } from "./SizeSelect";
 
-const MARKS = [
-  ["bold", "editor:format.bold", TextBolderIcon],
-  ["italic", "editor:format.italic", TextItalicIcon],
-  ["strikethrough", "editor:format.strikethrough", TextStrikethroughIcon],
-  ["code", "editor:format.code", CodeSimpleIcon],
-] as const;
+const MARKS: MarkOption[] = [
+  { mark: "bold", labelKey: "editor:format.bold", Icon: TextBolderIcon },
+  { mark: "italic", labelKey: "editor:format.italic", Icon: TextItalicIcon },
+  { mark: "strikethrough", labelKey: "editor:format.strikethrough", Icon: TextStrikethroughIcon },
+  { mark: "code", labelKey: "editor:format.code", Icon: CodeSimpleIcon },
+];
 
 interface FontGroupProps {
   settings: PageSettings;
@@ -31,7 +32,7 @@ export function FontGroup({ settings, onSettingsChange, format }: FontGroupProps
   const { t } = useT();
 
   return (
-    <RibbonGroup name={t("artifacts:pageSetup.font")}>
+    <RibbonGroup tour="groupFont" name={t("artifacts:pageSetup.font")}>
       {/* two rows as in Word; one on a phone */}
       <div className="flex flex-col gap-0.5 max-sm:flex-row max-sm:items-center">
         <div className="flex items-center gap-1">
@@ -45,7 +46,7 @@ export function FontGroup({ settings, onSettingsChange, format }: FontGroupProps
           />
         </div>
         <div className="flex items-center gap-0.5">
-          {MARKS.map(([mark, labelKey, Icon]) => (
+          {MARKS.map(({ mark, labelKey, Icon }) => (
             <RibbonButton
               key={mark}
               label={t(labelKey)}

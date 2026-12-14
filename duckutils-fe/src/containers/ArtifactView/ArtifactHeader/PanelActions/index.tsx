@@ -18,6 +18,7 @@ export function PanelActions({ artifactId, onClose }: PanelActionsProps) {
         to="/artifacts/$id"
         params={{ id: artifactId }}
         aria-label={t("artifacts:openPage")}
+        data-tour="fullScreen"
         className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
       >
         <ArrowsOutSimpleIcon aria-hidden />

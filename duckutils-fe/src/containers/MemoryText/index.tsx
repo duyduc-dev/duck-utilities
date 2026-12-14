@@ -8,8 +8,6 @@ import { cn } from "@/lib/utils";
 export function MemoryText({ children, className }: { children: string; className?: string }) {
   return (
     // headings no larger than the title above them
-    <Markdown inlineDollarMath className={cn("[&_h1]:text-title [&_h2]:text-title", className)}>
-      {children}
-    </Markdown>
+    <Markdown className={cn("[&_h1]:text-title [&_h2]:text-title", className)}>{children}</Markdown>
   );
 }

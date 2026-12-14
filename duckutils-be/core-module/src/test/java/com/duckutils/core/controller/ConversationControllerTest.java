@@ -89,6 +89,20 @@ class ConversationControllerTest {
     }
 
     @Test
+    void theChatListPageIsNotReadAsAConversationId() throws Exception {
+        UUID userId = UUID.randomUUID();
+        AuthenticatedUser user = new AuthenticatedUser(userId, "test@example.invalid", "unused", true, List.of());
+        ConversationFacade facade = mock(ConversationFacade.class);
+        when(facade.pageConversations(userId, "ng", "abc", 5)).thenReturn(
+                new com.duckutils.agent.dto.ConversationPageResponse(List.of(), null));
+
+        mvc(facade, user).perform(get("/api/v1/conversations/page?query=ng&cursor=abc&limit=5"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items").isArray())
+                .andExpect(jsonPath("$.data.nextCursor").isEmpty());
+    }
+
+    @Test
     void takesToolResultsAndRefusesBadOnesAndUnknownTools() throws Exception {
         UUID userId = UUID.randomUUID();
         UUID conversationId = UUID.randomUUID();

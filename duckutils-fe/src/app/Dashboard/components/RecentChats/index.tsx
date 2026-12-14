@@ -1,18 +1,17 @@
-import { ChatCircleIcon } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
 import { Button, buttonVariants } from "@/components/Button";
 import { Skeleton } from "@/components/Skeleton";
-import { useChats } from "@/queries/chat/list";
-import { chatTitle, relativeTime } from "@/utilities/chat";
+import { useChatPages } from "@/queries/chat/pages";
 import { useT } from "@/i18n";
 import { messageText } from "@/utilities/message";
+import { RecentChatList } from "./RecentChatList";
 
 const RECENT_COUNT = 5;
 
 export function RecentChats() {
-  const { t, language } = useT();
-  const { data, error, isPending, refetch, isFetching } = useChats("");
-  const chats = data?.slice(0, RECENT_COUNT) ?? [];
+  const { t } = useT();
+  const { chats: all, error, isPending, refetch, isFetching } = useChatPages("");
+  const chats = all?.slice(0, RECENT_COUNT) ?? [];
 
   return (
     <section aria-labelledby="recent-heading" className="flex flex-col gap-3">
@@ -35,7 +34,7 @@ export function RecentChats() {
             <Skeleton key={index} className="h-11 w-full" />
           ))}
         </div>
-      ) : error && !data ? (
+      ) : error && !all ? (
         <div
           role="alert"
           className="flex items-center justify-between gap-3 rounded-xl border border-destructive px-3 py-2.5 text-destructive"
@@ -59,23 +58,7 @@ export function RecentChats() {
           </Link>
         </div>
       ) : (
-        <ul className="flex flex-col divide-y overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
-          {chats.map((chat) => (
-            <li key={chat.id}>
-              <Link
-                to="/chat"
-                search={{ id: chat.id }}
-                className="flex items-center gap-3 px-3 py-2.5 outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-              >
-                <ChatCircleIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 flex-1 truncate">{chatTitle(chat.title, t)}</span>
-                <time dateTime={chat.updatedAt} className="shrink-0 text-xs text-muted-foreground">
-                  {relativeTime(chat.updatedAt, t, language)}
-                </time>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <RecentChatList chats={chats} />
       )}
     </section>
   );

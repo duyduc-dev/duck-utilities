@@ -2,6 +2,7 @@ package com.duckutils.core.controller;
 
 import com.duckutils.agent.dto.AttachmentResponse;
 import com.duckutils.agent.dto.ClientToolResultRequest;
+import com.duckutils.agent.dto.ConversationPageResponse;
 import com.duckutils.agent.dto.ConversationResponse;
 import com.duckutils.agent.dto.ImportConversationsRequest;
 import com.duckutils.agent.dto.ImportConversationsResponse;
@@ -50,6 +51,16 @@ public class ConversationController {
             @AuthenticationPrincipal AuthenticatedUser user,
             @RequestParam(required = false) String query) {
         return ResponseDto.success(conversationFacade.listConversations(user.getId(), query));
+    }
+
+    /** The chat list in parts, for loading while scrolling; {@code cursor} is the last {@code nextCursor}. */
+    @GetMapping("/conversations/page")
+    public ResponseDto<ConversationPageResponse> page(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @RequestParam(required = false) String query,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(required = false) Integer limit) {
+        return ResponseDto.success(conversationFacade.pageConversations(user.getId(), query, cursor, limit));
     }
 
     @PostMapping("/conversations")

@@ -1,9 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import {
   ChatCircleIcon,
-  CheckIcon,
   CopyIcon,
   LinkSimpleIcon,
+  QuestionIcon,
   RulerIcon,
 } from "@phosphor-icons/react";
 import type { Artifact, PageSettings } from "@/api/artifacts/models";
@@ -16,6 +16,7 @@ import { artifactLink, markdownFileName, pdfFileName } from "../service";
 import { ArtifactChats } from "./ArtifactChats";
 import { ArtifactHistory } from "./ArtifactHistory";
 import { ArtifactTitle } from "./ArtifactTitle";
+import { CopyButton } from "./CopyButton";
 import { useT } from "@/i18n";
 import { DownloadMenu } from "./DownloadMenu";
 import { ModeToggle } from "./ModeToggle";
@@ -30,6 +31,8 @@ interface ArtifactHeaderProps {
   mode: ArtifactMode;
   onModeChange: (mode: ArtifactMode) => void;
   onClose?: () => void;
+  /** Shows the guided tour again. */
+  onTour: () => void;
   /** The document went back to an earlier version. */
   onRestored: () => void;
 }
@@ -43,6 +46,7 @@ export function ArtifactHeader({
   mode,
   onModeChange,
   onClose,
+  onTour,
   onRestored,
 }: ArtifactHeaderProps) {
   const { t } = useT();
@@ -79,33 +83,47 @@ export function ArtifactHeader({
         <ModeToggle mode={mode} onModeChange={onModeChange} />
         {variant === "page" ? <ArtifactChats artifactId={artifact.id} /> : null}
         <ArtifactHistory artifact={artifact} onRestored={onRestored} />
-        <Button
-          variant={setupShown ? "secondary" : "ghost"}
-          size="sm"
-          aria-pressed={setupShown}
-          onClick={onToggleSetup}
-        >
-          <RulerIcon aria-hidden />
-          <span className="@max-2xl:sr-only">{t("artifacts:pageSetup.title")}</span>
-        </Button>
-        <Button variant="ghost" size="sm" onClick={handleCopyLink}>
-          {link.copied ? <CheckIcon aria-hidden /> : <LinkSimpleIcon aria-hidden />}
-          <span className="@max-2xl:sr-only">
-            {link.copied ? t("common:actions.copied") : t("artifacts:copyLink")}
-          </span>
-        </Button>
-        <Button variant="ghost" size="sm" onClick={handleCopyText}>
-          {text.copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
-          <span className="@max-2xl:sr-only">
-            {text.copied ? t("common:actions.copied") : t("common:actions.copy")}
-          </span>
-        </Button>
+        {mode === "editing" ? (
+          <Button
+            variant={setupShown ? "secondary" : "ghost"}
+            size="sm"
+            aria-pressed={setupShown}
+            onClick={onToggleSetup}
+            data-tour="setup"
+          >
+            <RulerIcon aria-hidden />
+            <span className="@max-2xl:sr-only">{t("artifacts:pageSetup.title")}</span>
+          </Button>
+        ) : null}
+        <CopyButton
+          copied={link.copied}
+          label={t("artifacts:copyLink")}
+          icon={<LinkSimpleIcon aria-hidden />}
+          tour="copyLink"
+          onClick={handleCopyLink}
+        />
+        <CopyButton
+          copied={text.copied}
+          label={t("common:actions.copy")}
+          icon={<CopyIcon aria-hidden />}
+          tour="copy"
+          onClick={handleCopyText}
+        />
         <DownloadMenu
           pending={pdf.isPending}
           failed={pdf.isError}
           onDownload={handleDownload}
           onDownloadPdf={handleDownloadPdf}
         />
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t("artifacts:tour.show")}
+          data-tour="help"
+          onClick={onTour}
+        >
+          <QuestionIcon aria-hidden />
+        </Button>
         {variant === "panel" ? <PanelActions artifactId={artifact.id} onClose={onClose} /> : null}
         {variant === "page" && artifact.originConversationId ? (
           <Link

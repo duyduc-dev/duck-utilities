@@ -3,6 +3,7 @@ package com.duckutils.agent.services.impl;
 import com.duckutils.agent.client.ConversationAgent;
 import com.duckutils.agent.dto.ArtifactRefResponse;
 import com.duckutils.agent.dto.ConversationMessageResponse;
+import com.duckutils.agent.dto.ConversationPageResponse;
 import com.duckutils.agent.dto.ConversationResponse;
 import com.duckutils.agent.dto.ConversationSummaryResponse;
 import com.duckutils.agent.dto.MessagePageResponse;
@@ -25,7 +26,11 @@ import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -38,6 +43,9 @@ public class ConversationServiceImpl implements ConversationService {
 
     private static final int DEFAULT_PAGE_SIZE = 30;
     private static final int MAX_PAGE_SIZE = 100;
+    /** Later than every conversation: the first page is what comes after it. */
+    private static final Instant END_OF_TIME = Instant.parse("9999-12-31T00:00:00Z");
+    private static final UUID LAST_ID = new UUID(-1, -1);
 
     private final AgentConversationRepository conversations;
     private final AgentConversationMessageRepository messages;
@@ -63,6 +71,50 @@ public class ConversationServiceImpl implements ConversationService {
                 ? conversations.findByUserIdOrderByUpdatedAtDesc(userId)
                 : conversations.searchByTitle(userId, likePattern(query.trim()));
         return found.stream().map(ConversationSummaryResponse::from).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ConversationPageResponse page(UUID userId, String query, String cursor, Integer limit) {
+        int size = limit == null ? DEFAULT_PAGE_SIZE : limit;
+        checkPageSize(size);
+        String pattern = query == null || query.isBlank() ? "%" : likePattern(query.trim());
+
+        // the cursor is the date and id of the last conversation of the page before
+        Instant updatedAt = END_OF_TIME;
+        UUID id = LAST_ID;
+        if (cursor != null && !cursor.isEmpty()) {
+            try {
+                String[] parts = new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8)
+                        .split("\\|", 2);
+                updatedAt = Instant.parse(parts[0]);
+                id = UUID.fromString(parts[1]);
+            } catch (IllegalArgumentException | DateTimeParseException | ArrayIndexOutOfBoundsException e) {
+                throw badCursor();
+            }
+            // the database cannot hold every date that can be written
+            if (updatedAt.isBefore(Instant.EPOCH) || updatedAt.isAfter(END_OF_TIME)) {
+                throw badCursor();
+            }
+        }
+
+        // one more than asked for tells whether there is a next page
+        List<AgentConversation> found =
+                conversations.findPageAfter(userId, pattern, updatedAt, id, Limit.of(size + 1));
+        boolean hasMore = found.size() > size;
+        List<AgentConversation> kept = hasMore ? found.subList(0, size) : found;
+
+        String nextCursor = null;
+        if (hasMore) {
+            AgentConversation last = kept.getLast();
+            nextCursor = Base64.getUrlEncoder().withoutPadding().encodeToString(
+                    (last.getUpdatedAt() + "|" + last.getId()).getBytes(StandardCharsets.UTF_8));
+        }
+        return new ConversationPageResponse(kept.stream().map(ConversationSummaryResponse::from).toList(), nextCursor);
+    }
+
+    private static ApiException badCursor() {
+        return new ApiException(ResponseStatus.BAD_REQUEST, "The cursor is not valid");
     }
 
     @Override

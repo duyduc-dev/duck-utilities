@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import { ApiError } from "@/lib/http";
 import { Skeleton } from "@/components/Skeleton";
 import { useArtifact } from "@/queries/artifacts/detail";
@@ -10,13 +10,19 @@ import type { FormatControls } from "@/containers/ArtifactEditor/models";
 import { askAboutSelection } from "@/utilities/askAi";
 import { ArtifactDocument } from "./ArtifactDocument";
 import { ArtifactHeader } from "./ArtifactHeader";
-import { AssistantEditBar } from "./AssistantEditBar";
+import { useArtifactTour } from "./hooks/useArtifactTour";
 import { Ribbon } from "./Ribbon";
-import { HomeTab } from "./HomeTab";
-import { LayoutTab } from "./LayoutTab";
 import type { ArtifactMode, ArtifactViewVariant, AssistantEdit } from "./models";
 import { useT } from "@/i18n";
 import { messageText } from "@/utilities/message";
+
+const AssistantEditBar = lazy(() =>
+  import("./AssistantEditBar").then((module) => ({ default: module.AssistantEditBar })),
+);
+const HomeTab = lazy(() => import("./HomeTab").then((module) => ({ default: module.HomeTab })));
+const LayoutTab = lazy(() =>
+  import("./LayoutTab").then((module) => ({ default: module.LayoutTab })),
+);
 
 interface ArtifactViewProps {
   id: string;
@@ -44,6 +50,14 @@ export function ArtifactView({
   const { t } = useT();
   const artifact = useArtifact(id);
   const pageSetup = usePageSettings(id);
+  const root = useRef<HTMLDivElement>(null);
+  const startTour = useArtifactTour({
+    root,
+    ready: !!artifact.data && !artifact.error,
+    mode,
+    setupShown,
+    setSetupShown,
+  });
 
   if (artifact.isPending) {
     return (
@@ -69,8 +83,18 @@ export function ArtifactView({
     pageSetup.change({ ...settings, ...change });
   }
 
-  function handleUndone() {
+  function handleModeChange(next: ArtifactMode) {
+    // the page setup belongs to Editing: it is put away with it
+    if (next === "viewing") setSetupShown(false);
+    setMode(next);
+  }
+
+  function handleRestored() {
     setUndone((count) => count + 1);
+  }
+
+  function handleUndone() {
+    handleRestored();
     onAssistantEditDone?.();
   }
 
@@ -79,11 +103,16 @@ export function ArtifactView({
   }
 
   function homeTab(format?: FormatControls) {
-    return <HomeTab settings={settings} onSettingsChange={handleSettingsChange} format={format} />;
+    return (
+      // its own boundary: it is also drawn from inside the editor, which must stay up meanwhile
+      <Suspense fallback={null}>
+        <HomeTab settings={settings} onSettingsChange={handleSettingsChange} format={format} />
+      </Suspense>
+    );
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div ref={root} className="flex min-h-0 flex-1 flex-col">
       <ArtifactHeader
         artifact={artifact.data}
         settings={settings}
@@ -91,25 +120,32 @@ export function ArtifactView({
         onToggleSetup={() => setSetupShown((shown) => !shown)}
         variant={variant}
         mode={mode}
-        onModeChange={setMode}
+        onModeChange={handleModeChange}
+        onTour={startTour}
         onClose={onClose}
-        onRestored={() => setUndone((count) => count + 1)}
+        onRestored={handleRestored}
       />
       <Ribbon
-        shown={setupShown}
+        shown={setupShown && mode === "editing"}
         failed={pageSetup.failed}
         home={mode === "editing" ? <div ref={setFormatElement} className="contents" /> : homeTab()}
-        layout={<LayoutTab settings={settings} onChange={handleSettingsChange} />}
+        layout={
+          <Suspense fallback={null}>
+            <LayoutTab settings={settings} onChange={handleSettingsChange} />
+          </Suspense>
+        }
       />
       {assistantEdit &&
       assistantEdit.artifactId === id &&
       artifact.data.version === assistantEdit.versionAfter ? (
-        <AssistantEditBar
-          artifact={artifact.data}
-          edit={assistantEdit}
-          onUndone={handleUndone}
-          onDismiss={() => onAssistantEditDone?.()}
-        />
+        <Suspense fallback={null}>
+          <AssistantEditBar
+            artifact={artifact.data}
+            edit={assistantEdit}
+            onUndone={handleUndone}
+            onDismiss={() => onAssistantEditDone?.()}
+          />
+        </Suspense>
       ) : null}
       <ArtifactDocument
         artifact={artifact.data}

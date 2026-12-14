@@ -1,11 +1,17 @@
+import { lazy, Suspense } from "react";
+import { Skeleton } from "@/components/Skeleton";
 import { DocumentPage } from "@/containers/DocumentPage";
 import { Markdown } from "@/containers/Markdown";
 import type { Artifact, PageSettings } from "@/api/artifacts/models";
 import type { FormatSlot } from "@/containers/ArtifactEditor/models";
 import { cn } from "@/lib/utils";
-import { ArtifactEditing } from "../ArtifactEditing";
+import { useT } from "@/i18n";
 import { ArtifactTitle } from "../ArtifactHeader/ArtifactTitle";
 import type { ArtifactMode, ArtifactViewVariant } from "../models";
+
+const ArtifactEditing = lazy(() =>
+  import("../ArtifactEditing").then((module) => ({ default: module.ArtifactEditing })),
+);
 
 interface ArtifactDocumentProps {
   artifact: Artifact;
@@ -28,6 +34,8 @@ export function ArtifactDocument({
   formatSlot,
   onAskAi,
 }: ArtifactDocumentProps) {
+  const { t } = useT();
+
   return (
     <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto bg-muted [--surface:var(--muted)] dark:bg-background dark:[--surface:var(--background)]">
       <article className={variant === "page" ? "w-full pt-4" : ""}>
@@ -42,15 +50,19 @@ export function ArtifactDocument({
           </h1>
         ) : null}
         {mode === "editing" ? (
-          <ArtifactEditing
-            key={editorKey}
-            artifact={artifact}
-            formatSlot={formatSlot}
-            onAskAi={onAskAi}
-          />
+          <Suspense
+            fallback={<Skeleton className="m-6 h-48" aria-label={t("artifacts:loadingOne")} />}
+          >
+            <ArtifactEditing
+              key={editorKey}
+              artifact={artifact}
+              formatSlot={formatSlot}
+              onAskAi={onAskAi}
+            />
+          </Suspense>
         ) : (
           <DocumentPage settings={settings}>
-            <Markdown inlineDollarMath captions className="document-body">
+            <Markdown captions className="document-body">
               {artifact.contentText}
             </Markdown>
           </DocumentPage>

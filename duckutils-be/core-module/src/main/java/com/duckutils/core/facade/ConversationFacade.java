@@ -5,6 +5,7 @@ import com.duckutils.agent.dto.ImportConversationsResponse;
 import com.duckutils.agent.dto.AttachmentDownload;
 import com.duckutils.agent.dto.AttachmentResponse;
 import com.duckutils.agent.dto.ClientToolResultRequest;
+import com.duckutils.agent.dto.ConversationPageResponse;
 import com.duckutils.agent.dto.ConversationResponse;
 import com.duckutils.agent.dto.MessagePageResponse;
 import com.duckutils.agent.dto.ConversationSummaryResponse;
@@ -22,6 +23,8 @@ public interface ConversationFacade {
     List<ModelResponse> listModels(UUID userId);
 
     List<ConversationSummaryResponse> listConversations(UUID userId, String query);
+
+    ConversationPageResponse pageConversations(UUID userId, String query, String cursor, Integer limit);
 
     ConversationSummaryResponse createConversation(UUID userId);
 

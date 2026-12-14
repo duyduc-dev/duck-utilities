@@ -4,6 +4,7 @@ import com.duckutils.agent.dto.AttachmentDownload;
 import com.duckutils.agent.dto.AttachmentResponse;
 import com.duckutils.agent.dto.ClientToolResultRequest;
 import com.duckutils.agent.dto.ConversationMessageResponse;
+import com.duckutils.agent.dto.ConversationPageResponse;
 import com.duckutils.agent.dto.ConversationResponse;
 import com.duckutils.agent.dto.ImportConversationsRequest;
 import com.duckutils.agent.dto.ImportConversationsResponse;
@@ -58,6 +59,11 @@ public class ConversationFacadeImpl implements ConversationFacade {
     @Override
     public List<ConversationSummaryResponse> listConversations(UUID userId, String query) {
         return conversationService.list(userId, query);
+    }
+
+    @Override
+    public ConversationPageResponse pageConversations(UUID userId, String query, String cursor, Integer limit) {
+        return conversationService.page(userId, query, cursor, limit);
     }
 
     @Override

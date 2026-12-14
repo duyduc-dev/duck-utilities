@@ -14,6 +14,7 @@ export function ModeToggle({ mode, onModeChange }: ModeToggleProps) {
   return (
     <div
       role="group"
+      data-tour="mode"
       aria-label={t("artifacts:mode.label")}
       className="mr-1 flex rounded-lg bg-muted p-0.5"
     >

@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from "react";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
+import type { RibbonTab, RibbonTabOption } from "./models";
 
-const TABS = [
-  ["home", "artifacts:ribbon.home"],
-  ["layout", "artifacts:ribbon.layout"],
-] as const;
+const TABS: RibbonTabOption[] = [
+  { name: "home", labelKey: "artifacts:ribbon.home", tour: "tabHome" },
+  { name: "layout", labelKey: "artifacts:ribbon.layout", tour: "tabLayout" },
+];
 
 interface RibbonProps {
   shown: boolean;
@@ -18,7 +19,10 @@ interface RibbonProps {
 /** Word's ribbon: tabs of commands under the document's header, which can be put away. */
 export function Ribbon({ shown, failed, home, layout }: RibbonProps) {
   const { t } = useT();
-  const [tab, setTab] = useState<(typeof TABS)[number][0]>("home");
+  const [tab, setTab] = useState<RibbonTab>("home");
+  // the commands are drawn, and loaded, from the first time the ribbon is shown
+  const [opened, setOpened] = useState(shown);
+  if (shown && !opened) setOpened(true);
 
   return (
     // the height goes to nothing and back, so showing and hiding slides
@@ -33,11 +37,12 @@ export function Ribbon({ shown, failed, home, layout }: RibbonProps) {
         <div data-ribbon className="border-b bg-card">
           <div className="flex items-center gap-1 px-2">
             <div role="tablist" className="flex gap-1">
-              {TABS.map(([name, labelKey]) => (
+              {TABS.map(({ name, labelKey, tour }) => (
                 <button
                   key={name}
                   type="button"
                   role="tab"
+                  data-tour={tour}
                   aria-selected={tab === name}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => setTab(name)}
@@ -61,7 +66,7 @@ export function Ribbon({ shown, failed, home, layout }: RibbonProps) {
             aria-label={t("artifacts:pageSetup.title")}
             className="flex items-stretch overflow-x-auto border-t py-1 whitespace-nowrap"
           >
-            {tab === "home" ? home : layout}
+            {opened ? (tab === "home" ? home : layout) : null}
           </div>
         </div>
       </div>

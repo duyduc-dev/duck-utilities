@@ -1,10 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import { Skeleton } from "@/components/Skeleton";
-import { Markdown } from "@/containers/Markdown";
 import { useAdminChat } from "@/queries/admin/conversation";
 import { useT } from "@/i18n";
 import { messageText } from "@/utilities/message";
 import { chatTitle } from "@/utilities/chat";
+import { ConversationMessages } from "./components/ConversationMessages";
 
 /** A user's chat, read only. Opening it is written to the audit log. */
 export function ConversationPage({ id }: { id: string }) {
@@ -36,40 +36,7 @@ export function ConversationPage({ id }: { id: string }) {
       {data.messages.length === 0 ? (
         <p className="text-muted-foreground">{t("admin:conversation.empty")}</p>
       ) : null}
-      <ol className="flex flex-col gap-4">
-        {data.messages.map((message) => (
-          <li
-            key={message.id}
-            className={
-              message.role === "user"
-                ? "ml-auto max-w-[85%] rounded-2xl bg-muted px-4 py-2"
-                : "flex flex-col gap-2"
-            }
-          >
-            <span className="text-xs text-muted-foreground">
-              {message.role === "user" ? t("admin:users.user") : t("admin:conversation.assistant")}
-              {message.status === "failed" ? ` · ${t("chat:thinking.failed")}` : ""}
-            </span>
-            <Markdown>{message.content}</Markdown>
-            {message.attachments.length > 0 ? (
-              <ul className="flex flex-wrap gap-1.5">
-                {message.attachments.map((attachment) => (
-                  <li key={attachment.id} className="rounded-lg border px-2 py-1 text-xs">
-                    {attachment.fileName}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {message.question ? (
-              <ul className="flex flex-col gap-1 text-xs text-muted-foreground">
-                {message.question.options.map((option) => (
-                  <li key={option}>○ {option}</li>
-                ))}
-              </ul>
-            ) : null}
-          </li>
-        ))}
-      </ol>
+      <ConversationMessages messages={data.messages} />
     </div>
   );
 }

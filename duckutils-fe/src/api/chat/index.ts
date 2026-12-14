@@ -1,28 +1,32 @@
 import { attachmentUrl } from "@/utilities/attachments";
 import { normalizeMessage } from "@/utilities/chat";
 import { apiDownload, apiFetch, apiStream } from "@/lib/http";
+import type { SseEvent } from "@/lib/http/service";
 import type {
   Attachment,
   Chat,
   ChatEvent,
   ChatModel,
   ChatSummary,
+  ChatSummaryPage,
   ImportConversation,
   ImportResult,
   MessagePage,
   SendMessageRequest,
 } from "./models";
 
+const PAGE_SIZE = 30;
+
 const chatPath = (id: string) => `/v1/conversations/${encodeURIComponent(id)}`;
 
 export const listModels = () => apiFetch<ChatModel[]>("/v1/models");
 
-export const listChats = (query: string) =>
-  apiFetch<ChatSummary[]>("/v1/conversations", { params: query ? { query } : undefined });
+export const listChatPage = (query: string, cursor: string | null) =>
+  apiFetch<ChatSummaryPage>("/v1/conversations/page", {
+    params: { limit: PAGE_SIZE, cursor: cursor ?? undefined, query: query || undefined },
+  });
 
 export const createChat = () => apiFetch<ChatSummary>("/v1/conversations", { method: "POST" });
-
-const PAGE_SIZE = 30;
 
 /** The chat with its newest messages only: polling it stays small however long the chat is. */
 export const getChat = async (id: string): Promise<Chat> => {
@@ -86,7 +90,7 @@ function isComplete(event: ChatEvent) {
   return true;
 }
 
-async function* events(source: ReturnType<typeof apiStream>): AsyncGenerator<ChatEvent> {
+async function* events(source: AsyncGenerator<SseEvent>): AsyncGenerator<ChatEvent> {
   for await (const { event, data } of source) {
     if (typeof data !== "object" || data === null) continue;
     const parsed = { ...data, type: event } as ChatEvent;
