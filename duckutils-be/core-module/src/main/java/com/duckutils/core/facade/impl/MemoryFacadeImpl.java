@@ -11,9 +11,7 @@ import com.duckutils.agent.dto.MemorySettings;
 import com.duckutils.agent.dto.MemoryVersion;
 import com.duckutils.agent.services.MemoryEditService;
 import com.duckutils.agent.services.MemoryService;
-import com.duckutils.common.exceptions.ForbiddenException;
 import com.duckutils.core.facade.MemoryFacade;
-import com.duckutils.core.service.JwtService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -26,113 +24,89 @@ public class MemoryFacadeImpl implements MemoryFacade {
 
     private final MemoryService memoryService;
     private final MemoryEditService editService;
-    private final JwtService jwtService;
 
     @Override
-    public MemorySettings settings(UUID userId, String accessToken) {
-        requireOwnLogin(accessToken);
+    public MemorySettings settings(UUID userId) {
         return memoryService.settings(userId);
     }
 
     @Override
-    public MemorySettings saveSettings(UUID userId, String accessToken, MemorySettings settings) {
-        requireOwnLogin(accessToken);
+    public MemorySettings saveSettings(UUID userId, MemorySettings settings) {
         return memoryService.saveSettings(userId, settings);
     }
 
     @Override
-    public List<MemoryDocumentSummary> documents(UUID userId, String accessToken) {
-        requireOwnLogin(accessToken);
+    public List<MemoryDocumentSummary> documents(UUID userId) {
         return memoryService.documents(userId);
     }
 
     @Override
-    public MemoryDocument document(UUID userId, String accessToken, UUID id) {
-        requireOwnLogin(accessToken);
+    public MemoryDocument document(UUID userId, UUID id) {
         return memoryService.document(userId, id);
     }
 
     @Override
-    public MemoryDocument create(UUID userId, String accessToken, MemoryDocumentRequest request) {
-        requireOwnLogin(accessToken);
+    public MemoryDocument create(UUID userId, MemoryDocumentRequest request) {
         return memoryService.create(userId, request);
     }
 
     @Override
-    public MemoryDocument update(UUID userId, String accessToken, UUID id, MemoryDocumentRequest request) {
-        requireOwnLogin(accessToken);
+    public MemoryDocument update(UUID userId, UUID id, MemoryDocumentRequest request) {
         return memoryService.update(userId, id, request);
     }
 
     @Override
-    public void delete(UUID userId, String accessToken, UUID id) {
-        requireOwnLogin(accessToken);
+    public void delete(UUID userId, UUID id) {
         memoryService.delete(userId, id);
     }
 
     @Override
-    public void deleteAll(UUID userId, String accessToken) {
-        requireOwnLogin(accessToken);
+    public void deleteAll(UUID userId) {
         memoryService.deleteAll(userId);
     }
 
     @Override
-    public MemoryEditResponse edit(UUID userId, String accessToken, MemoryEditRequest request) {
-        requireOwnLogin(accessToken);
+    public MemoryEditResponse edit(UUID userId, MemoryEditRequest request) {
         return editService.edit(userId, request);
     }
 
     @Override
-    public byte[] export(UUID userId, String accessToken) {
-        requireOwnLogin(accessToken);
+    public byte[] export(UUID userId) {
         return memoryService.export(userId);
     }
 
     @Override
-    public List<MemoryVersion> versions(UUID userId, String accessToken, UUID id) {
-        requireOwnLogin(accessToken);
+    public List<MemoryVersion> versions(UUID userId, UUID id) {
         return memoryService.versions(userId, id);
     }
 
     @Override
-    public List<DeletedMemory> deleted(UUID userId, String accessToken) {
-        requireOwnLogin(accessToken);
+    public List<DeletedMemory> deleted(UUID userId) {
         return memoryService.deleted(userId);
     }
 
     @Override
-    public MemoryDocument restore(UUID userId, String accessToken, UUID versionId) {
-        requireOwnLogin(accessToken);
+    public MemoryDocument restore(UUID userId, UUID versionId) {
         return memoryService.restore(userId, versionId);
     }
 
     @Override
-    public void purge(UUID userId, String accessToken, UUID id) {
-        requireOwnLogin(accessToken);
+    public void purge(UUID userId, UUID id) {
         memoryService.purge(userId, id);
     }
 
     @Override
-    public List<MemoryChange> suggestions(UUID userId, String accessToken) {
-        requireOwnLogin(accessToken);
+    public List<MemoryChange> suggestions(UUID userId) {
         return memoryService.suggestions(userId);
     }
 
     @Override
-    public MemoryDocument accept(UUID userId, String accessToken, UUID suggestionId) {
-        requireOwnLogin(accessToken);
+    public MemoryDocument accept(UUID userId, UUID suggestionId) {
         return memoryService.accept(userId, suggestionId);
     }
 
     @Override
-    public void dismiss(UUID userId, String accessToken, UUID suggestionId) {
-        requireOwnLogin(accessToken);
+    public void dismiss(UUID userId, UUID suggestionId) {
         memoryService.dismiss(userId, suggestionId);
-    }
-
-    private void requireOwnLogin(String accessToken) {
-        if (jwtService.extractImpersonator(accessToken) != null) {
-            throw new ForbiddenException("Not allowed while signed in as another user");
-        }
     }
 }

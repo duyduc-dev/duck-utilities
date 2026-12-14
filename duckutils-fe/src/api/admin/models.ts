@@ -12,6 +12,8 @@ export interface AdminUser {
   roles: string[];
   lastLoginAt: string | null;
   createdAt: string;
+  /** Has the app open now; in the user list and detail only, and not sent by older servers. */
+  online?: boolean;
 }
 
 export interface UserActivity {

@@ -285,10 +285,22 @@
     },
     "continue": "Tiếp tục"
   },
+  "usage": {
+    "session": "Bạn đã dùng {{percent}}% hạn mức 5 giờ",
+    "week": "Bạn đã dùng {{percent}}% hạn mức tuần",
+    "reached": "Đã hết hạn mức sử dụng",
+    "sessionReached": "Đã hết hạn mức 5 giờ",
+    "weekReached": "Đã hết hạn mức tuần",
+    "resets": "Đặt lại lúc {{time}}",
+    "wait": "Hãy đợi hạn mức đặt lại, hoặc liên hệ quản trị viên để được cấp thêm.",
+    "contact": "Hãy liên hệ quản trị viên để được cấp thêm.",
+    "sessionReset": "Bạn còn một lượt đặt lại chưa dùng cho hạn mức 5 giờ.",
+    "weekReset": "Bạn còn một lượt đặt lại chưa dùng cho hạn mức tuần.",
+    "view": "Xem mức sử dụng",
+    "dismiss": "Đóng cảnh báo hạn mức"
+  },
   "limit": {
     "session": "Bạn đã dùng hết hạn mức phiên 5 giờ.",
-    "week": "Bạn đã dùng hết hạn mức tuần.",
-    "resetsAt": "Hạn mức đặt lại lúc {{time}}.",
-    "seeUsage": "Xem mức sử dụng"
+    "week": "Bạn đã dùng hết hạn mức tuần."
   }
 }

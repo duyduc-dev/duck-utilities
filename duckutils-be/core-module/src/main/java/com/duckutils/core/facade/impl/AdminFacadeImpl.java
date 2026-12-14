@@ -2,6 +2,7 @@ package com.duckutils.core.facade.impl;
 
 import com.duckutils.agent.dto.ConversationResponse;
 import com.duckutils.agent.dto.ConversationSummaryResponse;
+import com.duckutils.agent.services.ConversationEventService;
 import com.duckutils.agent.services.ConversationService;
 import com.duckutils.agent.services.UserActivityService;
 import com.duckutils.common.dto.response.PageResponseDto;
@@ -57,6 +58,7 @@ public class AdminFacadeImpl implements AdminFacade {
     private final ConversationService conversations;
     private final UserActivityService activity;
     private final ObjectMapper json;
+    private final ConversationEventService events;
 
     @Override
     @Transactional(readOnly = true)
@@ -82,14 +84,14 @@ public class AdminFacadeImpl implements AdminFacade {
             return cb.and(conditions.toArray(new Predicate[0]));
         };
         Page<User> found = users.findAll(spec, pageable);
-        return PageResponseDto.from(found.map(AdminUserResponse::from));
+        return PageResponseDto.from(found.map(this::toUserResponse));
     }
 
     @Override
     @Transactional(readOnly = true)
     public AdminUserDetailResponse getUser(UUID id) {
         User user = findUser(id);
-        return new AdminUserDetailResponse(AdminUserResponse.from(user), activity.of(id));
+        return new AdminUserDetailResponse(toUserResponse(user), activity.of(id));
     }
 
     @Override
@@ -101,7 +103,7 @@ public class AdminFacadeImpl implements AdminFacade {
         User user = findUser(id);
         boolean was = Boolean.TRUE.equals(user.getIsActive());
         if (was == active) {
-            return AdminUserResponse.from(user);
+            return toUserResponse(user);
         }
 
         user.setIsActive(active);
@@ -113,7 +115,7 @@ public class AdminFacadeImpl implements AdminFacade {
                 id,
                 Map.of("active", was),
                 Map.of("active", active));
-        return AdminUserResponse.from(user);
+        return toUserResponse(user);
     }
 
     @Override
@@ -132,13 +134,13 @@ public class AdminFacadeImpl implements AdminFacade {
         List<String> before = user.getRoles().stream().map(Role::getName).sorted().toList();
         List<String> after = wanted.stream().map(Role::getName).sorted().toList();
         if (before.equals(after)) {
-            return AdminUserResponse.from(user);
+            return toUserResponse(user);
         }
 
         user.setRoles(wanted);
         users.save(user);
         audit.record(actor, "USER_ROLES_CHANGED", "user", id, Map.of("roles", before), Map.of("roles", after));
-        return AdminUserResponse.from(user);
+        return toUserResponse(user);
     }
 
     @Override
@@ -174,7 +176,7 @@ public class AdminFacadeImpl implements AdminFacade {
         String token = jwtService.generateImpersonationToken(target, actor.id());
         audit.record(actor, "IMPERSONATION_START", "user", userId, null, Map.of("email", target.getEmail()));
         log.info("Admin {} signed in as {}", actor.id(), target.getEmail());
-        return new ImpersonationResponse(token, jwtService.getImpersonationExpiration(), AdminUserResponse.from(target));
+        return new ImpersonationResponse(token, jwtService.getImpersonationExpiration(), toUserResponse(target));
     }
 
     @Override
@@ -215,6 +217,10 @@ public class AdminFacadeImpl implements AdminFacade {
         };
         Page<AuditLog> found = auditLogs.findAll(spec, pageable);
         return PageResponseDto.from(found.map(this::toResponse));
+    }
+
+    private AdminUserResponse toUserResponse(User user) {
+        return AdminUserResponse.from(user, events.isOnline(user.getId()));
     }
 
     private AuditLogResponse toResponse(AuditLog entry) {

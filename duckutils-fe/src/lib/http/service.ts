@@ -17,3 +17,25 @@ export function parseFileName(header: string | null): string | null {
       ?.trim() ?? null
   );
 }
+
+export interface SseEvent {
+  event: string;
+  data: unknown;
+}
+
+/** One Server-Sent Events block; null when it carries no data (a comment). */
+export function parseSseBlock(block: string): SseEvent | null {
+  let event = "message";
+  const data: string[] = [];
+  for (const line of block.split("\n")) {
+    if (line.startsWith("event:")) event = line.slice(6).trim();
+    else if (line.startsWith("data:")) data.push(line.slice(5).replace(/^ /, ""));
+  }
+  if (!data.length) return null;
+  const text = data.join("\n");
+  try {
+    return { event, data: JSON.parse(text) };
+  } catch {
+    return { event, data: text };
+  }
+}

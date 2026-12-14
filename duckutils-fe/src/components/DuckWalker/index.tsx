@@ -8,14 +8,25 @@ const HIPS = [
 ];
 const HIP_Y = 44;
 
-/** The logo tile of the sidebar, its duck on two legs. It walks while the reply is being worked on, and stands still after. */
-export function DuckWalker({ walking }: { walking: boolean }) {
+interface DuckWalkerProps {
+  walking: boolean;
+  className?: string;
+}
+
+/**
+ * The logo tile of the sidebar, its duck on two legs: the sign that the AI is working. Only the step being
+ * waited for has a walking one.
+ */
+export function DuckWalker({ walking, className }: DuckWalkerProps) {
   return (
     // the negative margin keeps the line as high as its text
     <svg
       viewBox="2 5 63 63"
       aria-hidden
-      className="-my-0.5 size-5 shrink-0 rounded-sm bg-sidebar-primary text-sidebar-primary-foreground"
+      className={cn(
+        "-my-0.5 size-5 shrink-0 rounded-sm bg-sidebar-primary text-sidebar-primary-foreground",
+        className,
+      )}
     >
       {HIPS.map(({ x, delay }) => (
         <path

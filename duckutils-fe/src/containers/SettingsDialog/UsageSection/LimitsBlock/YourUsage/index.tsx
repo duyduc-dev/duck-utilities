@@ -1,10 +1,9 @@
 import type { UsageLimits } from "@/api/usage/models";
 import { useT } from "@/i18n";
 import { useNow } from "@/hooks/useNow";
-import { formatMoment } from "@/utilities/usageLimit";
+import { formatMoment, windowState } from "@/utilities/usageLimit";
 import { LimitRow } from "./LimitRow";
 import { RefreshUsage } from "./RefreshUsage";
-import { windowState } from "./service";
 
 const MINUTE_MS = 60_000;
 

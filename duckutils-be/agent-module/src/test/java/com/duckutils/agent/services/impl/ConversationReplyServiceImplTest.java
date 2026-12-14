@@ -56,6 +56,7 @@ class ConversationReplyServiceImplTest {
     @Mock com.duckutils.agent.services.ArtifactService artifacts;
     @Mock com.duckutils.agent.services.UsageLimitService usageLimits;
     @Mock com.duckutils.agent.services.MemoryService memories;
+    @Mock com.duckutils.agent.services.ConversationEventService events;
 
     ConversationProperties properties = new ConversationProperties();
     ConversationReplyServiceImpl service;
@@ -79,7 +80,7 @@ class ConversationReplyServiceImplTest {
         });
         service = new ConversationReplyServiceImpl(
                 conversations, messages, agent, transaction, new SyncTaskExecutor(), properties, attachments,
-                artifacts, usageLimits, memories);
+                artifacts, usageLimits, memories, events);
     }
 
     private static <T> T mock(Class<T> type) {
@@ -396,6 +397,19 @@ class ConversationReplyServiceImplTest {
         var completed = (Map<?, ?>) sink.data.get(sink.data.size() - 1);
         var message = (com.duckutils.agent.dto.ConversationMessageResponse) completed.get("assistantMessage");
         assertThat(message.attachments()).containsExactly(made.info());
+    }
+
+    @Test
+    void theOtherWindowsHearOfTheStartAndTheEndOfAReply() {
+        ownConversationWith(List.of());
+        finishReturnsTheRow();
+        when(conversations.findById(conversationId)).thenReturn(Optional.of(conversation()));
+        PreparedReply reply = service.prepare(userId, conversationId, "hi", null);
+        verify(events).changed(userId, conversationId);
+
+        service.start(reply, new RecordingSink());
+
+        verify(events, org.mockito.Mockito.times(2)).changed(userId, conversationId);
     }
 
     @Test
@@ -723,6 +737,7 @@ class ConversationReplyServiceImplTest {
         when(messages.finish(any(), anyString(), any(), any(), any(), any(), any())).thenAnswer(call -> {
             row.setInputTokens(call.getArgument(4));
             row.setOutputTokens(call.getArgument(5));
+            row.setCompletedAt(call.getArgument(6));
             return 1;
         });
         when(messages.findById(any())).thenReturn(Optional.of(row));
@@ -743,6 +758,8 @@ class ConversationReplyServiceImplTest {
         var sent = (com.duckutils.agent.dto.ConversationMessageResponse) completed.get("assistantMessage");
         assertThat(sent.inputTokens()).isEqualTo(190L);
         assertThat(sent.outputTokens()).isEqualTo(60L);
+        assertThat(sent.completedAt()).isNotNull();
+        assertThat(reply.userMessage().completedAt()).isNull();
         assertThat(reply.userMessage().inputTokens()).isNull();
         assertThat(reply.userMessage().outputTokens()).isNull();
     }
@@ -808,23 +825,6 @@ class ConversationReplyServiceImplTest {
 
         assertThat(reply.request().memory()).isSameAs(memory);
         assertThat(reply.request().messages()).extracting("content").containsExactly("first", "a1", "hi");
-    }
-
-    @Test
-    void anImpersonatedReplyNeitherUsesNorChangesTheMemory() {
-        ownConversationWith(List.of());
-        finishReturnsTheRow();
-        agentSendsMemoryEvents(1);
-        PreparedReply reply = service.prepare(
-                userId, conversationId, "hi", null, List.of(), null, List.of(), true);
-        RecordingSink sink = new RecordingSink();
-
-        service.start(reply, sink);
-
-        assertThat(reply.request().memory()).isNull();
-        assertThat(sink.events).doesNotContain("memory");
-        verify(memories, never()).forReply(any());
-        verify(memories, never()).apply(any(), any(), any());
     }
 
     @Test

@@ -18,10 +18,11 @@ public record AdminUserResponse(
         boolean googleLinked,
         List<String> roles,
         Instant lastLoginAt,
-        Instant createdAt
+        Instant createdAt,
+        boolean online
 ) {
 
-    public static AdminUserResponse from(User user) {
+    public static AdminUserResponse from(User user, boolean online) {
         return new AdminUserResponse(
                 user.getId(),
                 user.getEmail(),
@@ -33,6 +34,7 @@ public record AdminUserResponse(
                 user.getGoogleSub() != null,
                 user.getRoles().stream().map(Role::getName).sorted().toList(),
                 user.getLastLoginAt(),
-                user.getCreatedAt());
+                user.getCreatedAt(),
+                online);
     }
 }

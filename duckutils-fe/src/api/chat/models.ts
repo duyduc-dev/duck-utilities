@@ -48,6 +48,8 @@ export interface ChatMessage {
   attachments: Attachment[];
   status: MessageStatus;
   createdAt: string;
+  /** When a reply ended (completed or failed); not set for user messages, running, older and imported ones. */
+  completedAt?: string | null;
   toolCalls?: ToolCall[];
   /** Documents this reply made or changed. */
   artifacts?: ArtifactRef[];

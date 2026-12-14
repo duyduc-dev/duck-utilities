@@ -20,7 +20,6 @@ import com.duckutils.agent.services.ConversationReplyService;
 import com.duckutils.agent.services.ConversationService;
 import com.duckutils.agent.services.MemoryService;
 import com.duckutils.core.facade.ConversationFacade;
-import com.duckutils.core.service.JwtService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
@@ -45,7 +44,6 @@ public class ConversationFacadeImpl implements ConversationFacade {
     private final ConversationImportService importService;
     private final ConversationReplyService replyService;
     private final ConversationAttachmentService attachmentService;
-    private final JwtService jwtService;
     private final MemoryService memoryService;
 
     /** How long a browser keeps its stream; the reply goes on without it. */
@@ -68,17 +66,17 @@ public class ConversationFacadeImpl implements ConversationFacade {
     }
 
     @Override
-    public ConversationResponse getConversation(UUID userId, String accessToken, UUID id, Integer limit) {
+    public ConversationResponse getConversation(UUID userId, UUID id, Integer limit) {
         ConversationResponse conversation = conversationService.get(userId, id, limit);
         return new ConversationResponse(conversation.id(), conversation.title(),
-                withSuggestions(userId, accessToken, conversation.messages()), conversation.hasMoreMessages());
+                withSuggestions(userId, conversation.messages()), conversation.hasMoreMessages());
     }
 
     @Override
     public MessagePageResponse olderMessages(
-            UUID userId, String accessToken, UUID id, UUID before, Integer limit) {
+            UUID userId, UUID id, UUID before, Integer limit) {
         MessagePageResponse page = conversationService.messagesBefore(userId, id, before, limit);
-        return new MessagePageResponse(withSuggestions(userId, accessToken, page.items()), page.hasMore());
+        return new MessagePageResponse(withSuggestions(userId, page.items()), page.hasMore());
     }
 
     @Override
@@ -98,12 +96,11 @@ public class ConversationFacadeImpl implements ConversationFacade {
 
     @Override
     public SseEmitter sendMessage(
-            UUID userId, String accessToken, UUID conversationId, SendMessageRequest request) {
+            UUID userId, UUID conversationId, SendMessageRequest request) {
         // Errors here (not found, a reply already running) are plain HTTP errors, before any stream
         PreparedReply reply = replyService.prepare(
                 userId, conversationId, request.content(), request.modelId(), request.attachmentIds(),
-                request.artifactContext(), request.clientTools(),
-                jwtService.extractImpersonator(accessToken) != null);
+                request.artifactContext(), request.clientTools());
         boolean isCommandLine = !reply.request().clientTools().isEmpty();
         SseEmitter emitter = new SseEmitter(isCommandLine ? COMMAND_LINE_STREAM_TIMEOUT_MS : streamTimeout.toMillis());
         // the stream just ends; without this a timeout is an error, answered with an error body
@@ -152,10 +149,9 @@ public class ConversationFacadeImpl implements ConversationFacade {
         attachmentService.deleteUnsent(userId, id);
     }
 
-    /** Suggestions are memory: an admin signed in as the user does not get them. */
     private List<ConversationMessageResponse> withSuggestions(
-            UUID userId, String accessToken, List<ConversationMessageResponse> messages) {
-        if (messages.isEmpty() || accessToken == null || jwtService.extractImpersonator(accessToken) != null) {
+            UUID userId, List<ConversationMessageResponse> messages) {
+        if (messages.isEmpty()) {
             return messages;
         }
         Map<UUID, List<MemoryChange>> waiting = memoryService.suggestionsOfMessages(

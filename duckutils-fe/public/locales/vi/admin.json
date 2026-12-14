@@ -42,6 +42,7 @@
     "user": "Người dùng",
     "roles": "Vai trò",
     "lastLogin": "Đăng nhập gần nhất",
+    "online": "Trực tuyến",
     "signInAs": "Đăng nhập thay",
     "none": "Không có người dùng nào khớp."
   },

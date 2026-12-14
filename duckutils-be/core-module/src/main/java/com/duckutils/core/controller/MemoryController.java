@@ -34,145 +34,124 @@ public class MemoryController {
 
     @GetMapping("/settings")
     public ResponseDto<MemorySettings> settings(
-            @AuthenticationPrincipal AuthenticatedUser user,
-            @RequestHeader("Authorization") String authorization) {
-        return ResponseDto.success(memoryFacade.settings(user.getId(), token(authorization)));
+            @AuthenticationPrincipal AuthenticatedUser user) {
+        return ResponseDto.success(memoryFacade.settings(user.getId()));
     }
 
     @PutMapping("/settings")
     public ResponseDto<MemorySettings> saveSettings(
             @AuthenticationPrincipal AuthenticatedUser user,
-            @RequestHeader("Authorization") String authorization,
             @RequestBody MemorySettings settings) {
-        return ResponseDto.success(memoryFacade.saveSettings(user.getId(), token(authorization), settings));
+        return ResponseDto.success(memoryFacade.saveSettings(user.getId(), settings));
     }
 
     @GetMapping("/documents")
     public ResponseDto<List<MemoryDocumentSummary>> documents(
-            @AuthenticationPrincipal AuthenticatedUser user,
-            @RequestHeader("Authorization") String authorization) {
-        return ResponseDto.success(memoryFacade.documents(user.getId(), token(authorization)));
+            @AuthenticationPrincipal AuthenticatedUser user) {
+        return ResponseDto.success(memoryFacade.documents(user.getId()));
     }
 
     @GetMapping("/documents/{id}")
     public ResponseDto<MemoryDocument> document(
             @AuthenticationPrincipal AuthenticatedUser user,
-            @RequestHeader("Authorization") String authorization,
             @PathVariable UUID id) {
-        return ResponseDto.success(memoryFacade.document(user.getId(), token(authorization), id));
+        return ResponseDto.success(memoryFacade.document(user.getId(), id));
     }
 
     @PostMapping("/documents")
     public ResponseDto<MemoryDocument> create(
             @AuthenticationPrincipal AuthenticatedUser user,
-            @RequestHeader("Authorization") String authorization,
             @RequestBody MemoryDocumentRequest request) {
-        return ResponseDto.success(memoryFacade.create(user.getId(), token(authorization), request));
+        return ResponseDto.success(memoryFacade.create(user.getId(), request));
     }
 
     @PatchMapping("/documents/{id}")
     public ResponseDto<MemoryDocument> update(
             @AuthenticationPrincipal AuthenticatedUser user,
-            @RequestHeader("Authorization") String authorization,
             @PathVariable UUID id,
             @RequestBody MemoryDocumentRequest request) {
-        return ResponseDto.success(memoryFacade.update(user.getId(), token(authorization), id, request));
+        return ResponseDto.success(memoryFacade.update(user.getId(), id, request));
     }
 
     @DeleteMapping("/documents/{id}")
     public ResponseDto<Void> delete(
             @AuthenticationPrincipal AuthenticatedUser user,
-            @RequestHeader("Authorization") String authorization,
             @PathVariable UUID id) {
-        memoryFacade.delete(user.getId(), token(authorization), id);
+        memoryFacade.delete(user.getId(), id);
         return ResponseDto.success(null);
     }
 
     @DeleteMapping("/documents")
     public ResponseDto<Void> deleteAll(
-            @AuthenticationPrincipal AuthenticatedUser user,
-            @RequestHeader("Authorization") String authorization) {
-        memoryFacade.deleteAll(user.getId(), token(authorization));
+            @AuthenticationPrincipal AuthenticatedUser user) {
+        memoryFacade.deleteAll(user.getId());
         return ResponseDto.success(null);
     }
 
     @PostMapping("/edit")
     public ResponseDto<MemoryEditResponse> edit(
             @AuthenticationPrincipal AuthenticatedUser user,
-            @RequestHeader("Authorization") String authorization,
             @RequestBody MemoryEditRequest request) {
-        return ResponseDto.success(memoryFacade.edit(user.getId(), token(authorization), request));
+        return ResponseDto.success(memoryFacade.edit(user.getId(), request));
     }
 
     @GetMapping("/documents/{id}/versions")
     public ResponseDto<List<MemoryVersion>> versions(
             @AuthenticationPrincipal AuthenticatedUser user,
-            @RequestHeader("Authorization") String authorization,
             @PathVariable UUID id) {
-        return ResponseDto.success(memoryFacade.versions(user.getId(), token(authorization), id));
+        return ResponseDto.success(memoryFacade.versions(user.getId(), id));
     }
 
     @GetMapping("/deleted")
     public ResponseDto<List<DeletedMemory>> deleted(
-            @AuthenticationPrincipal AuthenticatedUser user,
-            @RequestHeader("Authorization") String authorization) {
-        return ResponseDto.success(memoryFacade.deleted(user.getId(), token(authorization)));
+            @AuthenticationPrincipal AuthenticatedUser user) {
+        return ResponseDto.success(memoryFacade.deleted(user.getId()));
     }
 
     @DeleteMapping("/deleted/{id}")
     public ResponseDto<Void> purge(
             @AuthenticationPrincipal AuthenticatedUser user,
-            @RequestHeader("Authorization") String authorization,
             @PathVariable UUID id) {
-        memoryFacade.purge(user.getId(), token(authorization), id);
+        memoryFacade.purge(user.getId(), id);
         return ResponseDto.success(null);
     }
 
     @PostMapping("/versions/{versionId}/restore")
     public ResponseDto<MemoryDocument> restore(
             @AuthenticationPrincipal AuthenticatedUser user,
-            @RequestHeader("Authorization") String authorization,
             @PathVariable UUID versionId) {
-        return ResponseDto.success(memoryFacade.restore(user.getId(), token(authorization), versionId));
+        return ResponseDto.success(memoryFacade.restore(user.getId(), versionId));
     }
 
     @GetMapping("/suggestions")
     public ResponseDto<List<MemoryChange>> suggestions(
-            @AuthenticationPrincipal AuthenticatedUser user,
-            @RequestHeader("Authorization") String authorization) {
-        return ResponseDto.success(memoryFacade.suggestions(user.getId(), token(authorization)));
+            @AuthenticationPrincipal AuthenticatedUser user) {
+        return ResponseDto.success(memoryFacade.suggestions(user.getId()));
     }
 
     @PostMapping("/suggestions/{suggestionId}/accept")
     public ResponseDto<MemoryDocument> accept(
             @AuthenticationPrincipal AuthenticatedUser user,
-            @RequestHeader("Authorization") String authorization,
             @PathVariable UUID suggestionId) {
-        return ResponseDto.success(memoryFacade.accept(user.getId(), token(authorization), suggestionId));
+        return ResponseDto.success(memoryFacade.accept(user.getId(), suggestionId));
     }
 
     @DeleteMapping("/suggestions/{suggestionId}")
     public ResponseDto<Void> dismiss(
             @AuthenticationPrincipal AuthenticatedUser user,
-            @RequestHeader("Authorization") String authorization,
             @PathVariable UUID suggestionId) {
-        memoryFacade.dismiss(user.getId(), token(authorization), suggestionId);
+        memoryFacade.dismiss(user.getId(), suggestionId);
         return ResponseDto.success(null);
     }
 
     @GetMapping("/export")
     public ResponseEntity<byte[]> export(
-            @AuthenticationPrincipal AuthenticatedUser user,
-            @RequestHeader("Authorization") String authorization) {
-        byte[] zip = memoryFacade.export(user.getId(), token(authorization));
+            @AuthenticationPrincipal AuthenticatedUser user) {
+        byte[] zip = memoryFacade.export(user.getId());
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType("application/zip"))
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         ContentDisposition.attachment().filename("memory.zip").build().toString())
                 .body(zip);
-    }
-
-    private static String token(String authorization) {
-        return authorization.replaceFirst("^Bearer ", "");
     }
 }

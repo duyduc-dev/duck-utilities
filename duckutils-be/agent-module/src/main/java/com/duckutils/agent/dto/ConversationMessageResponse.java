@@ -15,6 +15,7 @@ import java.util.UUID;
  * changed) are empty when there are none. {@code question} is what the reply asked the user to pick from, or null.
  * {@code inputTokens} and {@code outputTokens} are what a reply used, or null when there is no count.
  * {@code memorySuggestions} are the memory changes of a reply that wait for the user.
+ * {@code completedAt} is when a reply ended, or null (user message, running, or not recorded).
  */
 public record ConversationMessageResponse(
         UUID id,
@@ -24,6 +25,7 @@ public record ConversationMessageResponse(
         List<ArtifactRefResponse> artifacts,
         MessageStatus status,
         Instant createdAt,
+        Instant completedAt,
         JsonNode question,
         Long inputTokens,
         Long outputTokens,
@@ -57,6 +59,7 @@ public record ConversationMessageResponse(
                 artifacts,
                 message.getStatus(),
                 message.getCreatedAt(),
+                message.getCompletedAt(),
                 message.getQuestion(),
                 message.getInputTokens(),
                 message.getOutputTokens(),
@@ -64,7 +67,7 @@ public record ConversationMessageResponse(
     }
 
     public ConversationMessageResponse withMemorySuggestions(List<MemoryChange> suggestions) {
-        return new ConversationMessageResponse(id, role, content, attachments, artifacts, status, createdAt, question,
-                inputTokens, outputTokens, suggestions);
+        return new ConversationMessageResponse(id, role, content, attachments, artifacts, status, createdAt, completedAt,
+                question, inputTokens, outputTokens, suggestions);
     }
 }

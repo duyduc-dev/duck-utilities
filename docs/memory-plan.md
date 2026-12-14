@@ -67,15 +67,16 @@ Limits: instructions 4000 characters; 100 documents; 4000 characters per documen
 | POST `/edit` | `{instruction, mode: "edit" or "import"}`, at most 20000 characters | `{changes: [{action, id, title}]}` |
 | GET `/export` | - | `application/zip`: `instructions.md` and `<category>/<title>.md` |
 
-409 for a duplicate title or a full store, 404 for another user's id, 403 for every call while an
-admin is signed in as another user. `/edit` checks and records usage limits.
+409 for a duplicate title or a full store, 404 for another user's id. An admin signed in as a user has
+full access to that user's memory; each such memory request is written to the application log.
+`/edit` checks and records usage limits.
 
 ## 5. Backend and agent contract
 
 ### Reply request
 
 Optional `memory` in the body of `POST /chat/conversations/stream` (`ChatPayload` forbids unknown
-fields, so the agent is deployed first). Left out only in impersonated sessions.
+fields, so the agent is deployed first). It is also sent in impersonated sessions.
 
 ```json
 "memory": {
@@ -183,7 +184,7 @@ failing summary call never fails a reply.
 ## 7b. Safety additions (built)
 
 `V16` and `V17` are already applied: do not edit them. Everything new goes in `V18`. All new
-endpoints return 403 under impersonation and filter by the logged-in user.
+endpoints filter by the signed-in user (impersonation included).
 
 ### Versions and recently deleted (`agent_user_memory_versions`)
 

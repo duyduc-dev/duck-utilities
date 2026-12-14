@@ -9,7 +9,13 @@ import com.duckutils.agent.services.ConversationService;
 import com.duckutils.common.dto.response.ResponseStatus;
 import com.duckutils.common.exceptions.ApiException;
 import com.duckutils.common.exceptions.GlobalExceptionHandler;
+import com.duckutils.core.controller.AdminController;
 import com.duckutils.core.controller.ConversationController;
+import com.duckutils.core.facade.AdminFacade;
+import com.duckutils.agent.services.ConversationEventService;
+import com.duckutils.agent.services.impl.ConversationEventServiceImpl;
+import com.duckutils.core.controller.EventController;
+import com.duckutils.core.facade.impl.EventFacadeImpl;
 import com.duckutils.core.facade.impl.ConversationFacadeImpl;
 import com.duckutils.core.service.AuthenticatedUser;
 import com.duckutils.core.service.JwtAuthenticationFilter;
@@ -17,6 +23,7 @@ import com.duckutils.core.service.JwtService;
 import com.duckutils.core.service.SecurityErrorHandler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.autoconfigure.context.ConfigurationPropertiesAutoConfiguration;
@@ -35,6 +42,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.security.core.userdetails.UserDetailsService;
 
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.Date;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -44,8 +53,8 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -64,7 +73,9 @@ class SseSecurityTest {
             WebMvcAutoConfiguration.class, ErrorMvcAutoConfiguration.class,
             HttpMessageConvertersAutoConfiguration.class, JacksonAutoConfiguration.class})
     @Import({SecurityConfig.class, AppConfig.class, JwtAuthenticationFilter.class, SecurityErrorHandler.class,
-            GlobalExceptionHandler.class, ConversationController.class, ConversationFacadeImpl.class})
+            GlobalExceptionHandler.class, ConversationController.class, ConversationFacadeImpl.class,
+            EventController.class, EventFacadeImpl.class, ConversationEventServiceImpl.class,
+            AdminController.class})
     static class App {
     }
 
@@ -85,6 +96,11 @@ class SseSecurityTest {
     com.duckutils.agent.services.ConversationImportService importService;
     @MockBean
     ConversationAttachmentService attachmentService;
+
+    @MockBean
+    AdminFacade adminFacade;
+    @Autowired
+    ConversationEventService events;
 
     private final UUID userId = UUID.randomUUID();
 
@@ -112,7 +128,7 @@ class SseSecurityTest {
 
     @Test
     void anErrorBeforeTheStreamKeepsItsStatusAndMessage() throws Exception {
-        when(replyService.prepare(any(), any(), any(), any(), any(), any(), any(), anyBoolean()))
+        when(replyService.prepare(any(), any(), any(), any(), any(), any(), any()))
                 .thenThrow(new ApiException(ResponseStatus.CONFLICT, "A reply is already being written"));
 
         HttpResponse<String> response = send("good");
@@ -123,7 +139,7 @@ class SseSecurityTest {
 
     @Test
     void anUnexpectedErrorBeforeTheStreamIsNotTurnedIntoA401() throws Exception {
-        when(replyService.prepare(any(), any(), any(), any(), any(), any(), any(), anyBoolean()))
+        when(replyService.prepare(any(), any(), any(), any(), any(), any(), any()))
                 .thenThrow(new AssertionError("boom"));
 
         HttpResponse<String> response = send("good");
@@ -135,7 +151,7 @@ class SseSecurityTest {
     void aStreamThatTimesOutJustEnds() throws Exception {
         PreparedReply reply = new PreparedReply(userId, UUID.randomUUID(), null, UUID.randomUUID(),
                 new AgentReplyRequest(userId, UUID.randomUUID(), null, List.of()), false);
-        when(replyService.prepare(any(), any(), any(), any(), any(), any(), any(), anyBoolean())).thenReturn(reply);
+        when(replyService.prepare(any(), any(), any(), any(), any(), any(), any())).thenReturn(reply);
         doAnswer(call -> {
             ReplyEventSink sink = call.getArgument(1);
             sink.send("delta", Map.of("text", "half"));
@@ -152,7 +168,7 @@ class SseSecurityTest {
     void aTokenThatExpiresDuringTheStreamDoesNotCutIt() throws Exception {
         PreparedReply reply = new PreparedReply(userId, UUID.randomUUID(), null, UUID.randomUUID(),
                 new AgentReplyRequest(userId, UUID.randomUUID(), null, List.of()), false);
-        when(replyService.prepare(any(), any(), any(), any(), any(), any(), any(), anyBoolean())).thenReturn(reply);
+        when(replyService.prepare(any(), any(), any(), any(), any(), any(), any())).thenReturn(reply);
         doAnswer(call -> {
             ReplyEventSink sink = call.getArgument(1);
             new Thread(() -> {
@@ -174,6 +190,58 @@ class SseSecurityTest {
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.body()).contains("after expiry").doesNotContain("401000");
         assertThat(send("good").statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void theEventStreamCarriesOnlyTheUsersChangesAndEndsWithTheToken() throws Exception {
+        when(jwtService.extractExpiration("good")).thenReturn(new Date(System.currentTimeMillis() + 1500));
+        UUID own = UUID.randomUUID();
+        UUID others = UUID.randomUUID();
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/events"))
+                .header("Authorization", "Bearer good")
+                .header("Accept", "text/event-stream")
+                .build();
+
+        // the headers arrive with the first keepalive, so the window is listening from here on
+        HttpResponse<java.io.InputStream> response =
+                HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofInputStream());
+        events.changed(UUID.randomUUID(), others);
+        events.changed(userId, own);
+        events.changed(userId, null);
+        assertThat(events.isOnline(userId)).isTrue();
+        String body = new String(response.body().readAllBytes(), StandardCharsets.UTF_8); // until the server closes
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(body)
+                .contains(":keepalive")
+                .contains("event:conversation")
+                .contains("{\"type\":\"changed\",\"conversationId\":\"" + own + "\"}")
+                .contains("{\"type\":\"changed\",\"conversationId\":null}")
+                .doesNotContain(others.toString(), "401000", "500000");
+    }
+
+    @Test
+    void onlyAnAdminCanSeeWhoIsOnline() throws Exception {
+        for (String path : List.of("/api/v1/admin/users", "/api/v1/admin/users/" + UUID.randomUUID())) {
+            HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                    .header("Authorization", "Bearer good")
+                    .build();
+
+            HttpResponse<String> response =
+                    HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+
+            assertThat(response.statusCode()).isEqualTo(403);
+            assertThat(response.body()).doesNotContain("online");
+        }
+        verifyNoInteractions(adminFacade);
+    }
+
+    @Test
+    void theEventStreamNeedsALogin() throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/events")).build();
+
+        assertThat(HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString()).statusCode())
+                .isEqualTo(401);
     }
 
     @Test

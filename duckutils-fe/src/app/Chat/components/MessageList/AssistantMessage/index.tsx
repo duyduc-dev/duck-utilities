@@ -1,7 +1,9 @@
 import type { ChatMessage } from "@/api/chat/models";
 import type { PanelFile } from "@/app/Chat/models";
 import { FileChip } from "@/app/Chat/components/MessageList/UserMessage/AttachmentGrid";
+import { DuckWalker } from "@/components/DuckWalker";
 import { Markdown } from "@/containers/Markdown";
+import { hasOpenWidget } from "@/containers/Markdown/service";
 import { isWriting } from "@/utilities/chat";
 import { ArtifactCard } from "./ArtifactCard";
 import { GeneratedImage } from "./GeneratedImage";
@@ -57,6 +59,9 @@ export function AssistantMessage({
   const hasContent = message.content.length > 0;
   const reviewing =
     streaming && calls.some((call) => call.tool === "review_answer" && call.status === "running");
+  // the one duck: at the end of the text, unless a step, the review or a widget being built has it
+  const toolRunning = streaming && calls.some((call) => call.status === "running");
+  const writing = streaming && hasContent && !reviewing && !hasOpenWidget(message.content);
   const images = message.attachments.filter((attachment) => attachment.kind === "image");
   const files = message.attachments.filter((attachment) => attachment.kind === "file");
 
@@ -70,7 +75,13 @@ export function AssistantMessage({
     <div className="flex items-start">
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         {calls.length > 0 || thinking || (streaming && !hasContent) ? (
-          <Thinking calls={calls} thinking={thinking} active={streaming} hasContent={hasContent} />
+          <Thinking
+            calls={calls}
+            thinking={thinking}
+            active={streaming}
+            hasContent={hasContent}
+            quiet={reviewing}
+          />
         ) : null}
         {hasContent ? (
           <Markdown
@@ -109,11 +120,15 @@ export function AssistantMessage({
             ))}
           </div>
         ) : null}
-        {streaming && hasContent && !reviewing ? (
-          <span
-            aria-label={t("chat:messages.writing")}
-            className="inline-block h-3.5 w-1.5 animate-pulse bg-foreground"
-          />
+        {writing ? (
+          <span aria-label={t("chat:messages.writing")} className="flex h-3.5 items-center">
+            {toolRunning ? (
+              // the duck is on the running step above: only the place of the text is marked here
+              <span className="h-full w-1.5 animate-pulse bg-foreground" />
+            ) : (
+              <DuckWalker walking className="my-0" />
+            )}
+          </span>
         ) : null}
         {note ? <p className="text-muted-foreground">{t(note)}</p> : null}
         {memory.length > 0 ? <MemoryChanges scope={message.id} changes={memory} /> : null}
@@ -122,6 +137,8 @@ export function AssistantMessage({
             content={message.content}
             canRetry={canRetry}
             onRetry={handleRetry}
+            createdAt={message.createdAt}
+            completedAt={message.completedAt}
             inputTokens={message.inputTokens}
             outputTokens={message.outputTokens}
           />

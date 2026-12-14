@@ -2,11 +2,7 @@ import { useAuthStore } from "@/hooks/useAuthStore";
 import { ApiError } from "./ApiError";
 import { refreshAccessToken } from "./HttpClient";
 import { API_URL } from "./request";
-
-interface SseEvent {
-  event: string;
-  data: unknown;
-}
+import { parseSseBlock, type SseEvent } from "./service";
 
 interface StreamOptions {
   method?: "POST";
@@ -64,22 +60,6 @@ async function connect(url: string, options: StreamOptions): Promise<Response> {
   return response;
 }
 
-function parseBlock(block: string): SseEvent | null {
-  let event = "message";
-  const data: string[] = [];
-  for (const line of block.split("\n")) {
-    if (line.startsWith("event:")) event = line.slice(6).trim();
-    else if (line.startsWith("data:")) data.push(line.slice(5).replace(/^ /, ""));
-  }
-  if (!data.length) return null;
-  const text = data.join("\n");
-  try {
-    return { event, data: JSON.parse(text) };
-  } catch {
-    return { event, data: text };
-  }
-}
-
 /** A Server-Sent Events response, read with fetch because axios cannot stream in the browser. */
 export async function* apiStream(
   url: string,
@@ -96,7 +76,7 @@ export async function* apiStream(
       buffer += value.replace(/\r\n/g, "\n");
       let end = buffer.indexOf("\n\n");
       while (end !== -1) {
-        const parsed = parseBlock(buffer.slice(0, end));
+        const parsed = parseSseBlock(buffer.slice(0, end));
         buffer = buffer.slice(end + 2);
         if (parsed) yield parsed;
         end = buffer.indexOf("\n\n");
@@ -107,7 +87,7 @@ export async function* apiStream(
       throw new ApiError(401, "401000", "errors:sessionEnded");
     }
     // What is left was cut off mid-event, unless it reads as whole data.
-    const rest = parseBlock(buffer);
+    const rest = parseSseBlock(buffer);
     if (rest && typeof rest.data !== "string") yield rest;
   } finally {
     void reader.cancel().catch(() => {});

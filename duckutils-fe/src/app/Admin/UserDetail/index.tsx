@@ -10,6 +10,7 @@ import { useAdminUser, useAdminUserChats } from "@/queries/admin/user";
 import { useSetUserActive } from "@/queries/admin/set-active";
 import { useSetUserRoles } from "@/queries/admin/set-roles";
 import { useCurrentUser } from "@/queries/auth/authUser";
+import { OnlineBadge } from "@/app/Admin/components/OnlineBadge";
 import { UserCell } from "@/app/Admin/components/UserCell";
 import { ADMIN_ROLE } from "@/app/Admin/constants";
 import { dateTime, fullName, roleLabel } from "@/app/Admin/service";
@@ -28,7 +29,8 @@ export function UserDetailPage({ id }: { id: string }) {
   const openModal = useModalStore(selectOpenModal);
 
   if (isPending) return <Skeleton className="m-6 h-48" aria-label={t("admin:user.loading")} />;
-  if (error || !data) {
+  // a refresh that fails leaves what is on screen
+  if (!data) {
     return (
       <p role="alert" className="p-6 text-destructive">
         {t("admin:user.failed")} {error ? messageText(error.message, t) : null}
@@ -91,7 +93,10 @@ export function UserDetailPage({ id }: { id: string }) {
           <Link to="/admin/users" className="text-muted-foreground hover:underline">
             ← {t("admin:users.title")}
           </Link>
-          <h1 className="text-2xl font-bold tracking-tight">{fullName(user)}</h1>
+          <div className="flex flex-wrap items-center gap-x-3">
+            <h1 className="text-2xl font-bold tracking-tight">{fullName(user)}</h1>
+            {user.online ? <OnlineBadge /> : null}
+          </div>
           <UserCell user={user} />
         </div>
         {isMe ? (

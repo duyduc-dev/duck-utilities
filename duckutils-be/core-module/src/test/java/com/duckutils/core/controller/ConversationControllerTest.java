@@ -67,11 +67,11 @@ class ConversationControllerTest {
         UUID before = UUID.randomUUID();
         AuthenticatedUser user = new AuthenticatedUser(userId, "test@example.invalid", "unused", true, List.of());
         ConversationFacade facade = mock(ConversationFacade.class);
-        when(facade.getConversation(userId, null, conversationId, 20)).thenReturn(
+        when(facade.getConversation(userId, conversationId, 20)).thenReturn(
                 new com.duckutils.agent.dto.ConversationResponse(conversationId, "Long", List.of(), true));
-        when(facade.getConversation(userId, null, conversationId, null)).thenReturn(
+        when(facade.getConversation(userId, conversationId, null)).thenReturn(
                 new com.duckutils.agent.dto.ConversationResponse(conversationId, "Long", List.of(), false));
-        when(facade.olderMessages(userId, null, conversationId, before, null))
+        when(facade.olderMessages(userId, conversationId, before, null))
                 .thenReturn(new com.duckutils.agent.dto.MessagePageResponse(List.of(), true));
         MockMvc mvc = mvc(facade, user);
 

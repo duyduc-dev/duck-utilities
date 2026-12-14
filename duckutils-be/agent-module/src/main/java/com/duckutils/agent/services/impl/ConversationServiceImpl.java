@@ -14,6 +14,7 @@ import com.duckutils.agent.repositories.AgentConversationMessageRepository;
 import com.duckutils.agent.repositories.AgentConversationRepository;
 import com.duckutils.agent.services.ArtifactService;
 import com.duckutils.agent.services.ConversationAttachmentService;
+import com.duckutils.agent.services.ConversationEventService;
 import com.duckutils.agent.services.ConversationService;
 import com.duckutils.agent.exception.AgentCallException;
 import com.duckutils.common.dto.response.ResponseStatus;
@@ -43,6 +44,7 @@ public class ConversationServiceImpl implements ConversationService {
     private final ConversationAgent agent;
     private final ConversationAttachmentService attachments;
     private final ArtifactService artifacts;
+    private final ConversationEventService events;
 
     @Override
     @Transactional
@@ -50,6 +52,7 @@ public class ConversationServiceImpl implements ConversationService {
         AgentConversation conversation = new AgentConversation();
         conversation.setId(UUID.randomUUID());
         conversation.setUserId(userId);
+        events.changed(userId, conversation.getId()); // sent after the commit
         return ConversationSummaryResponse.from(conversations.saveAndFlush(conversation));
     }
 
@@ -139,6 +142,7 @@ public class ConversationServiceImpl implements ConversationService {
     public ConversationSummaryResponse rename(UUID userId, UUID id, String title) {
         AgentConversation conversation = find(userId, id);
         conversation.setTitle(title.trim());
+        events.changed(userId, id);
         return ConversationSummaryResponse.from(conversations.saveAndFlush(conversation));
     }
 
@@ -146,6 +150,7 @@ public class ConversationServiceImpl implements ConversationService {
     @Transactional
     public void delete(UUID userId, UUID id) {
         conversations.delete(find(userId, id)); // the messages go with it (ON DELETE CASCADE)
+        events.deleted(userId, id);
     }
 
     @Override

@@ -11,6 +11,7 @@ import { Input } from "@/components/Input";
 import { Skeleton } from "@/components/Skeleton";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useAdminUsers } from "@/queries/admin/users";
+import { OnlineBadge } from "@/app/Admin/components/OnlineBadge";
 import { Pager } from "@/app/Admin/components/Pager";
 import { UserCell } from "@/app/Admin/components/UserCell";
 import { ADMIN_ROLE, ROLES } from "@/app/Admin/constants";
@@ -132,9 +133,12 @@ export function UsersPage() {
                       {user.roles.map((item) => roleLabel(item, t)).join(", ")}
                     </td>
                     <td className="px-3 py-2">
-                      <span className={user.active ? "" : "text-destructive"}>
-                        {user.active ? t("admin:users.active") : t("admin:users.deactivated")}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-x-3">
+                        <span className={user.active ? "" : "text-destructive"}>
+                          {user.active ? t("admin:users.active") : t("admin:users.deactivated")}
+                        </span>
+                        {user.online ? <OnlineBadge /> : null}
+                      </div>
                     </td>
                     <td className="px-3 py-2 text-muted-foreground">
                       {dateTime(user.lastLoginAt, t, language)}

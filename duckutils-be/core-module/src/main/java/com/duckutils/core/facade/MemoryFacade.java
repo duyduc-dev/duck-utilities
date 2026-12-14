@@ -13,40 +13,40 @@ import com.duckutils.agent.dto.MemoryVersion;
 import java.util.List;
 import java.util.UUID;
 
-/** Every call is refused when {@code accessToken} is that of an admin signed in as the user. */
+/** The memory of a user; an admin signed in as the user has the same access. */
 public interface MemoryFacade {
 
-    MemorySettings settings(UUID userId, String accessToken);
+    MemorySettings settings(UUID userId);
 
-    MemorySettings saveSettings(UUID userId, String accessToken, MemorySettings settings);
+    MemorySettings saveSettings(UUID userId, MemorySettings settings);
 
-    List<MemoryDocumentSummary> documents(UUID userId, String accessToken);
+    List<MemoryDocumentSummary> documents(UUID userId);
 
-    MemoryDocument document(UUID userId, String accessToken, UUID id);
+    MemoryDocument document(UUID userId, UUID id);
 
-    MemoryDocument create(UUID userId, String accessToken, MemoryDocumentRequest request);
+    MemoryDocument create(UUID userId, MemoryDocumentRequest request);
 
-    MemoryDocument update(UUID userId, String accessToken, UUID id, MemoryDocumentRequest request);
+    MemoryDocument update(UUID userId, UUID id, MemoryDocumentRequest request);
 
-    void delete(UUID userId, String accessToken, UUID id);
+    void delete(UUID userId, UUID id);
 
-    void deleteAll(UUID userId, String accessToken);
+    void deleteAll(UUID userId);
 
-    MemoryEditResponse edit(UUID userId, String accessToken, MemoryEditRequest request);
+    MemoryEditResponse edit(UUID userId, MemoryEditRequest request);
 
-    byte[] export(UUID userId, String accessToken);
+    byte[] export(UUID userId);
 
-    List<MemoryVersion> versions(UUID userId, String accessToken, UUID id);
+    List<MemoryVersion> versions(UUID userId, UUID id);
 
-    List<DeletedMemory> deleted(UUID userId, String accessToken);
+    List<DeletedMemory> deleted(UUID userId);
 
-    MemoryDocument restore(UUID userId, String accessToken, UUID versionId);
+    MemoryDocument restore(UUID userId, UUID versionId);
 
-    void purge(UUID userId, String accessToken, UUID id);
+    void purge(UUID userId, UUID id);
 
-    List<MemoryChange> suggestions(UUID userId, String accessToken);
+    List<MemoryChange> suggestions(UUID userId);
 
-    MemoryDocument accept(UUID userId, String accessToken, UUID suggestionId);
+    MemoryDocument accept(UUID userId, UUID suggestionId);
 
-    void dismiss(UUID userId, String accessToken, UUID suggestionId);
+    void dismiss(UUID userId, UUID suggestionId);
 }

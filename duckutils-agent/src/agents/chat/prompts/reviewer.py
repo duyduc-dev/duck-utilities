@@ -12,6 +12,7 @@ Correct only:
 - a requirement of the user's that was missed or contradicted;
 - a language error: wrong language for the user, broken grammar or spelling that a reader would notice.
 Never change anything for style or taste, never restructure or lengthen, and never add a note, an apology, a correction section or any mention of a review: the corrected draft must read as if it had been written right the first time.
+A short note at the end of the draft that corrects the language of the user's message (spelling, grammar, word choice) is intended: never remove it, and never correct the mistakes it quotes.
 </assignment>
 
 <limits>

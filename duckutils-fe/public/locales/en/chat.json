@@ -291,10 +291,22 @@
     },
     "continue": "Continue"
   },
+  "usage": {
+    "session": "You have used {{percent}}% of your 5-hour limit",
+    "week": "You have used {{percent}}% of your weekly limit",
+    "reached": "Usage limit reached",
+    "sessionReached": "5-hour limit reached",
+    "weekReached": "Weekly limit reached",
+    "resets": "Resets {{time}}",
+    "wait": "Wait for the reset, or contact your admin to get more usage.",
+    "contact": "Contact your admin to get more usage.",
+    "sessionReset": "You have an unused reset for the 5-hour limit.",
+    "weekReset": "You have an unused reset for the weekly limit.",
+    "view": "View usage",
+    "dismiss": "Dismiss usage warning"
+  },
   "limit": {
     "session": "You have reached your 5-hour session limit.",
-    "week": "You have reached your weekly limit.",
-    "resetsAt": "It resets at {{time}}.",
-    "seeUsage": "See usage"
+    "week": "You have reached your weekly limit."
   }
 }

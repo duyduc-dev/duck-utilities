@@ -36,8 +36,10 @@ class ConversationImportServiceImplTest {
     private final ConversationAttachmentService attachments = mock(ConversationAttachmentService.class);
     private final TransactionTemplate transaction = mock(TransactionTemplate.class);
     private final ObjectMapper mapper = new ObjectMapper();
+    private final com.duckutils.agent.services.ConversationEventService events =
+            org.mockito.Mockito.mock(com.duckutils.agent.services.ConversationEventService.class);
     private final ConversationImportServiceImpl service =
-            new ConversationImportServiceImpl(conversations, messages, attachments, transaction, mapper);
+            new ConversationImportServiceImpl(conversations, messages, attachments, transaction, mapper, events);
     private final UUID userId = UUID.randomUUID();
 
     @BeforeEach

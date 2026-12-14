@@ -63,7 +63,8 @@ public interface AgentConversationMessageRepository extends JpaRepository<AgentC
     /** Ends a running reply. Returns 0 when it is no longer running (or was deleted). */
     @Modifying
     @Query("update AgentConversationMessage m set m.content = :content, m.status = :status, m.error = :error, "
-            + "m.inputTokens = :inputTokens, m.outputTokens = :outputTokens, m.updatedAt = :now where m.id = :id "
+            + "m.inputTokens = :inputTokens, m.outputTokens = :outputTokens, m.updatedAt = :now, "
+            + "m.completedAt = :now where m.id = :id "
             + "and m.status = com.duckutils.agent.enums.MessageStatus.RUNNING")
     int finish(
             @Param("id") UUID id,

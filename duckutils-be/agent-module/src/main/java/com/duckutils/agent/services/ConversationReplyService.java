@@ -49,22 +49,6 @@ public interface ConversationReplyService {
     /**
      * As above, and {@code clientTools}, when not empty, are tools that a command line client runs for this reply.
      */
-    default PreparedReply prepare(
-            UUID userId,
-            UUID conversationId,
-            String content,
-            String modelId,
-            List<UUID> attachmentIds,
-            ArtifactContextRequest artifactContext,
-            List<String> clientTools
-    ) {
-        return prepare(userId, conversationId, content, modelId, attachmentIds, artifactContext, clientTools, false);
-    }
-
-    /**
-     * As above. With {@code impersonated}, an admin is signed in as the user: the reply neither uses nor changes
-     * the user's memory.
-     */
     PreparedReply prepare(
             UUID userId,
             UUID conversationId,
@@ -72,8 +56,7 @@ public interface ConversationReplyService {
             String modelId,
             List<UUID> attachmentIds,
             ArtifactContextRequest artifactContext,
-            List<String> clientTools,
-            boolean impersonated
+            List<String> clientTools
     );
 
     /**

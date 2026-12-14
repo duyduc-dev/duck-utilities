@@ -37,13 +37,14 @@ class ConversationServiceImplTest {
     @Mock ConversationAgent agent;
     @Mock com.duckutils.agent.services.ConversationAttachmentService attachments;
     @Mock com.duckutils.agent.services.ArtifactService artifacts;
+    @Mock com.duckutils.agent.services.ConversationEventService events;
 
     ConversationServiceImpl service;
     final UUID userId = UUID.randomUUID();
 
     @BeforeEach
     void setUp() {
-        service = new ConversationServiceImpl(conversations, messages, agent, attachments, artifacts);
+        service = new ConversationServiceImpl(conversations, messages, agent, attachments, artifacts, events);
     }
 
     private AgentConversation conversation(String title) {

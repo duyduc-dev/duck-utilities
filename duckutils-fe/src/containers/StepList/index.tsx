@@ -1,17 +1,19 @@
+import { DuckWalker } from "@/components/DuckWalker";
 import { cn } from "@/lib/utils";
 import type { Job, JobStep, StepPages } from "@/api/jobs/models";
 import { describeStep } from "@/utilities/jobs";
 import { useT } from "@/i18n";
-import { stepName } from "./service";
+import { stepName, waitedStep } from "./service";
 
 interface StepRowProps {
   step: JobStep;
   number: number;
   job: Job;
   pages: StepPages | undefined;
+  walking: boolean;
 }
 
-function StepRow({ step, number, job, pages }: StepRowProps) {
+function StepRow({ step, number, job, pages, walking }: StepRowProps) {
   const { t } = useT();
   const { done, running, failed, note } = describeStep(step, job, pages, t);
 
@@ -23,12 +25,17 @@ function StepRow({ step, number, job, pages }: StepRowProps) {
           failed ? "text-destructive" : !done && !running && "text-muted-foreground",
         )}
       >
-        <span
-          aria-hidden
-          className="flex size-5 items-center justify-center rounded-lg border border-current text-[11px]"
-        >
-          {done ? "✓" : failed ? "!" : number}
-        </span>
+        {walking ? (
+          // the size of the number box it stands in for
+          <DuckWalker walking className="my-0" />
+        ) : (
+          <span
+            aria-hidden
+            className="flex size-5 items-center justify-center rounded-lg border border-current text-[11px]"
+          >
+            {done ? "✓" : failed ? "!" : number}
+          </span>
+        )}
         <span className={cn("flex-1", (running || failed) && "font-semibold")}>
           {stepName(step, t)}
         </span>
@@ -57,9 +64,13 @@ interface StepListProps {
   job: Job;
   steps: JobStep[];
   pages?: StepPages;
+  /** False where the duck is already shown elsewhere. */
+  walks?: boolean;
 }
 
-export function StepList({ job, steps, pages }: StepListProps) {
+export function StepList({ job, steps, pages, walks = true }: StepListProps) {
+  const waited = walks ? waitedStep(job, steps) : -1;
+
   return (
     <ol className="flex flex-col border-t">
       {steps.map((step, index) => (
@@ -69,6 +80,7 @@ export function StepList({ job, steps, pages }: StepListProps) {
           number={index + 1}
           job={job}
           pages={pages?.stepIndex === index ? pages : undefined}
+          walking={index === waited}
         />
       ))}
     </ol>

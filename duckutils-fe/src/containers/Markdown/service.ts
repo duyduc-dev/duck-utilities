@@ -71,3 +71,9 @@ export function isFenceClosed(block: string) {
   const last = lines[lines.length - 1].replace(/^[\s>]*/, "");
   return last.startsWith(fence) && [...last].every((char) => char === fence[0]);
 }
+
+/** Whether the text ends inside a widget that is still being written. */
+export function hasOpenWidget(source: string) {
+  const at = source.lastIndexOf("```html-widget");
+  return at !== -1 && !isFenceClosed(source.slice(at));
+}

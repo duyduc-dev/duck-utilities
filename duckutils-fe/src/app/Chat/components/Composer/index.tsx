@@ -23,7 +23,7 @@ import { MentionList } from "./MentionList";
 import { ComposerError } from "./ComposerError";
 import { ComposerToolbar } from "./ComposerToolbar";
 import { ContextChip } from "./ContextChip";
-import { LimitNotice } from "./LimitNotice";
+import { UsageNotice } from "./UsageNotice";
 import type { ComposerHandle, Mention } from "./models";
 import { findMentionTrigger, hasFiles, insertMention, mentionedIdsIn } from "./service";
 import { useT } from "@/i18n";
@@ -223,7 +223,7 @@ export function Composer({
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
       >
-        {limit && problems.length === 0 ? <LimitNotice limit={limit} /> : null}
+        <UsageNotice refused={limit} />
         {shownError ? (
           <ComposerError
             message={messageText(shownError, t)}

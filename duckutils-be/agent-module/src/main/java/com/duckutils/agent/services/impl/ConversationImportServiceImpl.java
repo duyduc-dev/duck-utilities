@@ -8,6 +8,7 @@ import com.duckutils.agent.enums.MessageRole;
 import com.duckutils.agent.repositories.AgentConversationMessageRepository;
 import com.duckutils.agent.repositories.AgentConversationRepository;
 import com.duckutils.agent.services.ConversationAttachmentService;
+import com.duckutils.agent.services.ConversationEventService;
 import com.duckutils.agent.services.ConversationImportService;
 import com.duckutils.common.exceptions.ApiException;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -42,12 +43,19 @@ public class ConversationImportServiceImpl implements ConversationImportService 
     private final ConversationAttachmentService attachments;
     private final TransactionTemplate transaction;
     private final ObjectMapper mapper;
+    private final ConversationEventService events;
 
     @Override
     public ImportConversationsResponse importConversations(UUID userId, ImportConversationsRequest request) {
-        return new ImportConversationsResponse(request.conversations().stream()
+        List<ImportResult> results = request.conversations().stream()
                 .map(node -> importOne(userId, request.source(), node))
-                .toList());
+                .toList();
+
+        // one event for the whole request: only the chat list changed
+        if (results.stream().anyMatch(result -> result.status() == ImportResult.Status.IMPORTED)) {
+            events.changed(userId, null);
+        }
+        return new ImportConversationsResponse(results);
     }
 
     private ImportResult importOne(UUID userId, String source, JsonNode node) {

@@ -1,4 +1,5 @@
-import { SealCheckIcon, SpinnerIcon } from "@phosphor-icons/react";
+import { SealCheckIcon } from "@phosphor-icons/react";
+import { DuckWalker } from "@/components/DuckWalker";
 import { useT } from "@/i18n";
 
 interface ReviewStatusProps {
@@ -16,7 +17,7 @@ export function ReviewStatus({ reviewing, adjusted }: ReviewStatusProps) {
   return (
     <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
       {reviewing ? (
-        <SpinnerIcon aria-hidden className="size-3.5 animate-spin" />
+        <DuckWalker walking />
       ) : (
         <SealCheckIcon aria-hidden className="size-3.5" />
       )}

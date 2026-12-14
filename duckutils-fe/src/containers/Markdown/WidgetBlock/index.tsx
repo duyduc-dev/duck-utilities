@@ -1,6 +1,7 @@
 import { CheckIcon, CodeIcon, CopyIcon, EyeIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { Button } from "@/components/Button";
+import { DuckWalker } from "@/components/DuckWalker";
 import { useCopy } from "@/hooks/useCopy";
 import { cn } from "@/lib/utils";
 import { WidgetFrame } from "./WidgetFrame";
@@ -23,7 +24,8 @@ export function WidgetBlock({ code, pending, onSend }: WidgetBlockProps) {
 
   if (pending) {
     return (
-      <div role="status" className="animate-pulse py-1 text-muted-foreground">
+      <div role="status" className="flex items-center gap-2 py-1 text-muted-foreground">
+        <DuckWalker walking />
         {t("chat:widget.building")}
       </div>
     );

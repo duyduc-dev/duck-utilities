@@ -121,6 +121,10 @@ public class JwtService {
         return claimsResolver.apply(claims);
     }
 
+    public Date extractExpiration(String token) {
+        return extractClaim(token, Claims::getExpiration);
+    }
+
     public UUID extractUserId(String token) {
         String userId = extractClaim(token, claims -> claims.get("userId", String.class));
         return UUID.fromString(userId);

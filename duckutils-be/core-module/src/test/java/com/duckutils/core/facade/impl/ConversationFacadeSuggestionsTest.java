@@ -6,7 +6,6 @@ import com.duckutils.agent.dto.MemoryChange;
 import com.duckutils.agent.entities.AgentConversationMessage;
 import com.duckutils.agent.services.ConversationService;
 import com.duckutils.agent.services.MemoryService;
-import com.duckutils.core.service.JwtService;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -21,11 +20,10 @@ import static org.mockito.Mockito.when;
 class ConversationFacadeSuggestionsTest {
 
     @Test
-    void messagesCarryTheWaitingSuggestionsButNotForAnImpersonatingAdmin() {
+    void messagesCarryTheWaitingSuggestions() {
         ConversationService conversations = mock(ConversationService.class);
         MemoryService memories = mock(MemoryService.class);
-        JwtService jwt = mock(JwtService.class);
-        var facade = new ConversationFacadeImpl(conversations, null, null, null, jwt, memories);
+        var facade = new ConversationFacadeImpl(conversations, null, null, null, memories);
         UUID user = UUID.randomUUID();
         UUID id = UUID.randomUUID();
         AgentConversationMessage message = new AgentConversationMessage();
@@ -35,10 +33,8 @@ class ConversationFacadeSuggestionsTest {
         var waiting = new MemoryChange(
                 "add", UUID.randomUUID(), UUID.randomUUID(), "you", "t", "", "c", null, true, null);
         when(memories.suggestionsOfMessages(any(), any())).thenReturn(Map.of(message.getId(), List.of(waiting)));
-        when(jwt.extractImpersonator("admin")).thenReturn(UUID.randomUUID());
 
-        assertThat(facade.getConversation(user, "own", id, null).messages().get(0).memorySuggestions())
+        assertThat(facade.getConversation(user, id, null).messages().get(0).memorySuggestions())
                 .containsExactly(waiting);
-        assertThat(facade.getConversation(user, "admin", id, null).messages().get(0).memorySuggestions()).isEmpty();
     }
 }

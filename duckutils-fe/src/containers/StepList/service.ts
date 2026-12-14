@@ -1,5 +1,6 @@
-import type { JobStep } from "@/api/jobs/models";
+import type { Job, JobStep } from "@/api/jobs/models";
 import type { Translate } from "@/i18n";
+import { isActive } from "@/utilities/jobs";
 
 const KNOWN_STEPS = [
   "download_pdf",
@@ -15,4 +16,11 @@ const KNOWN_STEPS = [
 export function stepName({ id, label }: JobStep, t: Translate) {
   const known = KNOWN_STEPS.find((step) => id.endsWith(step));
   return known ? t(`jobs:steps.${known}`) : label;
+}
+
+/** The step the user is waiting for: the one running, else the next to start; -1 once the job is over. */
+export function waitedStep(job: Job, steps: JobStep[]) {
+  if (!isActive(job)) return -1;
+  const running = steps.findIndex((step) => step.status === "running");
+  return running !== -1 ? running : steps.findIndex((step) => step.status === "waiting");
 }

@@ -17,6 +17,8 @@ import {
   CHAT_ARTIFACTS_KEY,
   LIST_KEY as ARTIFACT_LIST_KEY,
 } from "@/queries/artifacts/service";
+import { syncClient } from "@/lib/sync/client";
+import { scopeOf } from "@/lib/sync/token";
 import { notifyAssistantEdit } from "@/utilities/artifactSessions";
 import { chatKey, LIST_KEY } from "@/queries/chat/service";
 import { refreshMemory } from "@/queries/memory/service";
@@ -29,6 +31,7 @@ import {
   pendingMessage,
   settle,
 } from "@/utilities/chat";
+import { RELAY_REPEAT_MS, relayOf, startReceiving } from "@/utilities/chatSync";
 import { saveDraft } from "@/utilities/draft";
 import { isRefusal, RECONNECTING, sayError, UNFINISHED } from "@/utilities/errorText";
 import { findReply, followReply, type Sent } from "@/utilities/streamRecovery";
@@ -173,6 +176,13 @@ export function useChatStream(
     if (event.type === "completed" && activeChat.current === chatId) setStreamingChatId(null);
   };
 
+  /** Passes the reply being received to the other tabs, under the account it was asked for. */
+  const passOn = (chatId: string, scope: string | null, replyId: string | undefined) => {
+    if (!scope || !replyId) return;
+    const relay = relayOf(queryClient.getQueryData<Chat>(chatKey(chatId)), replyId);
+    if (relay) syncClient().post({ type: "relay", scope, relay });
+  };
+
   const offerSendAgain = (request: Request, sent: Sent) =>
     setRetry(() => () => void sendAgain(request, sent));
 
@@ -186,6 +196,10 @@ export function useChatStream(
     setLimit(null);
     setRetry(null);
     setStreamingChatId(chatId);
+    // a read already on its way would bring the chat from before this request
+    void queryClient.cancelQueries({ queryKey: chatKey(chatId) });
+    const doneReceiving = startReceiving(chatId);
+    const scope = scopeOf(accessToken());
     const known = queryClient.getQueryData<Chat>(chatKey(chatId))?.messages ?? [];
     const sent: Sent = { knownIds: new Set(known.map((message) => message.id)), content };
     edit(chatId, begin);
@@ -199,6 +213,10 @@ export function useChatStream(
     let token = accessToken();
     let completed = false;
     let serverFailed = false;
+    // a reply can be silent for long: a tab that joins meanwhile still gets it
+    const repeat = window.setInterval(() => {
+      if (!completed) passOn(chatId, scope, sent.replyId);
+    }, RELAY_REPEAT_MS);
     const failure = await consume(open(stream.signal), (event) => {
       // the token the stream was opened with: opening it may have refreshed an older one
       if (!sent.replyId) token = accessToken();
@@ -210,7 +228,16 @@ export function useChatStream(
       if (event.type === "completed") completed = true;
       if (event.type === "error") serverFailed = true;
       handle(chatId, event);
+      // the reply is whole and saved: the server's copy is as good as this one
+      if (event.type === "completed") doneReceiving();
+      if (event.type !== "title") passOn(chatId, scope, sent.replyId);
     });
+    window.clearInterval(repeat);
+    doneReceiving();
+    if (scope && sent.replyId) {
+      const relay = { kind: "end", chatId, replyId: sent.replyId } as const;
+      syncClient().post({ type: "relay", scope, relay });
+    }
     if (live.current === current) live.current = null;
 
     if (!mine.signal.aborted && stopped.current !== mine && !completed) {

@@ -2,12 +2,15 @@ import { ArrowClockwiseIcon, CheckIcon, CopyIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/Button";
 import { useCopy } from "@/hooks/useCopy";
 import { useT } from "@/i18n";
+import { MessageTime } from "../../MessageTime";
 import { TokenUsage } from "./TokenUsage";
 
 interface MessageActionsProps {
   content: string;
   canRetry: boolean;
   onRetry: () => void;
+  createdAt: string;
+  completedAt?: string | null;
   /** Absent for a reply that was not counted. */
   inputTokens?: number | null;
   outputTokens?: number | null;
@@ -17,6 +20,8 @@ export function MessageActions({
   content,
   canRetry,
   onRetry,
+  createdAt,
+  completedAt,
   inputTokens,
   outputTokens,
 }: MessageActionsProps) {
@@ -42,6 +47,7 @@ export function MessageActions({
       {inputTokens != null && outputTokens != null ? (
         <TokenUsage inputTokens={inputTokens} outputTokens={outputTokens} />
       ) : null}
+      <MessageTime createdAt={createdAt} completedAt={completedAt} />
     </div>
   );
 }

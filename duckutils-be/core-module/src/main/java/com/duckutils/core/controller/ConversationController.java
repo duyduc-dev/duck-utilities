@@ -68,23 +68,21 @@ public class ConversationController {
     @GetMapping("/conversations/{id}")
     public ResponseDto<ConversationResponse> get(
             @AuthenticationPrincipal AuthenticatedUser user,
-            @RequestHeader(value = "Authorization", required = false) String authorization,
             @PathVariable UUID id,
             @RequestParam(required = false) Integer limit) {
         return ResponseDto.success(
-                conversationFacade.getConversation(user.getId(), token(authorization), id, limit));
+                conversationFacade.getConversation(user.getId(), id, limit));
     }
 
     /** The messages just older than {@code before}, for scrolling back. */
     @GetMapping("/conversations/{id}/messages")
     public ResponseDto<MessagePageResponse> olderMessages(
             @AuthenticationPrincipal AuthenticatedUser user,
-            @RequestHeader(value = "Authorization", required = false) String authorization,
             @PathVariable UUID id,
             @RequestParam UUID before,
             @RequestParam(required = false) Integer limit) {
         return ResponseDto.success(
-                conversationFacade.olderMessages(user.getId(), token(authorization), id, before, limit));
+                conversationFacade.olderMessages(user.getId(), id, before, limit));
     }
 
     @PatchMapping("/conversations/{id}")
@@ -108,10 +106,9 @@ public class ConversationController {
     @PostMapping(value = "/conversations/{id}/messages", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter send(
             @AuthenticationPrincipal AuthenticatedUser user,
-            @RequestHeader("Authorization") String authorization,
             @PathVariable UUID id,
             @Valid @RequestBody SendMessageRequest request) {
-        return conversationFacade.sendMessage(user.getId(), token(authorization), id, request);
+        return conversationFacade.sendMessage(user.getId(), id, request);
     }
 
     /** A command line client gives the result of a {@code client_tool_call} of the reply {@code messageId}. */
@@ -155,9 +152,5 @@ public class ConversationController {
     public ResponseDto<Void> deleteAttachment(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id) {
         conversationFacade.deleteAttachment(user.getId(), id);
         return ResponseDto.success(null);
-    }
-
-    private static String token(String authorization) {
-        return authorization == null ? null : authorization.replaceFirst("^Bearer ", "");
     }
 }

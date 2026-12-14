@@ -1,7 +1,7 @@
 import type { UsageWindow } from "@/api/usage/models";
 import { useT } from "@/i18n";
-import { formatMoment } from "@/utilities/usageLimit";
-import type { WindowState } from "../models";
+import { cn } from "@/lib/utils";
+import { formatMoment, LEVEL_BAR, levelOf, type WindowState } from "@/utilities/usageLimit";
 
 interface LimitRowProps {
   label: string;
@@ -18,6 +18,7 @@ export function LimitRow({ label, window, state, resetsKey, caption }: LimitRowP
   const { t, language } = useT();
   const { active, used, percent, elapsed } = state;
   const passed = (elapsed / window.windowSeconds) * 100;
+  const level = levelOf(percent);
 
   return (
     <div className="mt-4">
@@ -45,7 +46,7 @@ export function LimitRow({ label, window, state, resetsKey, caption }: LimitRowP
               className="relative h-2 flex-1 rounded-full bg-muted"
             >
               <div
-                className={`h-full rounded-full ${percent >= 100 ? "bg-destructive" : "bg-primary"}`}
+                className={cn("h-full rounded-full", level ? LEVEL_BAR[level] : "bg-primary")}
                 style={{ width: `${percent}%` }}
               />
               {active ? (

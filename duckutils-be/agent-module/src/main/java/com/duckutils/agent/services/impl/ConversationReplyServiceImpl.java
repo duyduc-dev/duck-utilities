@@ -23,6 +23,7 @@ import com.duckutils.agent.repositories.AgentConversationMessageRepository;
 import com.duckutils.agent.repositories.AgentConversationRepository;
 import com.duckutils.agent.services.ArtifactService;
 import com.duckutils.agent.services.ConversationAttachmentService;
+import com.duckutils.agent.services.ConversationEventService;
 import com.duckutils.agent.services.UsageLimitService;
 import com.duckutils.agent.services.ConversationReplyService;
 import com.duckutils.agent.services.MemoryService;
@@ -68,6 +69,7 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
     private final ArtifactService artifacts;
     private final UsageLimitService usageLimits;
     private final MemoryService memories;
+    private final ConversationEventService events;
 
     /** Replies this instance is streaming right now. */
     private final Set<UUID> live = ConcurrentHashMap.newKeySet();
@@ -82,7 +84,8 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
             ConversationAttachmentService attachments,
             ArtifactService artifacts,
             UsageLimitService usageLimits,
-            MemoryService memories
+            MemoryService memories,
+            ConversationEventService events
     ) {
         this.conversations = conversations;
         this.messages = messages;
@@ -94,6 +97,7 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
         this.artifacts = artifacts;
         this.usageLimits = usageLimits;
         this.memories = memories;
+        this.events = events;
     }
 
     @Override
@@ -104,17 +108,18 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
             String modelId,
             List<UUID> attachmentIds,
             ArtifactContextRequest artifactContext,
-            List<String> clientTools,
-            boolean impersonated
+            List<String> clientTools
     ) {
         String model = modelId == null || modelId.isBlank() ? null : modelId.trim();
         List<String> tools = clientTools == null ? List.of() : clientTools.stream().distinct().toList();
         // before anything is saved: a refused message leaves no trace
         usageLimits.requireAllowed(userId);
         try {
-            return transaction.execute(status ->
+            PreparedReply reply = transaction.execute(status ->
                     save(
-                    userId, conversationId, content, model, attachmentIds, artifactContext, tools, impersonated));
+                    userId, conversationId, content, model, attachmentIds, artifactContext, tools));
+            events.changed(userId, conversationId);
+            return reply;
         } catch (DataIntegrityViolationException e) {
             // The one-running-reply index: another send got in between the check and the insert
             throw replyRunning();
@@ -128,8 +133,7 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
             String modelId,
             List<UUID> attachmentIds,
             ArtifactContextRequest artifactContext,
-            List<String> clientTools,
-            boolean impersonated
+            List<String> clientTools
     ) {
         AgentConversation conversation = conversations.findByIdAndUserId(conversationId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Conversation not found"));
@@ -137,7 +141,7 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
             throw replyRunning();
         }
         List<AgentConversationMessage> earlier = messages.findByAgentConversationIdOrderBySeqAsc(conversationId);
-        AgentMemory memory = impersonated ? null : memories.forReply(userId);
+        AgentMemory memory = memories.forReply(userId);
         int budget = Math.max(0,
                 properties.getContextBudgetTokens() - ContextWindow.tokens(content) - tokens(memory));
 
@@ -240,7 +244,7 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
             executor.execute(() -> stream(reply, sink));
         } catch (RejectedExecutionException e) {
             live.remove(reply.assistantMessageId());
-            finish(reply.assistantMessageId(), "", MessageStatus.FAILED, "Too many replies are running", TokenCount.NONE);
+            finish(reply.assistantMessageId(), "", MessageStatus.FAILED, "Too many replies are running", TokenCount.NONE, null);
             throw new ApiException(ResponseStatus.INTERNAL_SERVER_ERROR, "Too many replies are running");
         }
     }
@@ -362,18 +366,14 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
 
             if (failure != null) {
                 log.warn("The reply {} failed: {}", id, failure.getMessage());
-                finish(id, text.toString(), MessageStatus.FAILED, FAILED_MESSAGE, counted[0]);
+                finish(id, text.toString(), MessageStatus.FAILED, FAILED_MESSAGE, counted[0], null);
                 emitter.send(ReplyEventSink.ERROR, failure(ResponseStatus.EXTERNAL_SERVICE_ERROR));
                 return;
             }
             Optional<AgentConversationMessage> done = finish(
-                    id, text.toString(), MessageStatus.COMPLETED, null, counted[0]);
+                    id, text.toString(), MessageStatus.COMPLETED, null, counted[0], asked[0]);
             if (done.isEmpty()) {
                 return; // the conversation was deleted meanwhile
-            }
-            if (asked[0] != null) {
-                done.get().setQuestion(asked[0]);
-                transaction.executeWithoutResult(s -> messages.findById(id).ifPresent(m -> m.setQuestion(asked[0])));
             }
             List<ArtifactRefResponse> madeArtifacts = artifacts.ofMessages(List.of(id)).getOrDefault(id, List.of());
             ConversationMessageResponse message =
@@ -385,7 +385,7 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
             emitter.send(ReplyEventSink.COMPLETED, Map.of("assistantMessage", message));
         } catch (RuntimeException e) {
             log.error("The reply {} broke", id, e);
-            finish(id, text.toString(), MessageStatus.FAILED, FAILED_MESSAGE, counted[0]);
+            finish(id, text.toString(), MessageStatus.FAILED, FAILED_MESSAGE, counted[0], null);
             emitter.send(ReplyEventSink.ERROR, failure(ResponseStatus.INTERNAL_SERVER_ERROR));
         } finally {
             live.remove(id);
@@ -421,6 +421,7 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
         Integer changed = transaction.execute(s -> conversations.setTitleIfDefault(
                 reply.conversationId(), title, AgentConversation.DEFAULT_TITLE, Instant.now()));
         if (changed != null && changed > 0) {
+            events.changed(reply.userId(), reply.conversationId());
             emitter.send(ReplyEventSink.TITLE, Map.of("title", title));
         }
     }
@@ -449,13 +450,26 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
     }
 
     private Optional<AgentConversationMessage> finish(
-            UUID id, String content, MessageStatus status, String error, TokenCount tokens) {
+            UUID id,
+            String content,
+            MessageStatus status,
+            String error,
+            TokenCount tokens,
+            ObjectNode question
+    ) {
         return transaction.execute(s -> {
             if (messages.finish(id, content, status, error, tokens.input(), tokens.output(), Instant.now()) == 0) {
                 return Optional.<AgentConversationMessage>empty();
             }
             AgentConversationMessage message = messages.findById(id).orElseThrow();
             conversations.touch(message.getAgentConversationId(), Instant.now());
+
+            // in this transaction, so a window that hears of the end reads the question too
+            if (question != null) {
+                message.setQuestion(question);
+            }
+            conversations.findById(message.getAgentConversationId())
+                    .ifPresent(c -> events.changed(c.getUserId(), c.getId()));
             return Optional.of(message);
         });
     }
@@ -466,7 +480,7 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
         int failed = 0;
         for (AgentConversationMessage message : messages.findByStatusAndUpdatedAtBefore(MessageStatus.RUNNING, cutoff)) {
             if (!live.contains(message.getId())
-                    && finish(message.getId(), message.getContent(), MessageStatus.FAILED, ORPHANED_MESSAGE, TokenCount.NONE)
+                    && finish(message.getId(), message.getContent(), MessageStatus.FAILED, ORPHANED_MESSAGE, TokenCount.NONE, null)
                     .isPresent()) {
                 failed++;
             }

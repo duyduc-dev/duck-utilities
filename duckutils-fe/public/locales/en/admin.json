@@ -43,6 +43,7 @@
     "user": "User",
     "roles": "Roles",
     "lastLogin": "Last login",
+    "online": "Online",
     "signInAs": "Sign in as",
     "none": "No users match."
   },

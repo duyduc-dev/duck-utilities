@@ -21,6 +21,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.Collection;
+import java.util.UUID;
 
 @Component
 @RequiredArgsConstructor
@@ -57,7 +58,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             // sign the user in for this request
             if (userDetails != null && userDetails.isEnabled() && jwtService.isTokenValid(jwt, userDetails)) {
                 // an admin signed in as a user never keeps the admin role, even if the user became one
-                Collection<? extends GrantedAuthority> authorities = jwtService.extractImpersonator(jwt) == null
+                UUID impersonator = jwtService.extractImpersonator(jwt);
+                Collection<? extends GrantedAuthority> authorities = impersonator == null
                         ? userDetails.getAuthorities()
                         : userDetails.getAuthorities().stream()
                                 .filter(authority -> !"ROLE_ADMIN".equals(authority.getAuthority()))
@@ -69,6 +71,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 );
                 authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                 SecurityContextHolder.getContext().setAuthentication(authToken);
+
+                // an admin has full access to the user's memory, so each such request is recorded, never its content
+                String path = request.getServletPath();
+                boolean isMemoryRequest = path.equals("/api/v1/memory") || path.startsWith("/api/v1/memory/");
+                if (impersonator != null && isMemoryRequest && userDetails instanceof AuthenticatedUser user) {
+                    log.info(
+                            "Impersonated memory request: admin {}, user {}, {} {}",
+                            impersonator,
+                            user.getId(),
+                            request.getMethod(),
+                            path);
+                }
             }
         }
 

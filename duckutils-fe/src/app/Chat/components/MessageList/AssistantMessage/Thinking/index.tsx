@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { CaretRightIcon } from "@phosphor-icons/react";
 import type { ToolCall } from "@/api/chat/models";
+import { DuckWalker } from "@/components/DuckWalker";
 import { cn } from "@/lib/utils";
-import { DuckWalker } from "./DuckWalker";
 import { buildSummary, isThinkingAnimated } from "./service";
 import { ThinkingSteps } from "./ThinkingSteps";
 import { useT } from "@/i18n";
@@ -15,9 +15,11 @@ interface ThinkingProps {
   active: boolean;
   /** Text has started to come: "Thinking" no longer applies when there is nothing else to show. */
   hasContent: boolean;
+  /** The duck is shown elsewhere in the reply: none walks here. */
+  quiet: boolean;
 }
 
-export function Thinking({ calls, thinking, active, hasContent }: ThinkingProps) {
+export function Thinking({ calls, thinking, active, hasContent, quiet }: ThinkingProps) {
   const { t } = useT();
   // null: follow the default; a click on the header decides from then on
   const [pinned, setPinned] = useState<boolean | null>(null);
@@ -28,7 +30,10 @@ export function Thinking({ calls, thinking, active, hasContent }: ThinkingProps)
   // the reasoning is open while it is the only thing there is to read
   const open = pinned ?? (active && (hasSteps || (hasReasoning && !hasContent)));
   const summary = buildSummary(calls, active, hasContent, t);
-  const animated = isThinkingAnimated(calls, active, hasContent);
+  // with the steps open, the duck is on the running step; of several at once, on the first
+  const running = active && !quiet ? calls.find((call) => call.status === "running") : undefined;
+  const walkingId = open ? running?.id : undefined;
+  const animated = !quiet && !walkingId && isThinkingAnimated(calls, active, hasContent);
 
   return (
     <div className="flex flex-col gap-2 text-muted-foreground">
@@ -53,7 +58,7 @@ export function Thinking({ calls, thinking, active, hasContent }: ThinkingProps)
           {thinking}
         </p>
       ) : null}
-      {open && calls.length > 0 ? <ThinkingSteps calls={calls} active={active} /> : null}
+      {open && calls.length > 0 ? <ThinkingSteps calls={calls} active={active} walkingId={walkingId} /> : null}
     </div>
   );
 }

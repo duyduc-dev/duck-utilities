@@ -46,13 +46,14 @@ class AdminFacadeImplTest {
     @Mock JwtService jwt;
     @Mock ConversationService conversations;
     @Mock UserActivityService activity;
+    @Mock com.duckutils.agent.services.ConversationEventService events;
 
     AdminFacadeImpl facade;
     final AdminActor admin = new AdminActor(UUID.randomUUID(), "10.0.0.1", "test-agent");
 
     @BeforeEach
     void setUp() {
-        facade = new AdminFacadeImpl(users, roles, auditLogs, audit, jwt, conversations, activity, new ObjectMapper());
+        facade = new AdminFacadeImpl(users, roles, auditLogs, audit, jwt, conversations, activity, new ObjectMapper(), events);
     }
 
     private static Role role(String name) {
@@ -175,6 +176,16 @@ class AdminFacadeImplTest {
         when(jwt.extractImpersonator("token")).thenReturn(null);
 
         assertThatThrownBy(() -> facade.endImpersonation("token", null, null)).isInstanceOf(ApiException.class);
+    }
+
+    @Test
+    void theUserDetailSaysWhetherTheUserIsOnline() {
+        User target = user(true, "ROLE_USER");
+        assertThat(facade.getUser(target.getId()).user().online()).isFalse();
+
+        when(events.isOnline(target.getId())).thenReturn(true);
+
+        assertThat(facade.getUser(target.getId()).user().online()).isTrue();
     }
 
     @Test

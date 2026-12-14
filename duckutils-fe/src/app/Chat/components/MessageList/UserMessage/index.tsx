@@ -3,6 +3,7 @@ import { CheckIcon, CopyIcon, PencilSimpleIcon } from "@phosphor-icons/react";
 import type { ChatMessage } from "@/api/chat/models";
 import { Button } from "@/components/Button";
 import { useCopy } from "@/hooks/useCopy";
+import { MessageTime } from "../MessageTime";
 import { AttachmentGrid } from "./AttachmentGrid";
 import { useT } from "@/i18n";
 
@@ -54,7 +55,8 @@ export function UserMessage({ message, busy, onEdit }: UserMessageProps) {
       <div className="max-w-[85%] rounded-2xl bg-muted px-3.5 py-2.5 leading-relaxed wrap-anywhere whitespace-pre-wrap">
         {message.content}
       </div>
-      <div className="-mr-2 flex gap-1">
+      <div className="-mr-2 flex items-center gap-1">
+        <MessageTime createdAt={message.createdAt} />
         <Button
           variant="ghost"
           size="sm"
