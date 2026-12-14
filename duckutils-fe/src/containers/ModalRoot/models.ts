@@ -25,6 +25,7 @@ export interface BaseModalProps<T = unknown> {
 export const ModalId = {
   CONFIRM: "CONFIRM",
   IMPORT_CHATS: "IMPORT_CHATS",
+  AVATAR_CROP: "AVATAR_CROP",
 } as const;
 
 export type ModalId = (typeof ModalId)[keyof typeof ModalId];
@@ -38,7 +39,13 @@ export interface ConfirmModalProps {
   onConfirm: () => Promise<unknown> | void;
 }
 
+export interface AvatarCropModalProps {
+  /** The picture chosen, already checked to be one. */
+  file: File;
+}
+
 interface ModalPropsMap {
   [ModalId.CONFIRM]: ConfirmModalProps;
   [ModalId.IMPORT_CHATS]: Record<string, never>;
+  [ModalId.AVATAR_CROP]: AvatarCropModalProps;
 }

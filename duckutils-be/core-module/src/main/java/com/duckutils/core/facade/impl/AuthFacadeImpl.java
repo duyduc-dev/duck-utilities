@@ -1,7 +1,9 @@
 package com.duckutils.core.facade.impl;
 
+import com.duckutils.common.Avatars;
 import com.duckutils.common.dto.response.ResponseStatus;
 import com.duckutils.common.exceptions.ApiException;
+import com.duckutils.common.exceptions.ForbiddenException;
 import com.duckutils.common.exceptions.ResourceAlreadyExistsException;
 import com.duckutils.common.exceptions.ResourceNotFoundException;
 import com.duckutils.core.dto.auth.GoogleLoginRequest;
@@ -9,6 +11,7 @@ import com.duckutils.core.dto.auth.LoginRequest;
 import com.duckutils.core.dto.auth.RegisterRequest;
 import com.duckutils.core.dto.auth.TokenResponse;
 import com.duckutils.core.dto.auth.UserResponse;
+import com.duckutils.core.dto.auth.UpdateProfileRequest;
 import com.duckutils.core.facade.AuthFacade;
 import com.duckutils.usermanagement.entities.RefreshToken;
 import com.duckutils.usermanagement.entities.Role;
@@ -48,6 +51,9 @@ public class AuthFacadeImpl implements AuthFacade {
     private final JwtService jwtService;
     private final AuthenticationManager authenticationManager;
     private final GoogleAccessTokenVerifier googleVerifier;
+
+    /** The size of the name columns. */
+    private static final int MAX_NAME_LENGTH = 100;
 
     @Override
     @Transactional
@@ -148,7 +154,9 @@ public class AuthFacadeImpl implements AuthFacade {
             return createGoogleUser(identity);
         }
         user.setEmailVerified(true);
-        if (identity.picture() != null && !identity.picture().isBlank()) {
+        // a picture the user uploaded stays
+        boolean hasUploadedAvatar = user.getAvatarUrl() != null && user.getAvatarUrl().startsWith(Avatars.URL_PREFIX);
+        if (!hasUploadedAvatar && identity.picture() != null && !identity.picture().isBlank()) {
             user.setAvatarUrl(truncate(identity.picture(), 512));
         }
         return user;
@@ -262,6 +270,45 @@ public class AuthFacadeImpl implements AuthFacade {
                 .avatarUrl(user.getAvatarUrl())
                 .roles(user.getRoles().stream().map(Role::getName).sorted().toList())
                 .build();
+    }
+
+    @Override
+    @Transactional
+    public UserResponse updateProfile(String email, UpdateProfileRequest request) {
+        String firstName = name("firstName", request.firstName());
+        if (firstName.isEmpty()) {
+            throw new ApiException(ResponseStatus.BAD_REQUEST, "firstName: is required");
+        }
+        String lastName = name("lastName", request.lastName());
+
+        User user = findUser(email);
+        user.setFirstName(firstName);
+        user.setLastName(lastName.isEmpty() ? null : lastName);
+        userRepository.save(user);
+        return getUser(email);
+    }
+
+    /** The name trimmed; empty when there is none. */
+    private static String name(String field, String value) {
+        String name = value == null ? "" : value.strip();
+        if (name.codePointCount(0, name.length()) > MAX_NAME_LENGTH) {
+            throw new ApiException(ResponseStatus.BAD_REQUEST,
+                    field + ": at most " + MAX_NAME_LENGTH + " characters");
+        }
+        return name;
+    }
+
+    @Override
+    @Transactional
+    public void logoutAll(UUID userId, String accessToken) {
+        if (jwtService.extractImpersonator(accessToken) != null) {
+            throw new ForbiddenException("Not allowed while signed in as another user");
+        }
+        Instant now = Instant.now();
+        refreshTokenRepository.endAllUserTokens(userId, now);
+        // again: a refresh running at the same time is waited for above, but only a new statement sees its token
+        refreshTokenRepository.endAllUserTokens(userId, now);
+        log.info("Ended every session of user {}", userId);
     }
 
     private User findUser(String email) {

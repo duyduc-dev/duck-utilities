@@ -1,7 +1,13 @@
 import { apiFetch, request, SESSION_ENDED_KEY } from "@/lib/http";
 import { useAuthStore } from "@/hooks/useAuthStore";
 import { clearDrafts } from "@/utilities/draft";
-import type { LoginRequest, RegisterRequest, TokenPair, User } from "./models";
+import type {
+  LoginRequest,
+  RegisterRequest,
+  TokenPair,
+  UpdateProfileRequest,
+  User,
+} from "./models";
 
 async function startSession(path: string, body: unknown): Promise<void> {
   const tokens = await request<TokenPair>(path, { method: "POST", data: body });
@@ -18,6 +24,21 @@ export const loginWithGoogle = (accessToken: string) =>
 export const register = (values: RegisterRequest) => startSession("/auth/register", values);
 
 export const fetchCurrentUser = () => apiFetch<User>("/auth/me");
+
+export const updateProfile = (data: UpdateProfileRequest) =>
+  apiFetch<User>("/auth/me", { method: "PATCH", data });
+
+/** `picture` is the square the user cut out. */
+export const uploadAvatar = (picture: Blob) => {
+  const body = new FormData();
+  body.set("file", picture, picture.type === "image/webp" ? "avatar.webp" : "avatar.jpg");
+  return apiFetch<User>("/auth/me/avatar", { method: "POST", data: body });
+};
+
+export const removeAvatar = () => apiFetch<User>("/auth/me/avatar", { method: "DELETE" });
+
+/** Ends every session of the user, this one included; the local one is ended with `logout`. */
+export const logoutAll = () => apiFetch<void>("/auth/logout-all", { method: "POST" });
 
 export async function logout(): Promise<void> {
   const { tokens, impersonation } = useAuthStore.getState();

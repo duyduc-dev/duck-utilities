@@ -16,6 +16,8 @@ import com.duckutils.storage.repositories.StorageObjectRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.InputStreamSource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -96,6 +98,16 @@ public class StorageService {
 
     @Transactional(rollbackFor = IOException.class)
     public ObjectResponse uploadObject(UploadObjectRequest request, MultipartFile file) throws IOException {
+        return store(request, file, file.getSize());
+    }
+
+    /** For content that is already in memory. */
+    @Transactional(rollbackFor = IOException.class)
+    public ObjectResponse uploadContent(UploadObjectRequest request, byte[] content) throws IOException {
+        return store(request, new ByteArrayResource(content), content.length);
+    }
+
+    private ObjectResponse store(UploadObjectRequest request, InputStreamSource source, long size) throws IOException {
         StorageBucket bucket = bucketRepository.findById(request.getBucketId())
                 .orElseThrow(() -> new ResourceNotFoundException("Bucket not found: " + request.getBucketId()));
         Path target = filePath(bucket.getId(), request.getPath());
@@ -105,7 +117,7 @@ public class StorageService {
                 .path(request.getPath())
                 .originalFilename(request.getOriginalFilename())
                 .contentType(request.getContentType())
-                .sizeBytes(file.getSize())
+                .sizeBytes(size)
                 .etag(request.getEtag())
                 .storageClass(request.getStorageClass())
                 .metadata(request.getMetadata() != null ? request.getMetadata() : Map.of())
@@ -116,7 +128,7 @@ public class StorageService {
         object = objectRepository.saveAndFlush(object);
 
         Files.createDirectories(target.getParent());
-        try (InputStream content = file.getInputStream()) {
+        try (InputStream content = source.getInputStream()) {
             Files.copy(content, target, StandardCopyOption.REPLACE_EXISTING);
         }
 

@@ -1,4 +1,5 @@
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/Avatar";
+import { avatarSrc } from "@/utilities/avatar";
 import type { AdminUser } from "@/api/admin/models";
 import { fullName, initialsOf } from "@/app/Admin/service";
 
@@ -7,7 +8,7 @@ export function UserCell({ user }: { user: AdminUser }) {
     <div className="flex min-w-0 items-center gap-2">
       <Avatar>
         {user.avatarUrl ? (
-          <AvatarImage src={user.avatarUrl} alt="" referrerPolicy="no-referrer" />
+          <AvatarImage src={avatarSrc(user.avatarUrl)} alt="" referrerPolicy="no-referrer" />
         ) : null}
         <AvatarFallback>{initialsOf(user)}</AvatarFallback>
       </Avatar>

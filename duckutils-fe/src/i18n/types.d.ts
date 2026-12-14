@@ -8,6 +8,7 @@ import jobs from "../../public/locales/vi/jobs.json";
 import artifacts from "../../public/locales/vi/artifacts.json";
 import editor from "../../public/locales/vi/editor.json";
 import admin from "../../public/locales/vi/admin.json";
+import settings from "../../public/locales/vi/settings.json";
 
 declare module "i18next" {
   interface CustomTypeOptions {
@@ -23,6 +24,7 @@ declare module "i18next" {
       artifacts: typeof artifacts;
       editor: typeof editor;
       admin: typeof admin;
+      settings: typeof settings;
     };
   }
 }

@@ -4,6 +4,7 @@ import type { TextKey } from "@/i18n";
 import type { User } from "@/api/auth/models";
 import { z } from "zod";
 import type { FieldErrors, UserDisplay } from "@/app/Auth/models";
+import { avatarSrc } from "@/utilities/avatar";
 
 export function serverMessageFor(error: unknown): string {
   if (!(error instanceof ApiError)) return "errors:other" satisfies TextKey;
@@ -45,7 +46,7 @@ export function displayNameOf(user: User | undefined, unknownName: string): User
           .join("")
       : name[0]
   ).toUpperCase();
-  return { name, email: user?.email ?? "", initials, avatarUrl: user?.avatarUrl || undefined };
+  return { name, email: user?.email ?? "", initials, avatarUrl: avatarSrc(user?.avatarUrl) };
 }
 
 const email = z

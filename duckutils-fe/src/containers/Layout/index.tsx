@@ -3,6 +3,7 @@ import { Separator } from "@/components/Separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/Sidebar";
 import { AppSidebar } from "@/containers/AppSidebar";
 import { ImpersonationBanner } from "@/containers/ImpersonationBanner";
+import { HashRouteOutlet } from "@/hashRoutes/HashRouteOutlet";
 import { ThemeToggle } from "@/containers/ThemeToggle";
 
 const Layout = ({ children }: PropsWithChildren) => {
@@ -21,6 +22,7 @@ const Layout = ({ children }: PropsWithChildren) => {
         </header>
         <main className="flex flex-1 flex-col overflow-auto">{children}</main>
       </SidebarInset>
+      <HashRouteOutlet />
     </SidebarProvider>
   );
 };

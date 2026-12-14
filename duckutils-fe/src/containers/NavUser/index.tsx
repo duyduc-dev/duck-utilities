@@ -19,11 +19,13 @@ import {
   // CreditCardIcon,
   // BellIcon,
   SignOutIcon,
+  GearSixIcon,
   TranslateIcon,
   DownloadSimpleIcon,
 } from "@phosphor-icons/react";
 import { useCurrentUser } from "@/queries/auth/authUser";
 import { useLogout } from "@/queries/auth/logout";
+import { useHashRoute } from "@/hashRoutes/useHashRoute";
 import { displayNameOf } from "@/app/Auth/service";
 import { LanguageOptions } from "@/containers/LanguageOptions";
 import { useT } from "@/i18n";
@@ -32,13 +34,20 @@ import { selectOpenModal } from "@/containers/ModalRoot/selectors";
 import { useModalStore } from "@/containers/ModalRoot/useModalStore";
 
 export function NavUser() {
-  const { isMobile } = useSidebar();
+  const { isMobile, setOpenMobile } = useSidebar();
   const { data: user } = useCurrentUser();
   const logout = useLogout();
   const openModal = useModalStore(selectOpenModal);
   const { t } = useT();
 
+  const { open } = useHashRoute();
   const { name, email, initials, avatarUrl } = displayNameOf(user, t("nav:user.account"));
+
+  function handleOpenSettings() {
+    // on a phone the menu is in the sidebar's sheet, which would lie over the settings
+    setOpenMobile(false);
+    void open("settings");
+  }
 
   return (
     <SidebarMenu>
@@ -104,6 +113,10 @@ export function NavUser() {
             </DropdownMenuGroup>
             */}
             <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={handleOpenSettings}>
+              <GearSixIcon />
+              {t("settings:title")}
+            </DropdownMenuItem>
             <DropdownMenuItem onClick={() => openModal(ModalId.IMPORT_CHATS, {})}>
               <DownloadSimpleIcon />
               {t("chat:import.open")}

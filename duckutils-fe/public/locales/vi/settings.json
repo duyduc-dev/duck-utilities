@@ -1,0 +1,71 @@
+{
+  "title": "Cài đặt",
+  "search": "Tìm cài đặt",
+  "noResults": "Không có cài đặt nào phù hợp.",
+  "sections": {
+    "label": "Các mục",
+    "account": "Tài khoản",
+    "appearance": "Giao diện",
+    "usage": "Mức sử dụng",
+    "data": "Dữ liệu"
+  },
+  "account": {
+    "avatar": "Ảnh đại diện",
+    "avatarHint": "Ảnh hiển thị cạnh tên của bạn.",
+    "name": "Họ và tên",
+    "nameHint": "Tên của bạn trong DuckUtils.",
+    "firstName": "Tên",
+    "lastName": "Họ",
+    "saved": "Đã lưu",
+    "email": "Email",
+    "emailHint": "Dùng để đăng nhập. Không đổi được ở đây.",
+    "userId": "Mã người dùng",
+    "userIdHint": "Gửi mã này khi bạn cần hỗ trợ.",
+    "copyId": "Sao chép mã người dùng",
+    "logoutAll": "Đăng xuất khỏi mọi thiết bị",
+    "logoutAllHint": "Kết thúc mọi phiên đăng nhập, gồm cả phiên này.",
+    "logoutAllTitle": "Đăng xuất khỏi mọi thiết bị?",
+    "logoutAllBody": "Bạn sẽ phải đăng nhập lại trên mọi thiết bị, kể cả thiết bị này.",
+    "logoutAllConfirm": "Đăng xuất mọi nơi",
+    "save": "Lưu"
+  },
+  "appearance": {
+    "theme": "Chủ đề",
+    "themeHint": "Theo hệ thống là theo thiết bị của bạn.",
+    "light": "Sáng",
+    "dark": "Tối",
+    "system": "Theo hệ thống",
+    "language": "Ngôn ngữ",
+    "languageHint": "Ngôn ngữ của giao diện."
+  },
+  "usage": {
+    "today": "Hôm nay",
+    "todayHint": "Từ 0 giờ, theo giờ của bạn.",
+    "week": "7 ngày qua",
+    "weekHint": "Hôm nay và 6 ngày trước đó.",
+    "month": "30 ngày qua",
+    "monthHint": "Hôm nay và 29 ngày trước đó.",
+    "chats": "Cuộc trò chuyện",
+    "messages": "Tin nhắn",
+    "documents": "Tài liệu",
+    "storage": "Dung lượng đã dùng",
+    "storageHint": "Dung lượng các tệp của bạn."
+  },
+  "data": {
+    "import": "Nhập từ Claude",
+    "importHint": "Đưa các cuộc trò chuyện trong dữ liệu xuất từ claude.ai vào đây.",
+    "importAction": "Nhập"
+  },
+  "loading": "Đang tải",
+  "avatar": {
+    "change": "Đổi ảnh",
+    "remove": "Gỡ ảnh",
+    "cropTitle": "Cắt ảnh",
+    "cropHint": "Kéo hoặc dùng phím mũi tên để di chuyển; cuộn, chụm hoặc kéo thanh trượt để thu phóng.",
+    "cropArea": "Vị trí ảnh; dùng phím mũi tên để di chuyển",
+    "zoom": "Thu phóng",
+    "notImage": "Hãy chọn ảnh PNG, JPEG hoặc WebP.",
+    "tooLarge": "Ảnh lớn hơn 10 MB.",
+    "unreadable": "Không đọc được ảnh này."
+  }
+}

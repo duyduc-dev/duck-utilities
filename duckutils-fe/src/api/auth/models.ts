@@ -12,6 +12,11 @@ export interface User {
   roles: string[];
 }
 
+export interface UpdateProfileRequest {
+  firstName: string;
+  lastName: string;
+}
+
 export interface LoginRequest {
   email: string;
   password: string;

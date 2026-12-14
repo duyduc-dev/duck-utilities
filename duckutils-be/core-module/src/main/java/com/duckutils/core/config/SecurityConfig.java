@@ -59,6 +59,8 @@ public class SecurityConfig {
                                 "/api/auth/refresh",
                                 "/api/auth/logout"
                         ).permitAll()
+                        // Avatars are shown by img elements, which send no login; their random ids protect them
+                        .requestMatchers(HttpMethod.GET, "/api/v1/avatars/*").permitAll()
                         // Only the health check is open (container health check); metrics and the rest need a login
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()

@@ -1,0 +1,71 @@
+{
+  "title": "Settings",
+  "search": "Search settings",
+  "noResults": "No setting matches.",
+  "sections": {
+    "label": "Sections",
+    "account": "Account",
+    "appearance": "Appearance",
+    "usage": "Usage",
+    "data": "Data"
+  },
+  "account": {
+    "avatar": "Avatar",
+    "avatarHint": "The picture shown next to your name.",
+    "name": "Name",
+    "nameHint": "How you appear in DuckUtils.",
+    "firstName": "First name",
+    "lastName": "Last name",
+    "saved": "Saved",
+    "email": "Email",
+    "emailHint": "Used to sign in. It cannot be changed here.",
+    "userId": "User ID",
+    "userIdHint": "Give this when you ask for help.",
+    "copyId": "Copy user ID",
+    "logoutAll": "Log out of all devices",
+    "logoutAllHint": "Ends every session, this one included.",
+    "logoutAllTitle": "Log out of all devices?",
+    "logoutAllBody": "You will have to sign in again on every device, this one too.",
+    "logoutAllConfirm": "Log out everywhere",
+    "save": "Save"
+  },
+  "appearance": {
+    "theme": "Theme",
+    "themeHint": "System follows your device.",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System",
+    "language": "Language",
+    "languageHint": "The language of the interface."
+  },
+  "usage": {
+    "today": "Today",
+    "todayHint": "Since midnight, your time.",
+    "week": "Last 7 days",
+    "weekHint": "Today and the 6 days before.",
+    "month": "Last 30 days",
+    "monthHint": "Today and the 29 days before.",
+    "chats": "Chats",
+    "messages": "Messages",
+    "documents": "Documents",
+    "storage": "Storage used",
+    "storageHint": "Space taken by your files."
+  },
+  "data": {
+    "import": "Import from Claude",
+    "importHint": "Bring the chats of a claude.ai data export here.",
+    "importAction": "Import"
+  },
+  "loading": "Loading",
+  "avatar": {
+    "change": "Change photo",
+    "remove": "Remove photo",
+    "cropTitle": "Crop photo",
+    "cropHint": "Drag or use the arrow keys to move; scroll, pinch or use the slider to zoom.",
+    "cropArea": "Photo position; arrow keys move it",
+    "zoom": "Zoom",
+    "notImage": "Choose a PNG, JPEG or WebP picture.",
+    "tooLarge": "The picture is over 10 MB.",
+    "unreadable": "This picture could not be read."
+  }
+}

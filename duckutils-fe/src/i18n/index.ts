@@ -17,6 +17,7 @@ export const NAMESPACES = [
   "artifacts",
   "editor",
   "admin",
+  "settings",
 ] as const;
 
 /** Where the language the user picked is kept. Nothing is kept until they pick one. */

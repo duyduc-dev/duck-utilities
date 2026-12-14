@@ -117,6 +117,17 @@ class AuthFacadeImplGoogleTest {
     }
 
     @Test
+    void aGoogleSignInKeepsAnUploadedAvatar() {
+        User ann = existing("ann@example.com", "sub-1", true);
+        ann.setAvatarUrl("/api/v1/avatars/0b0e4f0e-0000-0000-0000-000000000000");
+        when(users.findByGoogleSubWithRoles("sub-1")).thenReturn(Optional.of(ann));
+
+        facade.loginWithGoogle(request);
+
+        assertThat(ann.getAvatarUrl()).isEqualTo("/api/v1/avatars/0b0e4f0e-0000-0000-0000-000000000000");
+    }
+
+    @Test
     void anExistingGoogleSubLogsInEvenWhenTheEmailChanged() {
         User ann = existing("old@example.com", "sub-1", true);
         when(users.findByGoogleSubWithRoles("sub-1")).thenReturn(Optional.of(ann));
