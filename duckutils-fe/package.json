@@ -48,7 +48,7 @@
     "mammoth": "^1.13.1",
     "platejs": "53.5.8",
     "react": "^19.3.1",
-    "react-day-picker": "^10.0.3",
+    "react-day-picker": "10.0.2",
     "react-dnd": "16.0.1",
     "react-dnd-html5-backend": "16.0.1",
     "react-dom": "^19.3.1",
