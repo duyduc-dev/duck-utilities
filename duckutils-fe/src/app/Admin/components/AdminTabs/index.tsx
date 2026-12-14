@@ -3,6 +3,7 @@ import { useT } from "@/i18n";
 
 const TABS = [
   { to: "/admin/users", label: "admin:users.title" },
+  { to: "/admin/usage", label: "admin:limits.title" },
   { to: "/admin/audit-logs", label: "admin:audit.title" },
 ] as const;
 

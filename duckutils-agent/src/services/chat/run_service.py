@@ -15,6 +15,7 @@ from src.core.config import Settings
 from src.core.events import EventType
 from src.core.execution import ExecutionName
 from src.core.logging import get_logger
+from src.llm.usage import metered
 from src.models import JobStatus
 from src.services.job_recorder import JobRecorder
 from src.tools.client.broker import ClientToolBroker
@@ -162,6 +163,8 @@ class ChatRunService:
                 events.put_nowait(("delta", {"text": fields["text"]}))
             elif type_ == EventType.REVISED:
                 events.put_nowait(("revised", {"text": fields["text"]}))
+            elif type_ == EventType.USAGE:
+                events.put_nowait(("usage", fields))
             elif type_ == EventType.THINKING:
                 events.put_nowait(("thinking", {"text": fields["text"]}))
             elif type_ == EventType.TOOL_CALL:
@@ -270,7 +273,8 @@ class ChatRunService:
             "steps": {},
         }
         try:
-            result = await self.graph.ainvoke(state, config=config)
+            with metered(lambda usage: emit(EventType.USAGE, **usage)):
+                result = await self.graph.ainvoke(state, config=config)
             results = CHAT_WORKFLOW.public_results(result.get("results", {}))
             await recorder.finish(JobStatus.COMPLETED, result=results)
             logger.info("chat_run_completed", run_id=run_key)

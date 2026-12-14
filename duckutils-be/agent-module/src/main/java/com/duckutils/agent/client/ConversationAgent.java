@@ -35,6 +35,7 @@ public interface ConversationAgent {
      * {@code file}, a file made for the user, {@code artifact}, a document the assistant made or changed, or {@code question}, a choice for the user, or {@code thinking}, a piece of the model's reasoning) and
      * the fields of each event. A reply with client tools also gets {@code client_tool_call}, a tool to run on the
      * user's machine. Every reply gets {@code keepalive}, with no fields, while the agent is silent.
+     * {@code usage} counts the tokens of the request so far.
      * {@code revised} carries in {@code text} the whole new answer, which replaces every piece given so far.
      */
     void streamReply(AgentReplyRequest request, Consumer<String> onDelta, BiConsumer<String, Map<String, Object>> onToolEvent);

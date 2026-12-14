@@ -9,6 +9,7 @@ import type {
   ChatMessage,
   SendMessageRequest,
 } from "@/api/chat/models";
+import type { LimitReached } from "@/api/usage/models";
 import { useAuthStore } from "@/hooks/useAuthStore";
 import { ApiError } from "@/lib/http";
 import {
@@ -18,6 +19,7 @@ import {
 } from "@/queries/artifacts/service";
 import { notifyAssistantEdit } from "@/utilities/artifactSessions";
 import { chatKey, LIST_KEY } from "@/queries/chat/service";
+import { USAGE_KEY } from "@/queries/usage/service";
 import {
   applyEvent,
   messagesBefore,
@@ -29,10 +31,13 @@ import {
 import { saveDraft } from "@/utilities/draft";
 import { isRefusal, RECONNECTING, sayError, UNFINISHED } from "@/utilities/errorText";
 import { findReply, followReply, type Sent } from "@/utilities/streamRecovery";
+import { limitReached } from "@/utilities/usageLimit";
 
 export interface SendInput extends SendMessageRequest {
   /** Shown at once, before the server confirms the message. */
   attachments?: Attachment[];
+  /** Called when a used-up limit refused the message, to give its text back. */
+  onLimited?: () => void;
 }
 
 const STOP_GRACE_MS = 3000;
@@ -66,6 +71,7 @@ interface Request {
   /** The text of the user's message; none for a regeneration. */
   content?: string;
   modelId?: string;
+  onLimited?: () => void;
   /** Already a regeneration made to recover: there is no second one. */
   recovering?: boolean;
 }
@@ -130,6 +136,8 @@ export function useChatStream(
   const stopped = useRef<AbortController | null>(null);
   const [streamingChatId, setStreamingChatId] = useState<string | null>(null);
   const [error, setError] = useState("");
+  /** Set when a used-up limit refused the last message. */
+  const [limit, setLimit] = useState<LimitReached | null>(null);
   /** Set with an error when the message never reached the server, so it can be sent again. */
   const [retry, setRetry] = useState<(() => void) | null>(null);
 
@@ -172,6 +180,7 @@ export function useChatStream(
     controller.current = mine;
     activeChat.current = chatId;
     setError("");
+    setLimit(null);
     setRetry(null);
     setStreamingChatId(chatId);
     const known = queryClient.getQueryData<Chat>(chatKey(chatId))?.messages ?? [];
@@ -206,7 +215,13 @@ export function useChatStream(
         setError(UNFINISHED);
       } else if (failure && isRefusal(failure) && !sent.replyId && !isSignIn(failure)) {
         // refused before anything happened
-        setError(sayError(failure));
+        const reached = limitReached(failure);
+        if (reached) {
+          setLimit(reached);
+          request.onLimited?.();
+        } else {
+          setError(sayError(failure));
+        }
         edit(chatId, () => known);
         // only "a reply is still being written" can pass on another try
         if (content !== undefined && (failure as ApiError).httpStatus === 409) {
@@ -230,6 +245,8 @@ export function useChatStream(
     // What the server saved is the truth, whether the reply ended, stopped or broke.
     await queryClient.invalidateQueries({ queryKey: chatKey(chatId) });
     void queryClient.invalidateQueries({ queryKey: LIST_KEY });
+    // the reply was counted against the limits
+    void queryClient.invalidateQueries({ queryKey: USAGE_KEY });
     // sending links documents to the chat
     void queryClient.invalidateQueries({ queryKey: CHAT_ARTIFACTS_KEY });
 
@@ -287,9 +304,10 @@ export function useChatStream(
     await run(request);
   };
 
-  const send = (chatId: string, { attachments, ...body }: SendInput) =>
+  const send = (chatId: string, { attachments, onLimited, ...body }: SendInput) =>
     run({
       chatId,
+      onLimited,
       content: body.content,
       modelId: body.modelId,
       begin: (messages) => [
@@ -360,10 +378,11 @@ export function useChatStream(
 
   const clearError = () => {
     setError("");
+    setLimit(null);
     setRetry(null);
   };
 
-  return { streamingChatId, error, retry, send, regenerate, stop, clearError };
+  return { streamingChatId, error, limit, retry, send, regenerate, stop, clearError };
 }
 
 const isSignIn = (failure: unknown) => failure instanceof ApiError && failure.httpStatus === 401;

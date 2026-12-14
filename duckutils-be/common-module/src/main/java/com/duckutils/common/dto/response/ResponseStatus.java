@@ -35,6 +35,9 @@ public enum ResponseStatus {
 
     UNSUPPORTED_MEDIA_TYPE("415000", "Unsupported Media Type", HttpStatus.UNSUPPORTED_MEDIA_TYPE),
 
+    /** A code of its own: the clients look for it. */
+    USAGE_LIMIT_REACHED("USAGE_LIMIT_REACHED", "You have reached your usage limit", HttpStatus.TOO_MANY_REQUESTS),
+
     INTERNAL_SERVER_ERROR("500000", "Internal Server Error", HttpStatus.INTERNAL_SERVER_ERROR),
     EXTERNAL_SERVICE_ERROR("502000", "External service error", HttpStatus.BAD_GATEWAY),
     SERVICE_UNAVAILABLE("503000", "Service unavailable", HttpStatus.SERVICE_UNAVAILABLE);

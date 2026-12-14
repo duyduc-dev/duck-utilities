@@ -21,6 +21,7 @@ from ..types import (
     ModelConfig,
     ModelProvider,
 )
+from ..usage import record_usage
 from .base import BaseLLMProvider
 
 
@@ -66,6 +67,22 @@ def _retry_after(response: httpx.Response) -> float | None:
         return min(float(response.headers["retry-after"]), 300)
     except (KeyError, ValueError):
         return None
+
+
+def _record(usage: Dict[str, Any]) -> None:
+    """Count one call from the `usage` of either endpoint."""
+    record_usage(
+        sum(
+            usage.get(key) or 0
+            for key in (
+                "input_tokens",
+                "cache_creation_input_tokens",
+                "cache_read_input_tokens",
+                "prompt_tokens",
+            )
+        ),
+        usage.get("output_tokens") or usage.get("completion_tokens") or 0,
+    )
 
 
 def _refused_setting(status: int, detail: str, payload: Dict[str, Any]) -> str | None:
@@ -148,13 +165,20 @@ class FreeClaudeCodeProvider(BaseLLMProvider):
         self, client: httpx.AsyncClient, payload: Dict[str, Any]
     ) -> AsyncGenerator[Dict[str, Any], None]:
         """Call /v1/messages and give the streamed events one by one"""
-        async with client.stream("POST", "/v1/messages", json=payload) as response:
-            if response.is_error:
-                await response.aread()  # so the error message can be read
-                response.raise_for_status()
-            async for line in response.aiter_lines():
-                if line.startswith("data:"):
-                    yield json.loads(line[5:])
+        usage: Dict[str, Any] = {}
+        try:
+            async with client.stream("POST", "/v1/messages", json=payload) as response:
+                if response.is_error:
+                    await response.aread()  # so the error message can be read
+                    response.raise_for_status()
+                async for line in response.aiter_lines():
+                    if line.startswith("data:"):
+                        event = json.loads(line[5:])
+                        reported = event.get("usage") or (event.get("message") or {}).get("usage") or {}
+                        usage.update({key: value for key, value in reported.items() if value})
+                        yield event
+        finally:  # a stream that broke off has used its tokens too
+            _record(usage)
 
     async def _read_message(
         self, client: httpx.AsyncClient, payload: Dict[str, Any]
@@ -259,6 +283,7 @@ class FreeClaudeCodeProvider(BaseLLMProvider):
                     response = await client.post("/v1/chat/completions", json=payload)
                     response.raise_for_status()
                     data = response.json()
+                    _record(data.get("usage") or {})
 
                 # leave out nested details such as completion_tokens_details
                 usage = data.get("usage")

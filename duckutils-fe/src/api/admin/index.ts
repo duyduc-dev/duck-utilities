@@ -8,7 +8,11 @@ import type {
   AuditFilter,
   AuditLog,
   Impersonation,
+  NewResets,
   Page,
+  TokenLimits,
+  UsageUserFilter,
+  UsageUserPage,
   UserFilter,
 } from "./models";
 
@@ -32,7 +36,8 @@ export const setUserActive = ({ id, active }: { id: string; active: boolean }) =
 export const setUserRoles = ({ id, roles }: { id: string; roles: string[] }) =>
   apiFetch<AdminUser>(`${userPath(id)}/roles`, { method: "PUT", data: { roles } });
 
-export const listUserChats = (id: string) => apiFetch<ChatSummary[]>(`${userPath(id)}/conversations`);
+export const listUserChats = (id: string) =>
+  apiFetch<ChatSummary[]>(`${userPath(id)}/conversations`);
 
 export const getUserChat = async (id: string): Promise<Chat> => {
   const chat = await apiFetch<Chat>(`/v1/admin/conversations/${encodeURIComponent(id)}`);
@@ -49,7 +54,9 @@ export async function impersonate(id: string): Promise<void> {
   const session = await apiFetch<Impersonation>(`${userPath(id)}/impersonate`, { method: "POST" });
   useAuthStore.getState().startImpersonation(session.accessToken, {
     email: session.user.email,
-    name: [session.user.firstName, session.user.lastName].filter(Boolean).join(" ") || session.user.email,
+    name:
+      [session.user.firstName, session.user.lastName].filter(Boolean).join(" ") ||
+      session.user.email,
   });
   window.location.assign("/");
 }
@@ -67,3 +74,29 @@ export async function leaveImpersonation(): Promise<void> {
   useAuthStore.getState().endImpersonation();
   window.location.assign("/admin/users");
 }
+
+export const USAGE_PAGE_SIZE = 20;
+
+const usageUserPath = (id: string) => `/v1/admin/usage/users/${encodeURIComponent(id)}`;
+
+export const getUsageSettings = () => apiFetch<TokenLimits>("/v1/admin/usage/settings");
+
+export const setUsageSettings = (data: TokenLimits) =>
+  apiFetch<TokenLimits>("/v1/admin/usage/settings", { method: "PUT", data });
+
+export const listUsageUsers = ({ search, page }: UsageUserFilter) =>
+  apiFetch<UsageUserPage>("/v1/admin/usage/users", {
+    params: { search: search || undefined, page, size: USAGE_PAGE_SIZE },
+  });
+
+export const setUserLimits = ({ id, limits }: { id: string; limits: TokenLimits }) =>
+  apiFetch<void>(`${usageUserPath(id)}/limits`, { method: "PUT", data: limits });
+
+export const removeUserLimits = (id: string) =>
+  apiFetch<void>(`${usageUserPath(id)}/limits`, { method: "DELETE" });
+
+export const giveResets = ({ id, resets }: { id: string; resets: NewResets }) =>
+  apiFetch<void>(`${usageUserPath(id)}/resets`, { method: "POST", data: resets });
+
+export const removeReset = (id: string) =>
+  apiFetch<void>(`/v1/admin/usage/resets/${encodeURIComponent(id)}`, { method: "DELETE" });

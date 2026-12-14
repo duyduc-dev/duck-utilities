@@ -21,7 +21,12 @@ export async function toApiError({ response }: AxiosError): Promise<ApiError> {
       .then(JSON.parse)
       .catch(() => null);
   const envelope = body as Partial<Envelope<never>> | null | undefined;
-  return new ApiError(response.status, envelope?.status ?? "", envelope?.message ?? "errors:other");
+  return new ApiError(
+    response.status,
+    envelope?.status ?? "",
+    envelope?.message ?? "errors:other",
+    envelope?.data,
+  );
 }
 
 export const unwrap = <T>(body: unknown) => (body as Envelope<T> | null | undefined)?.data as T;

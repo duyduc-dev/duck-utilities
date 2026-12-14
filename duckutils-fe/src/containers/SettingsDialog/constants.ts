@@ -27,6 +27,10 @@ export const SECTIONS: SectionEntry[] = [
     labelKey: "settings:sections.usage",
     icon: ChartBarIcon,
     settings: [
+      "settings:limits.yourUsage",
+      "settings:limits.session",
+      "settings:limits.week",
+      "settings:limits.resets",
       "settings:usage.today",
       "settings:usage.week",
       "settings:usage.month",

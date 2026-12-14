@@ -1,26 +1,30 @@
 import {
   useEffect,
+  useImperativeHandle,
   useRef,
   useState,
   type ChangeEvent,
   type ClipboardEvent,
   type DragEvent,
   type KeyboardEvent,
+  type Ref,
 } from "react";
 import { FileTextIcon, QuotesIcon } from "@phosphor-icons/react";
 import type { ArtifactSummary } from "@/api/artifacts/models";
+import type { LimitReached } from "@/api/usage/models";
 import type { ModelChoice, SendInput } from "@/app/Chat/models";
-import { useAttachmentDrafts } from "@/hooks/useAttachmentDrafts";
+import { useAttachmentDrafts, type AttachmentDraft } from "@/hooks/useAttachmentDrafts";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useArtifacts } from "@/queries/artifacts/list";
-import { askAboutSelection, useAskAiSelection } from "@/utilities/askAi";
+import { askAboutSelection, useAskAiSelection, type AskAiSelection } from "@/utilities/askAi";
 import { readDraft, saveDraft } from "@/utilities/draft";
 import { AttachmentTray } from "./AttachmentTray";
 import { MentionList } from "./MentionList";
 import { ComposerError } from "./ComposerError";
 import { ComposerToolbar } from "./ComposerToolbar";
 import { ContextChip } from "./ContextChip";
-import type { Mention } from "./models";
+import { LimitNotice } from "./LimitNotice";
+import type { ComposerHandle, Mention } from "./models";
 import { findMentionTrigger, hasFiles, insertMention, mentionedIdsIn } from "./service";
 import { useT } from "@/i18n";
 import { messageText, type Message } from "@/utilities/message";
@@ -28,6 +32,9 @@ import { messageText, type Message } from "@/utilities/message";
 const MAX_MENTION_OPTIONS = 6;
 
 interface ComposerProps {
+  ref?: Ref<ComposerHandle>;
+  /** The used-up limit that refused the last message. */
+  limit: LimitReached | null;
   streaming: boolean;
   disabled: boolean;
   error: Message;
@@ -46,6 +53,8 @@ interface ComposerProps {
 }
 
 export function Composer({
+  ref,
+  limit,
   streaming,
   disabled,
   error,
@@ -88,13 +97,36 @@ export function Composer({
 
   const handleAttach = (list: File[]) => setProblems(files.add(list));
 
+  /** A refused message comes back as it was, ahead of anything typed since. */
+  const giveBack = (
+    returned: string,
+    drafts: AttachmentDraft[] = [],
+    picked: Mention[] = [],
+    passage: AskAiSelection | null = null,
+  ) => {
+    const next = text.trim() ? `${returned}\n\n${text}` : returned;
+    // kept here too: the box may be gone by the time the refusal arrives
+    saveDraft("typed", returned);
+    saveDraft("unsent", "");
+    setText((current) => (current.trim() ? `${returned}\n\n${current}` : returned));
+    setCaret(next.length);
+    setMentions((current) => [
+      ...current,
+      ...picked.filter((mention) => !current.some(({ id }) => id === mention.id)),
+    ]);
+    files.restore(drafts);
+    if (passage) askAboutSelection(passage);
+  };
+
   const handleSubmit = () => {
     if (!canSend || streaming) return;
+    const sent = { text, drafts: files.drafts, mentions, passage: selection };
     onSend({
       text: text.trim(),
       attachments: files.attachments,
       mentionedIds: mentionedIdsIn(text, mentions),
       selection: selection?.text,
+      onLimited: () => giveBack(sent.text, sent.drafts, sent.mentions, sent.passage),
     });
     askAboutSelection(null);
     setText("");
@@ -173,6 +205,7 @@ export function Composer({
     handleAttach(images);
   };
 
+  useImperativeHandle(ref, () => ({ giveBack: (returned) => giveBack(returned) }));
   useEffect(() => saveDraft("typed", text), [text]);
   useEffect(() => onUploadingChange(files.uploading), [files.uploading, onUploadingChange]);
   // asking about a passage is followed by typing the question
@@ -190,6 +223,7 @@ export function Composer({
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
       >
+        {limit && problems.length === 0 ? <LimitNotice limit={limit} /> : null}
         {shownError ? (
           <ComposerError
             message={messageText(shownError, t)}

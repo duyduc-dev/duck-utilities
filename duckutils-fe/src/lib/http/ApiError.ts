@@ -3,11 +3,14 @@ export class ApiError extends Error {
   readonly httpStatus: number;
   /** Envelope status code, such as "401001". */
   readonly code: string;
+  /** What the envelope carried besides the message, if anything. */
+  readonly data: unknown;
 
-  constructor(httpStatus: number, code: string, message: string) {
+  constructor(httpStatus: number, code: string, message: string, data?: unknown) {
     super(message);
     this.name = "ApiError";
     this.httpStatus = httpStatus;
     this.code = code;
+    this.data = data;
   }
 }

@@ -113,6 +113,16 @@ export function useAttachmentDrafts() {
     update((list) => list.filter((item) => item.key !== key));
   };
 
+  /** Takes back the files of a refused message: uploaded already, and part of no message. */
+  const restore = (returned: AttachmentDraft[]) =>
+    update((list) => [
+      ...returned.map((draft) => ({
+        ...draft,
+        previewUrl: isImageName(draft.file.name) ? URL.createObjectURL(draft.file) : undefined,
+      })),
+      ...list,
+    ]);
+
   /** After sending: the files now belong to the message, so nothing is deleted. */
   const clear = () => {
     latest.current.forEach(release);
@@ -137,6 +147,7 @@ export function useAttachmentDrafts() {
     attachments: drafts.flatMap((draft) => (draft.attachment ? [draft.attachment] : [])),
     add,
     remove,
+    restore,
     clear,
   };
 }

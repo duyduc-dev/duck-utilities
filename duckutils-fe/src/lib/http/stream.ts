@@ -30,8 +30,14 @@ async function toError(response: Response): Promise<ApiError> {
   const envelope = (await response.json().catch(() => null)) as {
     status?: string;
     message?: string;
+    data?: unknown;
   } | null;
-  return new ApiError(response.status, envelope?.status ?? "", envelope?.message ?? "errors:other");
+  return new ApiError(
+    response.status,
+    envelope?.status ?? "",
+    envelope?.message ?? "errors:other",
+    envelope?.data,
+  );
 }
 
 /** Opens the stream with the session's token; a 401 refreshes it once and tries again. */

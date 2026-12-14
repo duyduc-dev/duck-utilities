@@ -13,6 +13,8 @@ export interface SendInput {
   mentionedIds?: string[];
   /** A passage of the open document the message is about, as Markdown. */
   selection?: string;
+  /** Puts the text back in the box, when a used-up limit refused it. */
+  onLimited?: () => void;
 }
 
 export interface ModelChoice {

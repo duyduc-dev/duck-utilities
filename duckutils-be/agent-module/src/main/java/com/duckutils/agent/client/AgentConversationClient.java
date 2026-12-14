@@ -187,7 +187,7 @@ public class AgentConversationClient implements ConversationAgent {
                     onToolEvent.accept(ReplyEventSink.REVISED, Map.of("text", text));
                 }
             }
-            case "tool_call", "tool_result", "tool_step", "file", "artifact", "question", "thinking" -> onToolEvent.accept(
+            case "tool_call", "tool_result", "tool_step", "file", "artifact", "question", "thinking", "usage" -> onToolEvent.accept(
                     name, json.convertValue(parse(event.data()), new TypeReference<Map<String, Object>>() {
                     }));
             case "client_tool_call" -> {

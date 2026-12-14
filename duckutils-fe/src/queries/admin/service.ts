@@ -3,3 +3,5 @@ export const USERS_KEY = [...ADMIN_KEY, "users"];
 export const userKey = (id: string) => [...ADMIN_KEY, "user", id];
 export const userChatsKey = (id: string) => [...ADMIN_KEY, "user-chats", id];
 export const chatKey = (id: string) => [...ADMIN_KEY, "chat", id];
+export const USAGE_SETTINGS_KEY = [...ADMIN_KEY, "usage-settings"];
+export const USAGE_USERS_KEY = [...ADMIN_KEY, "usage-users"];

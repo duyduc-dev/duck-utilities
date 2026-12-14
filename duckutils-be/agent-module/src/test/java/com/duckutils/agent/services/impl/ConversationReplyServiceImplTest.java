@@ -54,6 +54,7 @@ class ConversationReplyServiceImplTest {
     @Mock TransactionTemplate transaction;
     @Mock com.duckutils.agent.services.ConversationAttachmentService attachments;
     @Mock com.duckutils.agent.services.ArtifactService artifacts;
+    @Mock com.duckutils.agent.services.UsageLimitService usageLimits;
 
     ConversationProperties properties = new ConversationProperties();
     ConversationReplyServiceImpl service;
@@ -77,7 +78,7 @@ class ConversationReplyServiceImplTest {
         });
         service = new ConversationReplyServiceImpl(
                 conversations, messages, agent, transaction, new SyncTaskExecutor(), properties, attachments,
-                artifacts);
+                artifacts, usageLimits);
     }
 
     private static <T> T mock(Class<T> type) {
@@ -711,5 +712,55 @@ class ConversationReplyServiceImplTest {
         assertThatThrownBy(() -> service.submitToolResult(userId, conversationId, finished.getId(), result))
                 .isInstanceOf(ApiException.class);
         verify(agent, never()).submitToolResult(any(), any(), any());
+    }
+
+    // token usage
+
+    @Test
+    void theLastUsageOfARequestIsCountedAndNotForwarded() {
+        ownConversationWith(List.of());
+        finishReturnsTheRow();
+        org.mockito.Mockito.doAnswer(call -> {
+            java.util.function.BiConsumer<String, Map<String, Object>> onToolEvent = call.getArgument(2);
+            onToolEvent.accept("usage", Map.of("total_tokens", 100));
+            onToolEvent.accept("usage", Map.of("total_tokens", 250));
+            return null;
+        }).when(agent).streamReply(any(), any(), any());
+        PreparedReply reply = service.prepare(userId, conversationId, "hi", null);
+        RecordingSink sink = new RecordingSink();
+
+        service.start(reply, sink);
+
+        assertThat(sink.events).contains("completed").doesNotContain("usage");
+        verify(usageLimits).record(userId, 250);
+    }
+
+    @Test
+    void usageIsCountedWhenTheReplyFailsOrTheClientIsGone() {
+        ownConversationWith(List.of());
+        finishReturnsTheRow();
+        org.mockito.Mockito.doAnswer(call -> {
+            java.util.function.BiConsumer<String, Map<String, Object>> onToolEvent = call.getArgument(2);
+            onToolEvent.accept("usage", Map.of("total_tokens", 40));
+            throw new IllegalStateException("broken");
+        }).when(agent).streamReply(any(), any(), any());
+        PreparedReply reply = service.prepare(userId, conversationId, "hi", null);
+        RecordingSink sink = new RecordingSink();
+        sink.broken = true;
+
+        service.start(reply, sink);
+
+        verify(usageLimits).record(userId, 40);
+    }
+
+    @Test
+    void aUsedUpLimitRefusesTheMessageBeforeAnythingIsSaved() {
+        org.mockito.Mockito.doThrow(new com.duckutils.common.exceptions.UsageLimitReachedException("week", null))
+                .when(usageLimits).requireAllowed(userId);
+
+        assertThatThrownBy(() -> service.prepare(userId, conversationId, "hi", null))
+                .isInstanceOf(com.duckutils.common.exceptions.UsageLimitReachedException.class);
+
+        verify(messages, never()).saveAndFlush(any());
     }
 }

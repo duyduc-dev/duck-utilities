@@ -1,3 +1,5 @@
+import type { UsageReset, UsageScope } from "@/api/usage/models";
+
 export interface AdminUser {
   id: string;
   email: string;
@@ -64,4 +66,39 @@ export interface Impersonation {
   accessToken: string;
   expiresIn: number;
   user: AdminUser;
+}
+
+/** Token limits; null is unlimited. */
+export interface TokenLimits {
+  sessionTokenLimit: number | null;
+  weeklyTokenLimit: number | null;
+}
+
+export interface UsageUser {
+  userId: string;
+  email: string;
+  name: string | null;
+  sessionUsed: number;
+  weekUsed: number;
+  /** The limits in force for the user, their own or the default ones. */
+  sessionLimit: number | null;
+  weekLimit: number | null;
+  hasOverride: boolean;
+  resets: UsageReset[];
+}
+
+export interface UsageUserFilter {
+  search: string;
+  page: number;
+}
+
+export interface UsageUserPage {
+  items: UsageUser[];
+  total: number;
+}
+
+export interface NewResets {
+  scope: UsageScope;
+  expiresAt: string;
+  count: number;
 }

@@ -247,5 +247,11 @@
       }
     },
     "continue": "Tiếp tục"
+  },
+  "limit": {
+    "session": "Bạn đã dùng hết hạn mức phiên 5 giờ.",
+    "week": "Bạn đã dùng hết hạn mức tuần.",
+    "resetsAt": "Hạn mức đặt lại lúc {{time}}.",
+    "seeUsage": "Xem mức sử dụng"
   }
 }

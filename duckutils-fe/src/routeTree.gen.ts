@@ -18,6 +18,7 @@ import { Route as MainAdminRouteImport } from './routes/_main/admin'
 import { Route as MainChatRouteImport } from './routes/_main/chat'
 import { Route as MainAdminIndexRouteImport } from './routes/_main/admin/index'
 import { Route as MainAdminAuditLogsRouteImport } from './routes/_main/admin/audit-logs'
+import { Route as MainAdminUsageRouteImport } from './routes/_main/admin/usage'
 import { Route as MainArtifactsIndexRouteImport } from './routes/_main/artifacts/index'
 import { Route as MainArtifactsIdRouteImport } from './routes/_main/artifacts/$id'
 import { Route as MainToolsIndexRouteImport } from './routes/_main/tools/index'
@@ -70,6 +71,11 @@ const MainAdminAuditLogsRoute = MainAdminAuditLogsRouteImport.update({
   path: '/audit-logs',
   getParentRoute: () => MainAdminRoute,
 } as any)
+const MainAdminUsageRoute = MainAdminUsageRouteImport.update({
+  id: '/usage',
+  path: '/usage',
+  getParentRoute: () => MainAdminRoute,
+} as any)
 const MainArtifactsIndexRoute = MainArtifactsIndexRouteImport.update({
   id: '/artifacts/',
   path: '/artifacts/',
@@ -119,6 +125,7 @@ export interface FileRoutesByFullPath {
   '/admin': typeof MainAdminRouteWithChildren
   '/chat': typeof MainChatRoute
   '/admin/audit-logs': typeof MainAdminAuditLogsRoute
+  '/admin/usage': typeof MainAdminUsageRoute
   '/artifacts/$id': typeof MainArtifactsIdRoute
   '/tools/pdf-to-word': typeof MainToolsPdfToWordRoute
   '/tools/translate-pdf': typeof MainToolsTranslatePdfRoute
@@ -135,6 +142,7 @@ export interface FileRoutesByTo {
   '/register': typeof AuthRegisterRoute
   '/chat': typeof MainChatRoute
   '/admin/audit-logs': typeof MainAdminAuditLogsRoute
+  '/admin/usage': typeof MainAdminUsageRoute
   '/artifacts/$id': typeof MainArtifactsIdRoute
   '/tools/pdf-to-word': typeof MainToolsPdfToWordRoute
   '/tools/translate-pdf': typeof MainToolsTranslatePdfRoute
@@ -155,6 +163,7 @@ export interface FileRoutesById {
   '/_main/chat': typeof MainChatRoute
   '/_main/': typeof MainIndexRoute
   '/_main/admin/audit-logs': typeof MainAdminAuditLogsRoute
+  '/_main/admin/usage': typeof MainAdminUsageRoute
   '/_main/artifacts/$id': typeof MainArtifactsIdRoute
   '/_main/tools/pdf-to-word': typeof MainToolsPdfToWordRoute
   '/_main/tools/translate-pdf': typeof MainToolsTranslatePdfRoute
@@ -174,6 +183,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/chat'
     | '/admin/audit-logs'
+    | '/admin/usage'
     | '/artifacts/$id'
     | '/tools/pdf-to-word'
     | '/tools/translate-pdf'
@@ -190,6 +200,7 @@ export interface FileRouteTypes {
     | '/register'
     | '/chat'
     | '/admin/audit-logs'
+    | '/admin/usage'
     | '/artifacts/$id'
     | '/tools/pdf-to-word'
     | '/tools/translate-pdf'
@@ -209,6 +220,7 @@ export interface FileRouteTypes {
     | '/_main/chat'
     | '/_main/'
     | '/_main/admin/audit-logs'
+    | '/_main/admin/usage'
     | '/_main/artifacts/$id'
     | '/_main/tools/pdf-to-word'
     | '/_main/tools/translate-pdf'
@@ -290,6 +302,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MainAdminAuditLogsRouteImport
       parentRoute: typeof MainAdminRoute
     }
+    '/_main/admin/usage': {
+      id: '/_main/admin/usage'
+      path: '/usage'
+      fullPath: '/admin/usage'
+      preLoaderRoute: typeof MainAdminUsageRouteImport
+      parentRoute: typeof MainAdminRoute
+    }
     '/_main/artifacts/': {
       id: '/_main/artifacts/'
       path: '/artifacts'
@@ -363,6 +382,7 @@ const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
 
 interface MainAdminRouteChildren {
   MainAdminAuditLogsRoute: typeof MainAdminAuditLogsRoute
+  MainAdminUsageRoute: typeof MainAdminUsageRoute
   MainAdminIndexRoute: typeof MainAdminIndexRoute
   MainAdminConversationsIdRoute: typeof MainAdminConversationsIdRoute
   MainAdminUsersIdRoute: typeof MainAdminUsersIdRoute
@@ -371,6 +391,7 @@ interface MainAdminRouteChildren {
 
 const MainAdminRouteChildren: MainAdminRouteChildren = {
   MainAdminAuditLogsRoute: MainAdminAuditLogsRoute,
+  MainAdminUsageRoute: MainAdminUsageRoute,
   MainAdminIndexRoute: MainAdminIndexRoute,
   MainAdminConversationsIdRoute: MainAdminConversationsIdRoute,
   MainAdminUsersIdRoute: MainAdminUsersIdRoute,

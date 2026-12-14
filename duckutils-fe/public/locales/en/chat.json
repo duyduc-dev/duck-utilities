@@ -253,5 +253,11 @@
       }
     },
     "continue": "Continue"
+  },
+  "limit": {
+    "session": "You have reached your 5-hour session limit.",
+    "week": "You have reached your weekly limit.",
+    "resetsAt": "It resets at {{time}}.",
+    "seeUsage": "See usage"
   }
 }

@@ -67,5 +67,35 @@
     "notImage": "Choose a PNG, JPEG or WebP picture.",
     "tooLarge": "The picture is over 10 MB.",
     "unreadable": "This picture could not be read."
+  },
+  "limits": {
+    "yourUsage": "Your usage",
+    "session": "Current session",
+    "week": "This week",
+    "summary": "You have used {{percent}}% of this week's limit. It resets {{time}}.",
+    "summaryIdle": "You have not used any of this week's limit yet.",
+    "summaryUnlimited": "No weekly limit. {{tokens}} tokens used this week.",
+    "resetsAt": "Resets at {{time}}",
+    "resetsOn": "Resets {{time}}",
+    "idle": "Starts with your next message",
+    "noLimit": "No limit · {{tokens}} tokens used",
+    "used": "{{percent}}% used",
+    "nowHours": "Now: {{hours}} hr {{minutes}} min of {{total}} hr",
+    "nowDay": "Now: day {{day}} of {{days}}",
+    "resets": "Limit resets",
+    "noResets": "No resets right now. When you get one, it shows up here with its expiry date.",
+    "scope": {
+      "session": "Session reset",
+      "week": "Weekly reset"
+    },
+    "expires": "Expires {{time}}",
+    "use": "Use",
+    "useTitle": {
+      "session": "Reset the current session?",
+      "week": "Reset this week?"
+    },
+    "useBody": "The usage of that window goes back to zero. A reset can be used only once.",
+    "refresh": "Refresh usage",
+    "updated": "Updated {{time}}"
   }
 }

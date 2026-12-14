@@ -17,6 +17,7 @@ from langchain_core.messages import BaseMessage
 from langchain_core.runnables import Runnable
 
 from src.core.logging import get_logger
+from src.llm.usage import record_message_usage
 
 logger = get_logger(__name__)
 
@@ -90,6 +91,8 @@ async def stream_model(
         except Exception as exc:
             if sent or not await retries.again(exc):
                 raise
+        finally:  # a call that failed or was cancelled has used its tokens too
+            record_message_usage(message)
 
 
 async def invoke_model(runnable: Runnable, messages: list[BaseMessage]) -> BaseMessage:
@@ -97,7 +100,9 @@ async def invoke_model(runnable: Runnable, messages: list[BaseMessage]) -> BaseM
     retries = _Retries()
     while True:
         try:
-            return await runnable.ainvoke(messages)
+            message = await runnable.ainvoke(messages)
+            record_message_usage(message)
+            return message
         except Exception as exc:
             if not await retries.again(exc):
                 raise

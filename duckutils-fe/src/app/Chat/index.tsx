@@ -95,7 +95,7 @@ export function ChatPage({
   }
 
   const handleSend = async (input: SendInput) => {
-    const { text, attachments, editMessageId, mentionedIds, selection } = input;
+    const { text, attachments, editMessageId, mentionedIds, selection, onLimited } = input;
     if (!choice.selected) return;
     const selected = choice.selected;
     sending.current = true;
@@ -121,6 +121,7 @@ export function ChatPage({
         attachmentIds: attachments?.map((attachment) => attachment.id),
         attachments,
         editMessageId,
+        onLimited,
         artifactContext:
           focusId || mentionedIds
             ? { artifactId: focusId, selection: focusId ? selection : undefined, mentionedIds }
@@ -157,6 +158,7 @@ export function ChatPage({
       loading={!!chatId && chat.isPending}
       streaming={streaming}
       sendError={sendError || stream.error}
+      limit={stream.limit}
       onRetrySend={sendError ? retryUnsent : (stream.retry ?? undefined)}
       artifactId={artifactId}
       focus={focus}

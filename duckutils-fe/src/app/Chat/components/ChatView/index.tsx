@@ -1,8 +1,10 @@
 import { useRef, useState } from "react";
 import { Group, Panel, Separator, type Layout } from "react-resizable-panels";
 import type { ChatMessage } from "@/api/chat/models";
+import type { LimitReached } from "@/api/usage/models";
 import { ChatHeader } from "@/app/Chat/components/ChatHeader";
 import { Composer } from "@/app/Chat/components/Composer";
+import type { ComposerHandle } from "@/app/Chat/components/Composer/models";
 import { EmptySuggestions } from "@/app/Chat/components/EmptyState";
 import { MessageList } from "@/app/Chat/components/MessageList";
 import { DEFAULT_PANEL_SIZE, PANEL_SIZE_STORAGE_KEY } from "@/app/Chat/constants";
@@ -28,6 +30,8 @@ interface ChatViewProps {
   loading: boolean;
   streaming: boolean;
   sendError: Message;
+  /** The used-up limit that refused the last message. */
+  limit: LimitReached | null;
   /** Offered with the error when the message can safely be sent again. */
   onRetrySend?: () => void;
   /** The document open in the side panel. */
@@ -58,6 +62,7 @@ export function ChatView({
   loading,
   streaming,
   sendError,
+  limit,
   onRetrySend,
   artifactId,
   focus,
@@ -77,6 +82,7 @@ export function ChatView({
   const [codeFile, setCodeFile] = useState<PanelFile | null>(null);
   // the composer cannot send while a file is uploading, so neither can a widget
   const uploading = useRef(false);
+  const composer = useRef<ComposerHandle>(null);
   const [seed, setSeed] = useState({ text: "", count: 0 });
   const [panelSize, setPanelSize] = useLocalStorage<number>(
     PANEL_SIZE_STORAGE_KEY,
@@ -92,9 +98,18 @@ export function ChatView({
   // a chat with nothing in it yet (not one still loading, or one that failed to load)
   const isEmpty = !loadError && !loading && messages.length === 0;
 
+  // what was typed outside the box goes into it when a limit refuses it
+  function giveBack(text: string) {
+    composer.current?.giveBack(text);
+  }
+
   function handleEdit(editMessageId: string, text: string) {
     setCodeFile(null);
-    onSend({ text, editMessageId });
+    onSend({ text, editMessageId, onLimited: () => giveBack(text) });
+  }
+
+  function handleAnswer(text: string) {
+    onSend({ text, onLimited: () => giveBack(text) });
   }
 
   function handleWidgetSend(text: string) {
@@ -185,17 +200,19 @@ export function ChatView({
                   onOpenFile={handleOpenFile}
                   artifactId={artifactId}
                   onOpenArtifact={handleOpenArtifact}
-                  onAnswer={(text) => onSend({ text })}
+                  onAnswer={handleAnswer}
                   onWidgetSend={handleWidgetSend}
                 />
               </ChatBody>
               {loadError ? null : (
                 <Composer
                   key={seed.count}
+                  ref={composer}
                   seed={seed.text}
                   streaming={streaming}
                   disabled={loading}
                   error={sendError}
+                  limit={limit}
                   onRetryError={onRetrySend}
                   focus={focus}
                   onDropFocus={onDropFocus}

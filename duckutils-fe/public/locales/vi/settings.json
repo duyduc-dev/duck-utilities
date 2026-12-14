@@ -67,5 +67,35 @@
     "notImage": "Hãy chọn ảnh PNG, JPEG hoặc WebP.",
     "tooLarge": "Ảnh lớn hơn 10 MB.",
     "unreadable": "Không đọc được ảnh này."
+  },
+  "limits": {
+    "yourUsage": "Mức sử dụng của bạn",
+    "session": "Phiên hiện tại",
+    "week": "Tuần này",
+    "summary": "Bạn đã dùng {{percent}}% hạn mức tuần này. Đặt lại lúc {{time}}.",
+    "summaryIdle": "Bạn chưa dùng hạn mức của tuần này.",
+    "summaryUnlimited": "Không giới hạn theo tuần. Tuần này đã dùng {{tokens}} token.",
+    "resetsAt": "Đặt lại lúc {{time}}",
+    "resetsOn": "Đặt lại {{time}}",
+    "idle": "Bắt đầu từ tin nhắn tiếp theo",
+    "noLimit": "Không giới hạn · đã dùng {{tokens}} token",
+    "used": "đã dùng {{percent}}%",
+    "nowHours": "Hiện tại: {{hours}} giờ {{minutes}} phút trên {{total}} giờ",
+    "nowDay": "Hiện tại: ngày {{day}} trên {{days}}",
+    "resets": "Lượt đặt lại hạn mức",
+    "noResets": "Hiện chưa có lượt đặt lại nào. Khi có, lượt đó sẽ hiện ở đây cùng ngày hết hạn.",
+    "scope": {
+      "session": "Đặt lại phiên",
+      "week": "Đặt lại tuần"
+    },
+    "expires": "Hết hạn {{time}}",
+    "use": "Dùng",
+    "useTitle": {
+      "session": "Đặt lại phiên hiện tại?",
+      "week": "Đặt lại tuần này?"
+    },
+    "useBody": "Mức đã dùng của khoảng đó trở về 0. Mỗi lượt đặt lại chỉ dùng được một lần.",
+    "refresh": "Làm mới mức sử dụng",
+    "updated": "Cập nhật lúc {{time}}"
   }
 }

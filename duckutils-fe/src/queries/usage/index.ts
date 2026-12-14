@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { getUsage } from "@/api/usage";
+import { USAGE_KEY } from "./service";
 
 export function useUsage() {
   const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
   // counted afresh each time it is looked at
   return useQuery({
-    queryKey: ["usage", timeZone],
+    queryKey: [...USAGE_KEY, timeZone],
     queryFn: () => getUsage(timeZone),
     staleTime: 0,
   });

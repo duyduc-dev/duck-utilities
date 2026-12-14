@@ -134,6 +134,12 @@ public class GlobalExceptionHandler {
         return json(response, ex.getResponseStatus().getHttpStatus());
     }
 
+    @ExceptionHandler(UsageLimitReachedException.class)
+    public ResponseEntity<ResponseDto<?>> handleUsageLimit(UsageLimitReachedException ex) {
+        ResponseDto<?> response = new ResponseDto<>(ex.getResponseStatus(), ex.getDetails(), ex.getMessage());
+        return json(response, ex.getResponseStatus().getHttpStatus());
+    }
+
     // Fallback for ApiException thrown directly (not one of the subclasses above),
     // so its ResponseStatus code/HTTP status is honored instead of falling through
     // to the generic 500 handler.

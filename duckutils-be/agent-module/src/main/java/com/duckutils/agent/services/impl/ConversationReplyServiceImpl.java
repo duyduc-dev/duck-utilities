@@ -21,6 +21,7 @@ import com.duckutils.agent.repositories.AgentConversationMessageRepository;
 import com.duckutils.agent.repositories.AgentConversationRepository;
 import com.duckutils.agent.services.ArtifactService;
 import com.duckutils.agent.services.ConversationAttachmentService;
+import com.duckutils.agent.services.UsageLimitService;
 import com.duckutils.agent.services.ConversationReplyService;
 import com.duckutils.common.dto.response.ResponseStatus;
 import com.duckutils.common.exceptions.ApiException;
@@ -60,6 +61,7 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
     private final ConversationProperties properties;
     private final ConversationAttachmentService attachments;
     private final ArtifactService artifacts;
+    private final UsageLimitService usageLimits;
 
     /** Replies this instance is streaming right now. */
     private final Set<UUID> live = ConcurrentHashMap.newKeySet();
@@ -72,7 +74,8 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
             TaskExecutor conversationExecutor,
             ConversationProperties properties,
             ConversationAttachmentService attachments,
-            ArtifactService artifacts
+            ArtifactService artifacts,
+            UsageLimitService usageLimits
     ) {
         this.conversations = conversations;
         this.messages = messages;
@@ -82,6 +85,7 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
         this.properties = properties;
         this.attachments = attachments;
         this.artifacts = artifacts;
+        this.usageLimits = usageLimits;
     }
 
     @Override
@@ -96,6 +100,8 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
     ) {
         String model = modelId == null || modelId.isBlank() ? null : modelId.trim();
         List<String> tools = clientTools == null ? List.of() : clientTools.stream().distinct().toList();
+        // before anything is saved: a refused message leaves no trace
+        usageLimits.requireAllowed(userId);
         try {
             return transaction.execute(status ->
                     save(userId, conversationId, content, model, attachmentIds, artifactContext, tools));
@@ -228,6 +234,9 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
                 addTitle(reply, emitter);
             }
 
+            // the agent counts the tokens of the whole request, so the last count is the one that matters
+            long[] usedTokens = {0};
+            RuntimeException failure = null;
             try {
                 long[] lastFlush = {System.nanoTime()};
                 agent.streamReply(reply.request(), delta -> {
@@ -248,6 +257,12 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
                             emitter.requireClient();
                         }
                         return;
+                    }
+                    if ("usage".equals(event)) {
+                        if (data.get("total_tokens") instanceof Number total) {
+                            usedTokens[0] = total.longValue();
+                        }
+                        return; // not for the browser
                     }
                     if (ReplyEventSink.REVISED.equals(event)) {
                         text.setLength(0);
@@ -293,7 +308,18 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
                     }
                 });
             } catch (RuntimeException e) {
-                log.warn("The reply {} failed: {}", id, e.getMessage());
+                failure = e;
+            }
+
+            // counted however the reply ended, and before the client hears of the end
+            try {
+                usageLimits.record(reply.userId(), usedTokens[0]);
+            } catch (RuntimeException e) {
+                log.error("The usage of the reply {} was not counted", id, e);
+            }
+
+            if (failure != null) {
+                log.warn("The reply {} failed: {}", id, failure.getMessage());
                 finish(id, text.toString(), MessageStatus.FAILED, FAILED_MESSAGE);
                 emitter.send(ReplyEventSink.ERROR, failure(ResponseStatus.EXTERNAL_SERVICE_ERROR));
                 return;

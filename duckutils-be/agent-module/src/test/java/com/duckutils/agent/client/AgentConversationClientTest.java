@@ -172,6 +172,22 @@ class AgentConversationClientTest {
     }
 
     @Test
+    void streamReplyPassesTheUsageOfTheRequestOn() {
+        String body = "event: usage\ndata: {\"input_tokens\":10,\"output_tokens\":5,\"total_tokens\":15}\n\n"
+                + "event: completed\ndata: {}\n\n";
+        List<Object> totals = new ArrayList<>();
+
+        client(HttpStatus.OK, MediaType.TEXT_EVENT_STREAM, body).streamReply(reply(null), text -> {
+        }, (name, data) -> {
+            if ("usage".equals(name)) {
+                totals.add(data.get("total_tokens"));
+            }
+        });
+
+        assertThat(totals).containsExactly(15);
+    }
+
+    @Test
     void streamReplyPassesARevisedAnswerOnInOrderAndSkipsAnEmptyOne() {
         String body = sse(
                 event("delta", "{\"text\":\"draft\"}"),
