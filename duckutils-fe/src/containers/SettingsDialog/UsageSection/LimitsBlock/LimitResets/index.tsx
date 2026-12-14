@@ -25,7 +25,7 @@ export function LimitResets({ resets }: { resets: UsageReset[] }) {
 
   return (
     <div className="py-4">
-      <h3 className="text-sm font-semibold">{t("settings:limits.resets")}</h3>
+      <h3 className="text-title font-semibold">{t("settings:limits.resets")}</h3>
       {resets.length === 0 ? (
         <p className="text-muted-foreground">{t("settings:limits.noResets")}</p>
       ) : (

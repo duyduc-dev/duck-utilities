@@ -2,7 +2,7 @@ import { useState } from "react";
 import { CaretRightIcon } from "@phosphor-icons/react";
 import type { ToolCall } from "@/api/chat/models";
 import { cn } from "@/lib/utils";
-import { Dots } from "./Dots";
+import { DuckWalker } from "./DuckWalker";
 import { buildSummary, isThinkingAnimated } from "./service";
 import { ThinkingSteps } from "./ThinkingSteps";
 import { useT } from "@/i18n";
@@ -39,7 +39,7 @@ export function Thinking({ calls, thinking, active, hasContent }: ThinkingProps)
         onClick={() => setPinned(!open)}
         className="flex w-fit max-w-full items-center gap-2.5 text-left transition-colors enabled:hover:text-foreground"
       >
-        <Dots active={animated} />
+        <DuckWalker walking={animated} />
         <span className="truncate">{summary}</span>
         {canOpen ? (
           <CaretRightIcon

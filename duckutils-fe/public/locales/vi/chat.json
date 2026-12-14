@@ -117,6 +117,22 @@
       "running": "Đang rà soát câu trả lời",
       "done": "Đã rà soát câu trả lời"
     },
+    "read_memory": {
+      "running": "Đang đọc bộ nhớ",
+      "done": "Đã đọc bộ nhớ"
+    },
+    "save_memory": {
+      "running": "Đang cập nhật bộ nhớ",
+      "done": "Đã xử lý bộ nhớ"
+    },
+    "delete_memory": {
+      "running": "Đang cập nhật bộ nhớ",
+      "done": "Đã xử lý bộ nhớ"
+    },
+    "search_chats": {
+      "running": "Đang tìm đoạn chat cũ",
+      "done": "Đã tìm đoạn chat cũ"
+    },
     "other": {
       "running": "Đang dùng {{tool}}",
       "done": "Đã dùng {{tool}}"
@@ -161,6 +177,27 @@
     "tools_other": "Đã dùng {{count, number}} công cụ",
     "steps": "Các bước",
     "failed": "thất bại"
+  },
+  "tokens": {
+    "short": "{{input}} vào · {{output}} ra",
+    "exact": "Token đầu vào: {{input}} · Token đầu ra: {{output}}"
+  },
+  "memory": {
+    "saved": {
+      "add": "Đã cập nhật bộ nhớ: {{title}}",
+      "update": "Đã cập nhật bộ nhớ: {{title}}",
+      "delete": "Đã xóa khỏi bộ nhớ: {{title}}"
+    },
+    "confirm": {
+      "add": "Lưu nội dung này? {{title}}",
+      "update": "Lưu thay đổi này? {{title}}",
+      "delete": "Xóa khỏi bộ nhớ? {{title}}"
+    },
+    "rejected": "Không lưu vào bộ nhớ: {{reason}}",
+    "undo": "Hoàn tác",
+    "undone": "Đã hoàn tác thay đổi bộ nhớ",
+    "dismiss": "Bỏ qua",
+    "dismissed": "Chưa lưu vào bộ nhớ"
   },
   "widget": {
     "building": "Đang dựng widget…",

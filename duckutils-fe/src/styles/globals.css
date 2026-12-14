@@ -6,6 +6,25 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+    /* the walking duck of "Thinking": a foot goes back on the ground, then forward in the air */
+    --animate-duck-step: duck-step 0.7s linear infinite;
+    --animate-duck-waddle: duck-waddle 0.7s ease-in-out infinite;
+    @keyframes duck-step {
+        0%, 100% { transform: rotate(-30deg); }
+        50% { transform: rotate(30deg); }
+        75% { transform: translateY(-4px) rotate(0deg); }
+    }
+    @keyframes duck-waddle {
+        0%, 50%, 100% { transform: translateY(0) rotate(0deg); }
+        25% { transform: translateY(-2px) rotate(-5deg); }
+        75% { transform: translateY(-2px) rotate(5deg); }
+    }
+    /* the app is set in 12px: text-sm is that size too; a heading that must stand out sets its own */
+    --text-sm: 0.75rem;
+    --text-sm--line-height: calc(1 / 0.75);
+    /* headings and titles; a new name here must also be given to cn() in lib/utils */
+    --text-title: 0.875rem;
+    --text-title--line-height: 1.25rem;
     --font-heading: var(--font-mono);
     --font-mono: 'JetBrains Mono Variable', monospace;
     --color-sidebar-ring: var(--sidebar-ring);
@@ -127,6 +146,8 @@
     }
   body {
     @apply bg-background text-foreground;
+    /* the default text size; rem stays 16px, so spacing and icons keep their size */
+    font-size: 0.75rem;
     }
   html {
     @apply overflow-hidden font-mono;

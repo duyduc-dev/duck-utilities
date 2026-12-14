@@ -82,6 +82,7 @@ function isComplete(event: ChatEvent) {
   }
   if (event.type === "message_started") return typeof event.assistantMessageId === "string";
   if (event.type === "completed") return !!event.assistantMessage;
+  if (event.type === "memory") return typeof event.action === "string";
   return true;
 }
 

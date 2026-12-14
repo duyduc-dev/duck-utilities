@@ -19,6 +19,7 @@ import {
 } from "@/queries/artifacts/service";
 import { notifyAssistantEdit } from "@/utilities/artifactSessions";
 import { chatKey, LIST_KEY } from "@/queries/chat/service";
+import { refreshMemory } from "@/queries/memory/service";
 import { USAGE_KEY } from "@/queries/usage/service";
 import {
   applyEvent,
@@ -155,6 +156,8 @@ export function useChatStream(
         return { id: chatId, title: event.title, messages: [] };
       });
       void queryClient.invalidateQueries({ queryKey: LIST_KEY });
+    } else if (event.type === "memory") {
+      void refreshMemory(queryClient);
     } else if (event.type === "artifact") {
       // a new document belongs in the library, whichever chat made it
       void queryClient.invalidateQueries({ queryKey: ARTIFACT_LIST_KEY });

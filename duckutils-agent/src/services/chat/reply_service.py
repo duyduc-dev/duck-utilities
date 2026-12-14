@@ -9,6 +9,7 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, System
 from langchain_core.runnables import RunnableConfig
 
 from src.agents.chat.prompts.artifacts import build_artifact_context
+from src.agents.chat.prompts.memory import build_memory_context, build_memory_rules
 from src.agents.chat.prompts.system import current_system_prompt
 from src.agents.chat.prompts.title import TITLE_PROMPT
 from src.agents.common.llm import get_llm
@@ -32,6 +33,8 @@ from src.tools.user.chat_ask_user import ChatAskUserTool
 from src.tools.file.chat_create_file import ChatCreateFileTool
 from src.tools.file.chat_read_attachment import ChatReadAttachmentTool
 from src.tools.image.chat_generate_image import ChatGenerateImageTool
+from src.tools.chat_search.chat_search_chats import ChatSearchChatsTool
+from src.tools.memory.chat_memory import MEMORY_TOOLS, MemorySession
 from src.tools.pdf.chat_translate_pdf import ChatTranslatePdfTool
 from src.tools.registry import get_tools
 from src.tools.subagent.chat_ask_expert import ChatAskExpertTool
@@ -58,9 +61,19 @@ _PER_RUN_TOOLS = (
     "ask_user",
     "ask_expert",
     "ask_illustrator",
+    "read_memory",
+    "save_memory",
+    "delete_memory",
+    "search_chats",
 )
 # the only tools the expert subagent may have, each only when the chat has it too
 _EXPERT_TOOLS = ("web_search", "fetch_url")
+
+
+def with_memory(system_prompt: str, memory: dict | None) -> str:
+    """The prompt with what is remembered about the user at its end, when there is something."""
+    context = build_memory_context(memory)
+    return f"{system_prompt}\n\n{context}" if context else system_prompt
 
 
 def to_langchain_messages(chat_messages: list[ChatMessage]) -> list[BaseMessage]:
@@ -158,12 +171,14 @@ class ChatReplyService:
         step_id: str,
         run_id: str | None = None,
         artifacts: dict | None = None,
+        memory: dict | None = None,
     ) -> str | None:
         """Let the model call tools while it answers; returns the final text.
 
         The text and the tool calls reach the client as events through `config`. Returns None
         when this model or this request has no tools: the caller then uses `stream`.
         `artifacts` are the documents of the conversation: the model may read and edit them.
+        `memory` is what is remembered about the user; with it the model may read and change the documents.
         """
         info = await self.llm.catalog.resolve(model_id)
         can_call_tools = info.provider == "free_claude_code" and info.supports_tools
@@ -299,8 +314,31 @@ class ChatReplyService:
                 )
             )
 
+        if can_call_tools and memory is not None:
+            # what is in front of the model before it calls anything
+            outside = any(turn.get("attachments") for turn in turns) or bool(
+                artifacts and any(item.get("content") for item in artifacts["items"])
+            )
+            session = MemorySession(
+                memory.get("documents") or [],
+                on_change=lambda change: emit(EventType.MEMORY, **change),
+                read_outside_content=outside,
+            )
+            memory_tools = self._memory_tools(session, MEMORY_TOOLS)
+            tools += memory_tools + self._search_tools(memory, run_id)
+            if memory_tools:
+                rules = build_memory_rules(
+                    memory.get("generate_memory", True), memory.get("include_sensitive", False)
+                )
+                system_prompt = f"{system_prompt}\n\n{rules}"
+                config = {
+                    **config,
+                    "configurable": {**(config.get("configurable") or {}), "emit": session.watch(emit)},
+                }
+
         if not can_call_tools or not tools:
             return None
+        system_prompt = with_memory(system_prompt, memory)
 
         # the same messages as `stream`, in the format of LangChain
         can_read_more = any(tool.name == "read_attachment" for tool in tools)
@@ -330,6 +368,18 @@ class ChatReplyService:
             logger.warning("thinking_refused", model=info.name, error=str(exc)[:200])
             return await run(thinking=False)
 
+    def _memory_tools(self, session: MemorySession, kinds: tuple) -> list:
+        return [
+            kind(session=session)
+            for kind in kinds
+            if kind.model_fields["name"].default in self.tool_names
+        ]
+
+    def _search_tools(self, memory: dict, run_id: str | None) -> list:
+        if not (run_id and memory.get("search_chats", True) and "search_chats" in self.tool_names):
+            return []
+        return [ChatSearchChatsTool(client=BackendClient(self.settings), run_id=run_id)]
+
     async def review(
         self,
         turns: list[dict],
@@ -338,6 +388,7 @@ class ChatReplyService:
         *,
         config: RunnableConfig,
         step_id: str,
+        memory: dict | None = None,
     ) -> str:
         """The reply as it stands after the reviewer, when the settings and the model allow one."""
         if not (self.settings and self.settings.chat_review_enabled) or draft.asked:
@@ -350,12 +401,13 @@ class ChatReplyService:
             draft.text,
             info.name,
             tool_results=draft.tool_results,
+            memory_context=build_memory_context(memory),
             config=config,
             step_id=step_id,
         )
 
     async def stream(
-        self, messages: list[dict], model_id: str | None
+        self, messages: list[dict], model_id: str | None, memory: dict | None = None
     ) -> AsyncGenerator[dict, None]:
         """Gives {"text": piece} for each piece of the reply, then {"finish_reason": ...}.
 
@@ -366,7 +418,9 @@ class ChatReplyService:
 
         request = ChatCompletionRequest(
             model=info.name,
-            messages=await self._messages(messages),
+            messages=await self._messages(
+                messages, system_prompt=with_memory(current_system_prompt(), memory)
+            ),
             max_tokens=_REPLY_MAX_TOKENS,
         )
         async for item in provider.stream_text(request):

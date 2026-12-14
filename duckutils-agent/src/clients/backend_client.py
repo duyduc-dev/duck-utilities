@@ -11,10 +11,11 @@ from src.core.events import WebhookEventType
 
 _WEBHOOK_TIMEOUT_SECONDS = 10
 _ARTIFACT_TIMEOUT_SECONDS = 20
+_SEARCH_TIMEOUT_SECONDS = 20
 
 
 class BackendClient:
-    """Call from outside: download_file, upload_file, create_artifact, get_artifact, update_artifact, send_webhook."""
+    """Call from outside: download_file, upload_file, create_artifact, get_artifact, update_artifact, search_conversations, send_webhook."""
 
     def __init__(self, settings: Settings, transport: httpx.AsyncBaseTransport | None = None):
         self._settings = settings
@@ -119,6 +120,20 @@ class BackendClient:
                 },
             )
             return self._artifact_data(response)
+
+    async def search_conversations(self, run_id: str, query: str, *, limit: int = 5) -> list[dict]:
+        """Past chats of the owner of the reply `run_id` that match `query`."""
+        async with self._client(
+            base_url=self._settings.file_storage_api_url,
+            timeout=_SEARCH_TIMEOUT_SECONDS,
+            run_id=run_id,
+        ) as client:
+            response = await client.get(
+                "/api/v1/internal/conversations/search",
+                params={"q": query, "limit": limit},
+            )
+            self._check(response)
+            return response.json().get("data") or []
 
     async def send_webhook(self, event_type: WebhookEventType, payload: dict) -> None:
         """Tell the backend that something changed. Raises when it was not accepted."""

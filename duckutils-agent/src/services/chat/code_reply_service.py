@@ -5,17 +5,23 @@ from datetime import datetime, timezone
 from langchain_core.runnables import RunnableConfig
 
 from src.agents.chat.prompts.code import CODE_PROMPT
+from src.agents.chat.prompts.memory import MEMORY_READ_RULES
 from src.agents.common.llm import get_llm
 from src.agents.common.progress import get_emit
 from src.agents.common.tool_loop import run_tool_loop
 from src.core.events import EventType
 from src.core.logging import get_logger
-from src.services.chat.reply_service import ChatReplyService, to_langchain_messages
+from src.services.chat.reply_service import (
+    ChatReplyService,
+    to_langchain_messages,
+    with_memory,
+)
 from src.tools.client.broker import ClientToolBroker
 from src.tools.client.edit_file import EditFileTool
 from src.tools.client.list_files import ListFilesTool
 from src.tools.client.read_file import ReadFileTool
 from src.tools.client.run_command import RunCommandTool
+from src.tools.memory.chat_memory import ChatReadMemoryTool, MemorySession
 from src.tools.registry import get_tools
 from src.tools.user.chat_ask_user import ChatAskUserTool
 
@@ -45,8 +51,14 @@ class CodeReplyService(ChatReplyService):
         broker: ClientToolBroker,
         config: RunnableConfig,
         step_id: str,
+        memory: dict | None = None,
+        run_id: str | None = None,
     ) -> str:
-        """The final text. The run service has checked that the model can call tools."""
+        """The final text. The run service has checked that the model can call tools.
+
+        `memory` is only read here: the CLI shows no memory events, so a change could be neither
+        confirmed nor undone. read_memory and search_chats are offered, save and delete are not.
+        """
         info = await self.llm.catalog.resolve(model_id)
         emit = get_emit(config)
         tools = get_tools([name for name in self.tool_names if name in _SAFE_TOOLS])
@@ -71,9 +83,18 @@ class CodeReplyService(ChatReplyService):
 
             tools.append(ChatAskUserTool(on_question=on_question))
 
+        memory_tools = []
+        if memory is not None:
+            session = MemorySession(memory.get("documents") or [])
+            memory_tools = self._memory_tools(session, (ChatReadMemoryTool,))
+            tools += memory_tools + self._search_tools(memory, run_id)
+
         # the date goes last: the fixed part comes first, so it can be cached
         today = datetime.now(timezone.utc).strftime("%A, %d %B %Y")
         system_prompt = f"{CODE_PROMPT}\nToday is {today} (UTC)."
+        if memory_tools:
+            system_prompt = f"{system_prompt}\n\n{MEMORY_READ_RULES}"
+        system_prompt = with_memory(system_prompt, memory)
         messages = to_langchain_messages(
             await self._messages(turns, system_prompt=system_prompt)
         )

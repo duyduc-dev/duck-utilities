@@ -1,4 +1,4 @@
-import { ChartBarIcon, DatabaseIcon, PaletteIcon, UserCircleIcon } from "@phosphor-icons/react";
+import { CallBellIcon, ChartBarIcon, DatabaseIcon, PaletteIcon, UserCircleIcon } from "@phosphor-icons/react";
 import type { SectionEntry } from "./models";
 
 export const SECTIONS: SectionEntry[] = [
@@ -21,6 +21,21 @@ export const SECTIONS: SectionEntry[] = [
     labelKey: "settings:sections.appearance",
     icon: PaletteIcon,
     settings: ["settings:appearance.theme", "settings:appearance.language"],
+  },
+  {
+    id: "memory",
+    labelKey: "settings:sections.memory",
+    icon: CallBellIcon,
+    settings: [
+      "settings:memory.instructions",
+      "settings:memory.title",
+      "settings:memory.search",
+      "settings:memory.generate",
+      "settings:memory.sensitive",
+      "settings:memory.documents",
+      "settings:memory.import",
+      "settings:memory.export",
+    ],
   },
   {
     id: "usage",

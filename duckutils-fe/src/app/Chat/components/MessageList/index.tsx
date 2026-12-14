@@ -110,7 +110,7 @@ export function MessageList({ messages, history, onWidgetSend, ...actions }: Mes
           role="log"
           aria-label={t("chat:messages.conversation")}
           aria-live="polite"
-          className="relative mt-auto w-full shrink-0 text-[13px]"
+          className="relative mt-auto w-full shrink-0"
           style={{ height: virtualizer.getTotalSize() }}
         >
           {virtualizer.getVirtualItems().map((row) => {

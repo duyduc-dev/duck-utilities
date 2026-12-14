@@ -2,14 +2,24 @@ import { ArrowClockwiseIcon, CheckIcon, CopyIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/Button";
 import { useCopy } from "@/hooks/useCopy";
 import { useT } from "@/i18n";
+import { TokenUsage } from "./TokenUsage";
 
 interface MessageActionsProps {
   content: string;
   canRetry: boolean;
   onRetry: () => void;
+  /** Absent for a reply that was not counted. */
+  inputTokens?: number | null;
+  outputTokens?: number | null;
 }
 
-export function MessageActions({ content, canRetry, onRetry }: MessageActionsProps) {
+export function MessageActions({
+  content,
+  canRetry,
+  onRetry,
+  inputTokens,
+  outputTokens,
+}: MessageActionsProps) {
   const { t } = useT();
   const { copied, copy } = useCopy();
 
@@ -18,7 +28,7 @@ export function MessageActions({ content, canRetry, onRetry }: MessageActionsPro
   }
 
   return (
-    <div className="-ml-2 flex flex-wrap gap-1">
+    <div className="-ml-2 flex flex-wrap items-center gap-1">
       <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={handleCopy}>
         {copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
         {copied ? t("common:actions.copied") : t("common:actions.copy")}
@@ -28,6 +38,9 @@ export function MessageActions({ content, canRetry, onRetry }: MessageActionsPro
           <ArrowClockwiseIcon aria-hidden />
           {t("common:actions.retry")}
         </Button>
+      ) : null}
+      {inputTokens != null && outputTokens != null ? (
+        <TokenUsage inputTokens={inputTokens} outputTokens={outputTokens} />
       ) : null}
     </div>
   );

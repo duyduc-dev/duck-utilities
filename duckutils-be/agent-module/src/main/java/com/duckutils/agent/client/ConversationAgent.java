@@ -1,7 +1,9 @@
 package com.duckutils.agent.client;
 
+import com.duckutils.agent.dto.AgentMemory;
 import com.duckutils.agent.dto.AgentReplyRequest;
 import com.duckutils.agent.dto.ClientToolResultRequest;
+import com.duckutils.agent.dto.MemoryEditResult;
 import com.duckutils.agent.dto.ModelResponse;
 import com.duckutils.agent.exception.AgentCallException;
 
@@ -45,6 +47,13 @@ public interface ConversationAgent {
      * not waiting for this call from this user, and with a conflict when the call already has a result.
      */
     void submitToolResult(UUID userId, UUID runId, ClientToolResultRequest result);
+
+    /**
+     * Asks which changes of the memory documents {@code instruction} calls for; {@code mode} is edit or import.
+     *
+     * @throws AgentCallException when the agent fails or cannot be reached
+     */
+    MemoryEditResult editMemory(UUID userId, String instruction, String mode, AgentMemory memory);
 
     /** A short title for a conversation that starts with {@code firstMessage}; empty when unavailable. */
     Optional<String> suggestTitle(UUID userId, String firstMessage, String modelId);

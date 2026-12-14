@@ -120,7 +120,7 @@ export function ArtifactCard({ artifact }: ArtifactCardProps) {
           <Link
             to="/artifacts/$id"
             params={{ id: artifact.id }}
-            className="min-w-0 flex-1 truncate text-sm font-medium outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring"
+            className="min-w-0 flex-1 truncate text-title font-medium outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring"
           >
             {artifact.title}
           </Link>

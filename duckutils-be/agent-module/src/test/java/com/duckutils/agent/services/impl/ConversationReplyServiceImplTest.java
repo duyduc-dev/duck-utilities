@@ -55,6 +55,7 @@ class ConversationReplyServiceImplTest {
     @Mock com.duckutils.agent.services.ConversationAttachmentService attachments;
     @Mock com.duckutils.agent.services.ArtifactService artifacts;
     @Mock com.duckutils.agent.services.UsageLimitService usageLimits;
+    @Mock com.duckutils.agent.services.MemoryService memories;
 
     ConversationProperties properties = new ConversationProperties();
     ConversationReplyServiceImpl service;
@@ -78,7 +79,7 @@ class ConversationReplyServiceImplTest {
         });
         service = new ConversationReplyServiceImpl(
                 conversations, messages, agent, transaction, new SyncTaskExecutor(), properties, attachments,
-                artifacts, usageLimits);
+                artifacts, usageLimits, memories);
     }
 
     private static <T> T mock(Class<T> type) {
@@ -131,7 +132,7 @@ class ConversationReplyServiceImplTest {
     }
 
     private void finishReturnsTheRow() {
-        when(messages.finish(any(), anyString(), any(), any(), any())).thenReturn(1);
+        when(messages.finish(any(), anyString(), any(), any(), any(), any(), any())).thenReturn(1);
         when(messages.findById(any())).thenAnswer(call -> {
             AgentConversationMessage reply = message(MessageRole.ASSISTANT, MessageStatus.COMPLETED, "done");
             reply.setId(call.getArgument(0));
@@ -319,7 +320,7 @@ class ConversationReplyServiceImplTest {
         assertThat(((Map<?, ?>) sink.data.get(0)).get("assistantMessageId")).isEqualTo(reply.assistantMessageId());
         assertThat(((Map<?, ?>) sink.data.get(1)).get("title")).isEqualTo("Greeting");
         assertThat(((Map<?, ?>) sink.data.get(2)).get("text")).isEqualTo("Hel");
-        verify(messages).finish(eq(reply.assistantMessageId()), eq("Hello"), eq(MessageStatus.COMPLETED), any(), any());
+        verify(messages).finish(eq(reply.assistantMessageId()), eq("Hello"), eq(MessageStatus.COMPLETED), any(), any(), any(), any());
         assertThat(sink.completed).isTrue();
     }
 
@@ -345,7 +346,7 @@ class ConversationReplyServiceImplTest {
         assertThat(sink.events).containsSubsequence("delta", "revised", "delta", "completed");
         assertThat(sink.data.get(sink.events.indexOf("revised"))).isEqualTo(Map.of("text", "Short"));
         verify(messages).finish(
-                eq(reply.assistantMessageId()), eq("Short answer"), eq(MessageStatus.COMPLETED), any(), any());
+                eq(reply.assistantMessageId()), eq("Short answer"), eq(MessageStatus.COMPLETED), any(), any(), any(), any());
     }
 
     @Test
@@ -366,7 +367,7 @@ class ConversationReplyServiceImplTest {
         service.start(reply, sink);
 
         assertThat(sink.events).containsSubsequence("message_started", "tool_call", "tool_result", "delta", "completed");
-        verify(messages).finish(eq(reply.assistantMessageId()), eq("42"), eq(MessageStatus.COMPLETED), any(), any());
+        verify(messages).finish(eq(reply.assistantMessageId()), eq("42"), eq(MessageStatus.COMPLETED), any(), any(), any(), any());
     }
 
     @Test
@@ -540,7 +541,7 @@ class ConversationReplyServiceImplTest {
         assertThat(sink.data.get(2))
                 .isEqualTo(Map.of("code", "502000", "message", ConversationReplyServiceImpl.FAILED_MESSAGE));
         verify(messages).finish(eq(reply.assistantMessageId()), eq("par"), eq(MessageStatus.FAILED),
-                eq(ConversationReplyServiceImpl.FAILED_MESSAGE), any());
+                eq(ConversationReplyServiceImpl.FAILED_MESSAGE), any(), any(), any());
         assertThat(sink.completed).isTrue();
     }
 
@@ -559,13 +560,13 @@ class ConversationReplyServiceImplTest {
 
         service.start(reply, sink);
 
-        verify(messages).finish(eq(reply.assistantMessageId()), eq("kept"), eq(MessageStatus.COMPLETED), any(), any());
+        verify(messages).finish(eq(reply.assistantMessageId()), eq("kept"), eq(MessageStatus.COMPLETED), any(), any(), any(), any());
     }
 
     @Test
     void aDeletedConversationEndsQuietly() {
         ownConversationWith(List.of());
-        when(messages.finish(any(), anyString(), any(), any(), any())).thenReturn(0);
+        when(messages.finish(any(), anyString(), any(), any(), any(), any(), any())).thenReturn(0);
         PreparedReply reply = service.prepare(userId, conversationId, "hi", null);
         RecordingSink sink = new RecordingSink();
 
@@ -586,7 +587,7 @@ class ConversationReplyServiceImplTest {
         assertThat(service.failOrphans()).isEqualTo(1);
 
         verify(messages).finish(eq(orphan.getId()), eq("partial"), eq(MessageStatus.FAILED),
-                eq(ConversationReplyServiceImpl.ORPHANED_MESSAGE), any());
+                eq(ConversationReplyServiceImpl.ORPHANED_MESSAGE), any(), any(), any());
     }
 
     @Test
@@ -605,7 +606,7 @@ class ConversationReplyServiceImplTest {
 
         service.start(reply, new RecordingSink());
 
-        verify(messages, never()).finish(any(), anyString(), eq(MessageStatus.FAILED), eq(ConversationReplyServiceImpl.ORPHANED_MESSAGE), any());
+        verify(messages, never()).finish(any(), anyString(), eq(MessageStatus.FAILED), eq(ConversationReplyServiceImpl.ORPHANED_MESSAGE), any(), any(), any());
     }
 
     // client tools
@@ -654,7 +655,7 @@ class ConversationReplyServiceImplTest {
 
         service.start(reply, sink);
 
-        verify(messages).finish(eq(reply.assistantMessageId()), eq("Hello"), eq(MessageStatus.COMPLETED), any(), any());
+        verify(messages).finish(eq(reply.assistantMessageId()), eq("Hello"), eq(MessageStatus.COMPLETED), any(), any(), any(), any());
     }
 
     @Test
@@ -676,7 +677,7 @@ class ConversationReplyServiceImplTest {
 
         assertThat(wentOn[0]).isFalse();
         verify(messages).finish(eq(reply.assistantMessageId()), eq(""), eq(MessageStatus.FAILED),
-                eq(ConversationReplyServiceImpl.FAILED_MESSAGE), any());
+                eq(ConversationReplyServiceImpl.FAILED_MESSAGE), any(), any(), any());
     }
 
     @Test
@@ -712,6 +713,156 @@ class ConversationReplyServiceImplTest {
         assertThatThrownBy(() -> service.submitToolResult(userId, conversationId, finished.getId(), result))
                 .isInstanceOf(ApiException.class);
         verify(agent, never()).submitToolResult(any(), any(), any());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void theLastInputAndOutputCountsAreSavedAndSentWithTheCompletedReply() {
+        ownConversationWith(List.of());
+        AgentConversationMessage row = message(MessageRole.ASSISTANT, MessageStatus.COMPLETED, "done");
+        when(messages.finish(any(), anyString(), any(), any(), any(), any(), any())).thenAnswer(call -> {
+            row.setInputTokens(call.getArgument(4));
+            row.setOutputTokens(call.getArgument(5));
+            return 1;
+        });
+        when(messages.findById(any())).thenReturn(Optional.of(row));
+        org.mockito.Mockito.doAnswer(call -> {
+            java.util.function.BiConsumer<String, Map<String, Object>> onToolEvent = call.getArgument(2);
+            onToolEvent.accept("usage", Map.of("input_tokens", 80, "output_tokens", 20, "total_tokens", 100));
+            onToolEvent.accept("usage", Map.of("input_tokens", 190, "output_tokens", 60, "total_tokens", 250));
+            return null;
+        }).when(agent).streamReply(any(), any(), any());
+        PreparedReply reply = service.prepare(userId, conversationId, "hi", null);
+        RecordingSink sink = new RecordingSink();
+
+        service.start(reply, sink);
+
+        verify(messages).finish(eq(reply.assistantMessageId()), eq(""), eq(MessageStatus.COMPLETED), any(),
+                eq(190L), eq(60L), any());
+        var completed = (Map<String, Object>) sink.data.get(sink.data.size() - 1);
+        var sent = (com.duckutils.agent.dto.ConversationMessageResponse) completed.get("assistantMessage");
+        assertThat(sent.inputTokens()).isEqualTo(190L);
+        assertThat(sent.outputTokens()).isEqualTo(60L);
+        assertThat(reply.userMessage().inputTokens()).isNull();
+        assertThat(reply.userMessage().outputTokens()).isNull();
+    }
+
+    @Test
+    void aFailedReplyKeepsTheCountsThatArrived() {
+        ownConversationWith(List.of());
+        finishReturnsTheRow();
+        org.mockito.Mockito.doAnswer(call -> {
+            java.util.function.BiConsumer<String, Map<String, Object>> onToolEvent = call.getArgument(2);
+            onToolEvent.accept("usage", Map.of("input_tokens", 30, "output_tokens", 10, "total_tokens", 40));
+            throw new AgentCallException("boom", false, null);
+        }).when(agent).streamReply(any(), any(), any());
+        PreparedReply reply = service.prepare(userId, conversationId, "hi", null);
+
+        service.start(reply, new RecordingSink());
+
+        verify(messages).finish(eq(reply.assistantMessageId()), eq(""), eq(MessageStatus.FAILED), any(),
+                eq(30L), eq(10L), any());
+    }
+
+    @Test
+    void aReplyWithoutACountSavesNone() {
+        ownConversationWith(List.of());
+        finishReturnsTheRow();
+        PreparedReply reply = service.prepare(userId, conversationId, "hi", null);
+
+        service.start(reply, new RecordingSink());
+
+        verify(messages).finish(eq(reply.assistantMessageId()), eq(""), eq(MessageStatus.COMPLETED), any(),
+                org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.isNull(), any());
+    }
+
+    // memory
+
+    private static com.duckutils.agent.dto.AgentMemory memoryOf(String instructions) {
+        return new com.duckutils.agent.dto.AgentMemory(instructions, true, true, false, List.of());
+    }
+
+    private void agentSendsMemoryEvents(int times) {
+        org.mockito.Mockito.doAnswer(call -> {
+            java.util.function.BiConsumer<String, Map<String, Object>> onToolEvent = call.getArgument(2);
+            for (int i = 0; i < times; i++) {
+                onToolEvent.accept("memory", Map.of("action", "add"));
+            }
+            return null;
+        }).when(agent).streamReply(any(), any(), any());
+    }
+
+    @Test
+    void theMemoryOfTheUserGoesWithTheRequestAndCountsAgainstTheContextBudget() {
+        properties.setContextBudgetTokens(100);
+        ownConversationWith(List.of(
+                message(MessageRole.USER, MessageStatus.COMPLETED, "first"),
+                message(MessageRole.ASSISTANT, MessageStatus.COMPLETED, "a1"),
+                message(MessageRole.USER, MessageStatus.COMPLETED, "x".repeat(100)),
+                message(MessageRole.ASSISTANT, MessageStatus.COMPLETED, "a2")));
+        assertThat(service.prepare(userId, conversationId, "hi", null).request().messages()).hasSize(5);
+
+        var memory = memoryOf("y".repeat(360));
+        when(memories.forReply(userId)).thenReturn(memory);
+        PreparedReply reply = service.prepare(userId, conversationId, "hi", null);
+
+        assertThat(reply.request().memory()).isSameAs(memory);
+        assertThat(reply.request().messages()).extracting("content").containsExactly("first", "a1", "hi");
+    }
+
+    @Test
+    void anImpersonatedReplyNeitherUsesNorChangesTheMemory() {
+        ownConversationWith(List.of());
+        finishReturnsTheRow();
+        agentSendsMemoryEvents(1);
+        PreparedReply reply = service.prepare(
+                userId, conversationId, "hi", null, List.of(), null, List.of(), true);
+        RecordingSink sink = new RecordingSink();
+
+        service.start(reply, sink);
+
+        assertThat(reply.request().memory()).isNull();
+        assertThat(sink.events).doesNotContain("memory");
+        verify(memories, never()).forReply(any());
+        verify(memories, never()).apply(any(), any(), any());
+    }
+
+    @Test
+    void aMemoryChangeIsSavedThenSentAndOnlyThreeArePerReply() {
+        ownConversationWith(List.of());
+        finishReturnsTheRow();
+        when(memories.forReply(userId)).thenReturn(memoryOf(""));
+        var change = new com.duckutils.agent.dto.MemoryChange(
+                "add", UUID.randomUUID(), null, "you", "t", "", "c", null, false, null);
+        when(memories.apply(eq(userId), any(), any())).thenReturn(change); // no "needs_confirmation": asked
+        agentSendsMemoryEvents(4);
+        PreparedReply reply = service.prepare(userId, conversationId, "hi", null);
+        RecordingSink sink = new RecordingSink();
+
+        service.start(reply, sink);
+
+        verify(memories, org.mockito.Mockito.times(3)).apply(eq(userId), any(), eq(new com.duckutils.agent.services.MemoryService.Reply(
+                conversationId, reply.assistantMessageId())));
+        assertThat(sink.events)
+                .containsSubsequence("memory", "memory", "memory", "memory", "completed");
+        assertThat(sink.data.get(sink.events.indexOf("memory"))).isSameAs(change);
+        assertThat(((com.duckutils.agent.dto.MemoryChange) sink.data.get(sink.events.lastIndexOf("memory")))
+                .action()).isEqualTo("rejected");
+    }
+
+    @Test
+    void aMemoryChangeThatCannotBeSavedDoesNotFailTheReply() {
+        ownConversationWith(List.of());
+        finishReturnsTheRow();
+        when(memories.forReply(userId)).thenReturn(memoryOf(""));
+        when(memories.apply(any(), any(), any())).thenThrow(new IllegalStateException("db"));
+        agentSendsMemoryEvents(1);
+        PreparedReply reply = service.prepare(userId, conversationId, "hi", null);
+        RecordingSink sink = new RecordingSink();
+
+        service.start(reply, sink);
+
+        assertThat(sink.events).containsSubsequence("memory", "completed").doesNotContain("error");
     }
 
     // token usage

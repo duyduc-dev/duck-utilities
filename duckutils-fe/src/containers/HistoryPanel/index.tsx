@@ -76,7 +76,7 @@ export function HistoryPanel<T extends Job>({
       className="flex max-h-72 shrink-0 flex-col gap-3 overflow-auto border-b bg-sidebar p-3 text-xs lg:max-h-none lg:w-72 lg:border-r lg:border-b-0"
     >
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-medium">{t("jobs:history.title")}</h2>
+        <h2 className="text-title font-medium">{t("jobs:history.title")}</h2>
         <Button variant="outline" size="sm" onClick={onNew}>
           <PlusIcon aria-hidden />
           {t("jobs:history.new")}

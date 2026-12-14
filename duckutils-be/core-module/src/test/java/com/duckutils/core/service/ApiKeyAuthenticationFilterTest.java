@@ -58,6 +58,15 @@ class ApiKeyAuthenticationFilterTest {
     }
 
     @Test
+    void theAgentKeyOpensTheChatSearchForReadingOnly() throws Exception {
+        assertThat(authenticated("GET", "/api/v1/internal/conversations/search", KEY)).isTrue();
+        assertThat(authenticated("GET", "/api/v1/internal/conversations/search", "wrong")).isFalse();
+        assertThat(authenticated("POST", "/api/v1/internal/conversations/search", KEY)).isFalse();
+        assertThat(authenticated("GET", "/api/v1/conversations", KEY)).isFalse();
+        assertThat(authenticated("GET", "/api/v1/memory/documents", KEY)).isFalse();
+    }
+
+    @Test
     void theEarlierAgentCallsStillWork() throws Exception {
         assertThat(authenticated("GET", "/api/v1/storage/buckets", KEY)).isTrue();
         assertThat(authenticated("POST", "/api/v1/storage/objects", KEY)).isTrue();

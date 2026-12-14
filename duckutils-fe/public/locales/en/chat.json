@@ -117,6 +117,22 @@
       "running": "Reviewing the answer",
       "done": "Reviewed the answer"
     },
+    "read_memory": {
+      "running": "Reading memory",
+      "done": "Read memory"
+    },
+    "save_memory": {
+      "running": "Updating memory",
+      "done": "Worked on memory"
+    },
+    "delete_memory": {
+      "running": "Updating memory",
+      "done": "Worked on memory"
+    },
+    "search_chats": {
+      "running": "Searching past chats",
+      "done": "Searched past chats"
+    },
     "other": {
       "running": "Using {{tool}}",
       "done": "Used {{tool}}"
@@ -162,6 +178,27 @@
     "tools_other": "Used {{count, number}} tools",
     "steps": "Steps",
     "failed": "failed"
+  },
+  "tokens": {
+    "short": "{{input}} in · {{output}} out",
+    "exact": "Input tokens: {{input}} · Output tokens: {{output}}"
+  },
+  "memory": {
+    "saved": {
+      "add": "Memory updated: {{title}}",
+      "update": "Memory updated: {{title}}",
+      "delete": "Removed from memory: {{title}}"
+    },
+    "confirm": {
+      "add": "Save this? {{title}}",
+      "update": "Save this change? {{title}}",
+      "delete": "Remove from memory? {{title}}"
+    },
+    "rejected": "Not saved to memory: {{reason}}",
+    "undo": "Undo",
+    "undone": "Memory change undone",
+    "dismiss": "Dismiss",
+    "dismissed": "Not saved to memory"
   },
   "widget": {
     "building": "Building widget…",

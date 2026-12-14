@@ -87,6 +87,7 @@ export function keepLiveParts(shown: ChatMessage, saved: ChatMessage): ChatMessa
     ...(shown.toolCalls && !saved.toolCalls ? { toolCalls: shown.toolCalls } : {}),
     ...(shown.thinking && !saved.thinking ? { thinking: shown.thinking } : {}),
     ...(shown.revised ? { revised: true } : {}),
+    ...(shown.memory && !saved.memory ? { memory: shown.memory } : {}),
   };
 }
 
@@ -244,6 +245,18 @@ export function applyEvent(messages: ChatMessage[], event: ChatEvent): ChatMessa
         ...message,
         question: { question: event.question, options: event.options },
       }));
+    case "memory": {
+      const { type: _, ...change } = event;
+      // a saved change must be seen even if the reply was stopped a moment before
+      const target =
+        messages.findLast((message) => message.status === "streaming") ??
+        messages.findLast((message) => message.role === "assistant");
+      return messages.map((message) =>
+        message === target
+          ? { ...message, memory: [...(message.memory ?? []), change] }
+          : message,
+      );
+    }
     case "completed":
       return updateStreaming(messages, (message) =>
         keepLiveParts(message, normalizeMessage(event.assistantMessage)),

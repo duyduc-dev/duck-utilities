@@ -5,6 +5,8 @@ import { Markdown } from "@/containers/Markdown";
 import { isWriting } from "@/utilities/chat";
 import { ArtifactCard } from "./ArtifactCard";
 import { GeneratedImage } from "./GeneratedImage";
+import { MemoryChanges } from "@/containers/MemoryChanges";
+import { changesOf } from "@/containers/MemoryChanges/service";
 import { MessageActions } from "./MessageActions";
 import { QuestionCard } from "./QuestionCard";
 import { ReviewStatus } from "./ReviewStatus";
@@ -57,6 +59,8 @@ export function AssistantMessage({
     streaming && calls.some((call) => call.tool === "review_answer" && call.status === "running");
   const images = message.attachments.filter((attachment) => attachment.kind === "image");
   const files = message.attachments.filter((attachment) => attachment.kind === "file");
+
+  const memory = changesOf(message.memory, message.memorySuggestions ?? undefined);
 
   function handleRetry() {
     onRetry(message.id);
@@ -112,8 +116,15 @@ export function AssistantMessage({
           />
         ) : null}
         {note ? <p className="text-muted-foreground">{t(note)}</p> : null}
+        {memory.length > 0 ? <MemoryChanges scope={message.id} changes={memory} /> : null}
         {streaming ? null : (
-          <MessageActions content={message.content} canRetry={canRetry} onRetry={handleRetry} />
+          <MessageActions
+            content={message.content}
+            canRetry={canRetry}
+            onRetry={handleRetry}
+            inputTokens={message.inputTokens}
+            outputTokens={message.outputTokens}
+          />
         )}
       </div>
     </div>

@@ -2,7 +2,10 @@ package com.duckutils.agent.client;
 
 import com.duckutils.agent.dto.AgentAttachment;
 import com.duckutils.agent.dto.AgentChatMessage;
+import com.duckutils.agent.dto.AgentMemory;
 import com.duckutils.agent.dto.AgentReplyRequest;
+import com.duckutils.agent.dto.MemoryDocument;
+import com.duckutils.agent.dto.MemoryEditResult;
 import com.duckutils.agent.dto.ClientToolResultRequest;
 import com.duckutils.agent.dto.ModelResponse;
 import com.duckutils.agent.dto.ReplyArtifact;
@@ -46,6 +49,8 @@ public class AgentConversationClient implements ConversationAgent {
     private static final Duration SHORT_TIMEOUT = Duration.ofSeconds(30);
     /** Slice 1 sends the start of the first message only; a title needs no more. */
     private static final int TITLE_SOURCE_LIMIT = 4000;
+    /** An import can make the model write many documents. */
+    private static final Duration MEMORY_EDIT_TIMEOUT = Duration.ofMinutes(5);
 
     private static final ParameterizedTypeReference<ServerSentEvent<String>> SSE =
             new ParameterizedTypeReference<>() {
@@ -187,7 +192,7 @@ public class AgentConversationClient implements ConversationAgent {
                     onToolEvent.accept(ReplyEventSink.REVISED, Map.of("text", text));
                 }
             }
-            case "tool_call", "tool_result", "tool_step", "file", "artifact", "question", "thinking", "usage" -> onToolEvent.accept(
+            case "tool_call", "tool_result", "tool_step", "file", "artifact", "question", "thinking", "usage", "memory" -> onToolEvent.accept(
                     name, json.convertValue(parse(event.data()), new TypeReference<Map<String, Object>>() {
                     }));
             case "client_tool_call" -> {
@@ -247,7 +252,67 @@ public class AgentConversationClient implements ConversationAgent {
         if (!request.clientTools().isEmpty()) {
             body.put("client_tools", request.clientTools());
         }
+        if (request.memory() != null) {
+            body.put("memory", memoryBody(request.memory()));
+        }
         return body;
+    }
+
+    private static Map<String, Object> memoryBody(AgentMemory memory) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("custom_instructions", memory.customInstructions());
+        body.put("search_chats", memory.searchChats());
+        body.put("generate_memory", memory.generateMemory());
+        body.put("include_sensitive", memory.includeSensitive());
+        body.put("documents", documentsBody(memory.documents()));
+        return body;
+    }
+
+    private static List<Map<String, Object>> documentsBody(List<MemoryDocument> documents) {
+        return documents.stream().map(document -> {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", document.id().toString());
+            item.put("category", document.category());
+            item.put("title", document.title());
+            item.put("description", document.description());
+            item.put("content", document.content());
+            item.put("updated_at", document.updatedAt().toString());
+            return item;
+        }).toList();
+    }
+
+    static Map<String, Object> memoryEditBody(String instruction, String mode, AgentMemory memory) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("instruction", instruction);
+        body.put("mode", mode);
+        body.put("include_sensitive", memory.includeSensitive());
+        body.put("documents", documentsBody(memory.documents()));
+        return body; // no model_id: the agent's default
+    }
+
+    @Override
+    public MemoryEditResult editMemory(UUID userId, String instruction, String mode, AgentMemory memory) {
+        JsonNode response;
+        try {
+            response = agentWebClient.post()
+                    .uri("/chat/memory/edit")
+                    .header(USER_HEADER, userId.toString())
+                    .bodyValue(memoryEditBody(instruction, mode, memory))
+                    .retrieve()
+                    .bodyToMono(JsonNode.class)
+                    .block(MEMORY_EDIT_TIMEOUT);
+        } catch (RuntimeException e) {
+            throw failure("The agent service could not change the memory", e);
+        }
+        if (response == null || !response.path("operations").isArray()) {
+            throw new AgentCallException("The agent service sent no memory operations", false, null);
+        }
+        List<Map<String, Object>> operations = json.convertValue(
+                response.path("operations"), new TypeReference<List<Map<String, Object>>>() {
+                });
+        JsonNode usage = response.path("usage");
+        return new MemoryEditResult(
+                operations, usage.path("input_tokens").asLong(0), usage.path("output_tokens").asLong(0));
     }
 
     private static Map<String, Object> artifactsBody(ReplyArtifacts artifacts) {

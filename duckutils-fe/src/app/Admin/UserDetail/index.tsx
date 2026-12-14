@@ -139,7 +139,7 @@ export function UserDetailPage({ id }: { id: string }) {
       </dl>
 
       <section aria-label={t("admin:user.chats")} className="flex max-w-2xl flex-col gap-2">
-        <h2 className="text-sm font-semibold">{t("admin:user.chats")}</h2>
+        <h2 className="text-title font-semibold">{t("admin:user.chats")}</h2>
         {showChats ? null : (
           <div className="flex flex-col items-start gap-2">
             <p className="text-muted-foreground">{t("admin:user.chatsNote")}</p>

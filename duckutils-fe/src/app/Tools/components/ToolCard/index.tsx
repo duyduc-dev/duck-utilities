@@ -14,7 +14,7 @@ export function ToolCard({ to, name, Icon }: Tool) {
         <Icon className="size-5" aria-hidden />
       </div>
       <div className="flex flex-col gap-1">
-        <h2 className="text-sm font-medium">{t(`jobs:tools.${name}.title`)}</h2>
+        <h2 className="text-title font-medium">{t(`jobs:tools.${name}.title`)}</h2>
         <p className="leading-relaxed text-muted-foreground">
           {t(`jobs:tools.${name}.description`)}
         </p>

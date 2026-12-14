@@ -13,7 +13,7 @@ export function DefaultLimits() {
 
   return (
     <section aria-label={t("admin:limits.defaults")} className="rounded-xl border p-4">
-      <h2 className="text-sm font-semibold">{t("admin:limits.defaults")}</h2>
+      <h2 className="text-title font-semibold">{t("admin:limits.defaults")}</h2>
       <p className="mb-3 text-muted-foreground">{t("admin:limits.defaultsHint")}</p>
       {settings.isPending ? (
         <Skeleton className="h-12 w-full" aria-label={t("admin:loading")} />

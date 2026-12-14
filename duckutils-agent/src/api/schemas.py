@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from src.agents.chat.models import ChatPayload
+from src.agents.chat.models import ChatPayload, MemoryDocument
 
 from src.core.execution import ExecutionName
 from src.tools.client.broker import MAX_RESULT_CHARACTERS
@@ -82,6 +82,17 @@ class ToolResultRequest(BaseModel):
     call_id: str = Field(alias="callId", min_length=1, max_length=64)
     status: Literal["ok", "error", "denied"]
     content: str = Field(max_length=MAX_RESULT_CHARACTERS)
+
+
+class MemoryEditRequest(BaseModel):
+    """Change the memory documents as `instruction` says, or take in the text of an import."""
+
+    model_config = ConfigDict(extra="forbid")
+    instruction: str = Field(min_length=1, max_length=20_000)
+    mode: Literal["edit", "import"]
+    include_sensitive: bool = False
+    documents: list[MemoryDocument] = Field(default_factory=list, max_length=100)
+    model_id: str | None = Field(default=None, max_length=64)
 
 
 class ChatTitleRequest(BaseModel):

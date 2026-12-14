@@ -5,6 +5,8 @@ import { AccountSection } from "../AccountSection";
 import { AppearanceSection } from "../AppearanceSection";
 import { SECTIONS } from "../constants";
 import { DataSection } from "../DataSection";
+import { MemorySection } from "../MemorySection";
+import { Documents } from "../MemorySection/Documents";
 import { SectionNav } from "../SectionNav";
 import { searchSections, settingFilter } from "../service";
 import { UsageSection } from "../UsageSection";
@@ -12,16 +14,20 @@ import { UsageSection } from "../UsageSection";
 const SECTION_VIEWS = {
   account: AccountSection,
   appearance: AppearanceSection,
+  memory: MemorySection,
   usage: UsageSection,
   data: DataSection,
 };
 
 interface SettingsBodyProps {
   section: SettingsSection;
+  /** A view inside the section, in its place. */
+  view: string | undefined;
+  documentId: string | undefined;
   onSelect: (section: SettingsSection) => void;
 }
 
-export function SettingsBody({ section, onSelect }: SettingsBodyProps) {
+export function SettingsBody({ section, view, documentId, onSelect }: SettingsBodyProps) {
   const { t } = useT();
   const [query, setQuery] = useState("");
   const sections = searchSections(SECTIONS, query, t);
@@ -38,17 +44,21 @@ export function SettingsBody({ section, onSelect }: SettingsBodyProps) {
         onQueryChange={setQuery}
         onSelect={onSelect}
       />
-      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-5">
-        {shown && View ? (
-          <section aria-label={t(shown.labelKey)} className="divide-y">
-            <View shows={settingFilter(shown, query, t)} />
-          </section>
-        ) : (
-          <p role="status" className="py-4 text-muted-foreground">
-            {t("settings:noResults")}
-          </p>
-        )}
-      </div>
+      {shown?.id === "memory" && view === "documents" ? (
+        <Documents documentId={documentId} />
+      ) : (
+        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-5">
+          {shown && View ? (
+            <section aria-label={t(shown.labelKey)} className="divide-y">
+              <View shows={settingFilter(shown, query, t)} />
+            </section>
+          ) : (
+            <p role="status" className="py-4 text-muted-foreground">
+              {t("settings:noResults")}
+            </p>
+          )}
+        </div>
+      )}
     </div>
   );
 }

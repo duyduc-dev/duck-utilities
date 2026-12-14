@@ -51,7 +51,12 @@
     "otherAdmin": "You cannot sign in as another admin",
     "googleNotConfigured": "Google login is not configured",
     "googleFailed": "Google sign-in failed",
-    "googleUnavailable": "Google sign-in is unavailable. Try again."
+    "googleUnavailable": "Google sign-in is unavailable. Try again.",
+    "memoryTitle": "A memory with this title exists already",
+    "memoryFull": "The memory is full",
+    "memorySecret": "Passwords, keys, tokens and card numbers are not saved",
+    "memoryExists": "This memory exists already",
+    "memoryAboutYouFull": "The documents about you can have at most 8000 characters in total"
   },
   "failed": "Something went wrong.",
   "sessionEnded": "Your session has ended. Sign in again.",

@@ -62,4 +62,11 @@ public class AgentConversationMessage extends BaseEntity {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "question", columnDefinition = "jsonb")
     private JsonNode question;
+
+    /** Assistant messages only, null when the agent sent no count: the totals of all model calls of the reply. */
+    @Column(name = "input_tokens")
+    private Long inputTokens;
+
+    @Column(name = "output_tokens")
+    private Long outputTokens;
 }

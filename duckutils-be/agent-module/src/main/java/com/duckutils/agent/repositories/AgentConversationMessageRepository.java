@@ -27,6 +27,33 @@ public interface AgentConversationMessageRepository extends JpaRepository<AgentC
 
     List<AgentConversationMessage> findByStatusAndUpdatedAtBefore(MessageStatus status, Instant cutoff);
 
+    /**
+     * The messages of the user's conversations, but {@code excluded}, that are like one of the lower-case patterns,
+     * or whose conversation's title is. Newest first; the wildcards of the words are escaped with '\'.
+     */
+    @Query("""
+            select m from AgentConversationMessage m, AgentConversation c
+            where c.id = m.agentConversationId and c.userId = :userId and c.id <> :excluded
+              and (lower(m.content) like :p1 escape '\\' or lower(m.content) like :p2 escape '\\'
+                or lower(m.content) like :p3 escape '\\' or lower(m.content) like :p4 escape '\\'
+                or lower(m.content) like :p5 escape '\\' or lower(m.content) like :p6 escape '\\'
+                or lower(c.title) like :p1 escape '\\' or lower(c.title) like :p2 escape '\\'
+                or lower(c.title) like :p3 escape '\\' or lower(c.title) like :p4 escape '\\'
+                or lower(c.title) like :p5 escape '\\' or lower(c.title) like :p6 escape '\\')
+            order by m.createdAt desc
+            """)
+    List<AgentConversationMessage> search(
+            @Param("userId") UUID userId,
+            @Param("excluded") UUID excluded,
+            @Param("p1") String p1,
+            @Param("p2") String p2,
+            @Param("p3") String p3,
+            @Param("p4") String p4,
+            @Param("p5") String p5,
+            @Param("p6") String p6,
+            Limit limit
+    );
+
     /** Writes the text so far of a running reply. Returns 0 when it is no longer running. */
     @Modifying
     @Query("update AgentConversationMessage m set m.content = :content, m.updatedAt = :now "
@@ -36,13 +63,15 @@ public interface AgentConversationMessageRepository extends JpaRepository<AgentC
     /** Ends a running reply. Returns 0 when it is no longer running (or was deleted). */
     @Modifying
     @Query("update AgentConversationMessage m set m.content = :content, m.status = :status, m.error = :error, "
-            + "m.updatedAt = :now where m.id = :id "
+            + "m.inputTokens = :inputTokens, m.outputTokens = :outputTokens, m.updatedAt = :now where m.id = :id "
             + "and m.status = com.duckutils.agent.enums.MessageStatus.RUNNING")
     int finish(
             @Param("id") UUID id,
             @Param("content") String content,
             @Param("status") MessageStatus status,
             @Param("error") String error,
+            @Param("inputTokens") Long inputTokens,
+            @Param("outputTokens") Long outputTokens,
             @Param("now") Instant now
     );
 

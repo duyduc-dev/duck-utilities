@@ -61,6 +61,7 @@ class ChatReviewService:
         tool_results: list[tuple[str, str]],
         config: RunnableConfig,
         step_id: str,
+        memory_context: str = "",
     ) -> str:
         """The answer as it should stand: `draft`, or its corrected text, also sent as `revised`."""
         if not _MIN_DRAFT_CHARACTERS <= len(draft.strip()) <= _MAX_DRAFT_CHARACTERS:
@@ -76,7 +77,7 @@ class ChatReviewService:
             async with asyncio.timeout(self.settings.chat_review_timeout_seconds):
                 reply = await invoke_model(
                     get_llm(self.settings, model=model),
-                    [SystemMessage(REVIEWER_PROMPT), HumanMessage(self._request(turns, draft, tool_results))],
+                    [SystemMessage(REVIEWER_PROMPT), HumanMessage(self._request(turns, draft, tool_results, memory_context))],
                 )
             text = message_text(reply.content)
             note = _NOTE.search(text)
@@ -93,7 +94,12 @@ class ChatReviewService:
         return revised
 
     @staticmethod
-    def _request(turns: list[dict], draft: str, tool_results: list[tuple[str, str]]) -> str:
+    def _request(
+        turns: list[dict],
+        draft: str,
+        tool_results: list[tuple[str, str]],
+        memory_context: str = "",
+    ) -> str:
         *earlier, last = turns
         parts = [f"Today is {datetime.now(timezone.utc):%A, %d %B %Y} (UTC)."]
         if earlier:
@@ -105,6 +111,11 @@ class ChatReviewService:
         files = [a["file_name"] for turn in turns for a in turn.get("attachments") or []]
         if files:
             parts.append(f"Attached by the user, which you cannot see: {', '.join(files)}")
+        if memory_context:
+            parts.append(
+                "The draft was written with the saved preferences and facts below. Following them, "
+                "the language included, is never an error: do not undo it.\n" + memory_context
+            )
         parts.append(f"<user_message>\n{last['content'][:_MAX_QUESTION_CHARACTERS]}\n</user_message>")
         if tool_results:
             results = "\n".join(f"{name}: {result}" for name, result in tool_results)

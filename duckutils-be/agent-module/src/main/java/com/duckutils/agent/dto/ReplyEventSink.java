@@ -9,6 +9,7 @@ public interface ReplyEventSink {
     String DELTA = "delta";
     /** The whole new answer; it replaces all text sent so far in the reply. */
     String REVISED = "revised";
+    String MEMORY = "memory";
     String TOOL_CALL = "tool_call";
     String TOOL_RESULT = "tool_result";
     String COMPLETED = "completed";

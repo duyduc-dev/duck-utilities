@@ -13,6 +13,8 @@ import java.util.UUID;
 /**
  * A message as the frontend reads it. {@code attachments} and {@code artifacts} (the artifacts a reply made or
  * changed) are empty when there are none. {@code question} is what the reply asked the user to pick from, or null.
+ * {@code inputTokens} and {@code outputTokens} are what a reply used, or null when there is no count.
+ * {@code memorySuggestions} are the memory changes of a reply that wait for the user.
  */
 public record ConversationMessageResponse(
         UUID id,
@@ -22,12 +24,16 @@ public record ConversationMessageResponse(
         List<ArtifactRefResponse> artifacts,
         MessageStatus status,
         Instant createdAt,
-        JsonNode question
+        JsonNode question,
+        Long inputTokens,
+        Long outputTokens,
+        List<MemoryChange> memorySuggestions
 ) {
 
     public ConversationMessageResponse {
         attachments = attachments == null ? List.of() : List.copyOf(attachments);
         artifacts = artifacts == null ? List.of() : List.copyOf(artifacts);
+        memorySuggestions = memorySuggestions == null ? List.of() : List.copyOf(memorySuggestions);
     }
 
     public static ConversationMessageResponse from(AgentConversationMessage message) {
@@ -51,6 +57,14 @@ public record ConversationMessageResponse(
                 artifacts,
                 message.getStatus(),
                 message.getCreatedAt(),
-                message.getQuestion());
+                message.getQuestion(),
+                message.getInputTokens(),
+                message.getOutputTokens(),
+                List.of());
+    }
+
+    public ConversationMessageResponse withMemorySuggestions(List<MemoryChange> suggestions) {
+        return new ConversationMessageResponse(id, role, content, attachments, artifacts, status, createdAt, question,
+                inputTokens, outputTokens, suggestions);
     }
 }

@@ -50,6 +50,32 @@ class ChatArtifacts(BaseModel):
     selection: str | None = Field(default=None, max_length=20_000)
 
 
+MemoryCategory = Literal["you", "topic", "area", "person"]
+
+
+class MemoryDocument(BaseModel):
+    """One titled Markdown document of what is remembered about the user."""
+
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(min_length=1, max_length=64)
+    category: MemoryCategory
+    title: str = Field(max_length=80)
+    description: str = Field(default="", max_length=200)
+    content: str = Field(max_length=4000)
+    updated_at: str | None = Field(default=None, max_length=64)
+
+
+class ChatMemory(BaseModel):
+    """What the backend remembers about the user. Never stored or logged here."""
+
+    model_config = ConfigDict(extra="forbid")
+    custom_instructions: str = Field(default="", max_length=4000)
+    search_chats: bool = True
+    generate_memory: bool = True
+    include_sensitive: bool = False
+    documents: list[MemoryDocument] = Field(default_factory=list, max_length=100)
+
+
 class ChatPayload(BaseModel):
     """The conversation so far. The last turn is the user message to answer."""
 
@@ -66,6 +92,10 @@ class ChatPayload(BaseModel):
     artifacts: ChatArtifacts | None = Field(
         default=None,
         description="The documents of the conversation: the only ones the assistant may read or edit",
+    )
+    memory: ChatMemory | None = Field(
+        default=None,
+        description="The user's instructions, memory switches and documents",
     )
     client_tools: list[Literal["read_file", "list_files", "edit_file", "run_command"]] = Field(
         default_factory=list,

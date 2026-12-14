@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 const STYLES: { type: string; labelKey: TextKey; sample: string }[] = [
   { type: "p", labelKey: "artifacts:ribbon.normal", sample: "text-xs" },
   { type: "h1", labelKey: "editor:blocks.heading_1", sample: "text-base font-bold" },
-  { type: "h2", labelKey: "editor:blocks.heading_2", sample: "text-sm font-bold" },
+  { type: "h2", labelKey: "editor:blocks.heading_2", sample: "text-title font-bold" },
   { type: "h3", labelKey: "editor:blocks.heading_3", sample: "text-[13px] font-semibold" },
   { type: "h4", labelKey: "editor:blocks.heading_4", sample: "text-xs font-semibold" },
 ];

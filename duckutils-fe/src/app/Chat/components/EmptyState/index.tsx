@@ -37,7 +37,7 @@ export function EmptySuggestions({ onUse }: EmptySuggestionsProps) {
             className="flex flex-col gap-0.5 rounded-lg bg-card p-2.5 text-left text-sm ring-1 ring-foreground/10 hover:ring-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <span className="font-medium">{t(`chat:suggestions.${id}.label`)}</span>
-            <span className="text-[13px] text-muted-foreground">{text}</span>
+            <span className="text-muted-foreground">{text}</span>
           </button>
         );
       })}

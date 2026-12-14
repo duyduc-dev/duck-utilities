@@ -9,6 +9,12 @@ export type Message = string | { key: TextKey; values?: Record<string, string | 
 /** The server writes in English; these are the messages it is known to send. */
 const SERVER_MESSAGES: Record<string, TextKey> = {
   "Bad Request": "errors:server.badRequest",
+  "The documents about you can have at most 8000 characters in total":
+    "errors:server.memoryAboutYouFull",
+  "This memory exists already": "errors:server.memoryExists",
+  "Passwords, keys, tokens and card numbers are not saved": "errors:server.memorySecret",
+  "The memory is full": "errors:server.memoryFull",
+  "A memory with this title exists already": "errors:server.memoryTitle",
   "Validate failed": "errors:server.validation",
   Conflict: "errors:server.conflict",
   "Email already exists": "errors:server.emailExists",

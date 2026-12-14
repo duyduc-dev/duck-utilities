@@ -3,9 +3,11 @@ package com.duckutils.core.facade.impl;
 import com.duckutils.agent.dto.AttachmentDownload;
 import com.duckutils.agent.dto.AttachmentResponse;
 import com.duckutils.agent.dto.ClientToolResultRequest;
+import com.duckutils.agent.dto.ConversationMessageResponse;
 import com.duckutils.agent.dto.ConversationResponse;
 import com.duckutils.agent.dto.ImportConversationsRequest;
 import com.duckutils.agent.dto.ImportConversationsResponse;
+import com.duckutils.agent.dto.MemoryChange;
 import com.duckutils.agent.services.ConversationImportService;
 import com.duckutils.agent.dto.MessagePageResponse;
 import com.duckutils.agent.dto.ConversationSummaryResponse;
@@ -16,7 +18,9 @@ import com.duckutils.agent.dto.SendMessageRequest;
 import com.duckutils.agent.services.ConversationAttachmentService;
 import com.duckutils.agent.services.ConversationReplyService;
 import com.duckutils.agent.services.ConversationService;
+import com.duckutils.agent.services.MemoryService;
 import com.duckutils.core.facade.ConversationFacade;
+import com.duckutils.core.service.JwtService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
@@ -27,6 +31,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -40,6 +45,8 @@ public class ConversationFacadeImpl implements ConversationFacade {
     private final ConversationImportService importService;
     private final ConversationReplyService replyService;
     private final ConversationAttachmentService attachmentService;
+    private final JwtService jwtService;
+    private final MemoryService memoryService;
 
     /** How long a browser keeps its stream; the reply goes on without it. */
     @Value("${app.sse.timeout:15m}")
@@ -61,13 +68,17 @@ public class ConversationFacadeImpl implements ConversationFacade {
     }
 
     @Override
-    public ConversationResponse getConversation(UUID userId, UUID id, Integer limit) {
-        return conversationService.get(userId, id, limit);
+    public ConversationResponse getConversation(UUID userId, String accessToken, UUID id, Integer limit) {
+        ConversationResponse conversation = conversationService.get(userId, id, limit);
+        return new ConversationResponse(conversation.id(), conversation.title(),
+                withSuggestions(userId, accessToken, conversation.messages()), conversation.hasMoreMessages());
     }
 
     @Override
-    public MessagePageResponse olderMessages(UUID userId, UUID id, UUID before, Integer limit) {
-        return conversationService.messagesBefore(userId, id, before, limit);
+    public MessagePageResponse olderMessages(
+            UUID userId, String accessToken, UUID id, UUID before, Integer limit) {
+        MessagePageResponse page = conversationService.messagesBefore(userId, id, before, limit);
+        return new MessagePageResponse(withSuggestions(userId, accessToken, page.items()), page.hasMore());
     }
 
     @Override
@@ -86,11 +97,13 @@ public class ConversationFacadeImpl implements ConversationFacade {
     }
 
     @Override
-    public SseEmitter sendMessage(UUID userId, UUID conversationId, SendMessageRequest request) {
+    public SseEmitter sendMessage(
+            UUID userId, String accessToken, UUID conversationId, SendMessageRequest request) {
         // Errors here (not found, a reply already running) are plain HTTP errors, before any stream
         PreparedReply reply = replyService.prepare(
                 userId, conversationId, request.content(), request.modelId(), request.attachmentIds(),
-                request.artifactContext(), request.clientTools());
+                request.artifactContext(), request.clientTools(),
+                jwtService.extractImpersonator(accessToken) != null);
         boolean isCommandLine = !reply.request().clientTools().isEmpty();
         SseEmitter emitter = new SseEmitter(isCommandLine ? COMMAND_LINE_STREAM_TIMEOUT_MS : streamTimeout.toMillis());
         // the stream just ends; without this a timeout is an error, answered with an error body
@@ -137,5 +150,19 @@ public class ConversationFacadeImpl implements ConversationFacade {
     @Override
     public void deleteAttachment(UUID userId, UUID id) {
         attachmentService.deleteUnsent(userId, id);
+    }
+
+    /** Suggestions are memory: an admin signed in as the user does not get them. */
+    private List<ConversationMessageResponse> withSuggestions(
+            UUID userId, String accessToken, List<ConversationMessageResponse> messages) {
+        if (messages.isEmpty() || accessToken == null || jwtService.extractImpersonator(accessToken) != null) {
+            return messages;
+        }
+        Map<UUID, List<MemoryChange>> waiting = memoryService.suggestionsOfMessages(
+                userId, messages.stream().map(ConversationMessageResponse::id).toList());
+        return messages.stream()
+                .map(message -> waiting.containsKey(message.id())
+                        ? message.withMemorySuggestions(waiting.get(message.id())) : message)
+                .toList();
     }
 }

@@ -39,7 +39,7 @@ export function YourUsage({ limits, updatedAt }: YourUsageProps) {
   return (
     <div className="py-4">
       <div className="flex flex-wrap items-center gap-x-2">
-        <h3 className="text-sm font-semibold">{t("settings:limits.yourUsage")}</h3>
+        <h3 className="text-title font-semibold">{t("settings:limits.yourUsage")}</h3>
         <RefreshUsage updatedAt={updatedAt} />
       </div>
       <p className="text-muted-foreground">{summary}</p>

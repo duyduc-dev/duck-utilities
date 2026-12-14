@@ -48,8 +48,19 @@ async def _call_tool(
         return str(exc), False, []
     except Exception as exc:
         error = str(exc) or type(exc).__name__  # a timeout has no message
-        logger.warning("tool_failed", tool=name, error=error)
+        # a private tool's error can quote its arguments: only its kind is logged
+        logger.warning("tool_failed", tool=name, error=type(exc).__name__ if _private(tool) else error)
         return f"Error while running tool {name}: {error}", False, []
+
+
+def _private(tool: BaseTool | None) -> bool:
+    """A tool whose arguments and result are the user's own: no tool events, and nothing logged."""
+    return bool(tool and (tool.metadata or {}).get("private"))
+
+
+def _after_answer(tool: BaseTool | None) -> bool:
+    """A tool called once the answer is written, such as saving a memory."""
+    return bool(tool and (tool.metadata or {}).get("after_answer"))
 
 
 def _batches(calls: list[dict], tool_map: dict[str, BaseTool]) -> list[list[dict]]:
@@ -84,6 +95,7 @@ async def run_tool_loop(
     runnable = llm.bind_tools(tools) if tools else llm
     messages = list(messages)
     asked_again = False
+    answered = False  # the text is written, and only `after_answer` tools were called with it
     # without it (a subagent) nothing reaches the client, so a failed call can always be made again
     has_client = bool((config.get("configurable") or {}).get("emit"))
     streamed = ""
@@ -113,15 +125,20 @@ async def run_tool_loop(
 
             # a model sometimes ends with nothing at all: ask once more rather than show a blank reply
             # (never after text was sent: the client would get the answer twice)
-            if not answer.strip() and not asked_again:
+            if not answer.strip() and not asked_again and not answered:
                 asked_again = True
                 logger.warning("empty_answer_retry")
                 continue
             return answer
         messages.append(ai)
+        answered = bool((message_text(ai.content) or streamed).strip()) and all(
+            _after_answer(tool_map.get(call["name"])) for call in calls
+        )
         seen_images: list[dict] = []
         for batch in _batches(calls, tool_map):
             for call in batch:
+                if _private(tool_map.get(call["name"])):
+                    continue
                 emit(
                     EventType.TOOL_CALL,
                     step_id=step_id,
@@ -136,13 +153,14 @@ async def run_tool_loop(
             )
             # in the order of the calls, so a client can match each result to its call
             for call, (output, ok, images) in zip(batch, results):
-                emit(
-                    EventType.TOOL_RESULT,
-                    step_id=step_id,
-                    tool=call["name"],
-                    ok=ok,
-                    result=output[:_RESULT_PREVIEW],
-                )
+                if not _private(tool_map.get(call["name"])):
+                    emit(
+                        EventType.TOOL_RESULT,
+                        step_id=step_id,
+                        tool=call["name"],
+                        ok=ok,
+                        result=output[:_RESULT_PREVIEW],
+                    )
                 messages.append(
                     ToolMessage(
                         content=output,

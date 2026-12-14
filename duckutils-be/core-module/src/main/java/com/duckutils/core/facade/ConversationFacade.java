@@ -25,16 +25,16 @@ public interface ConversationFacade {
 
     ConversationSummaryResponse createConversation(UUID userId);
 
-    ConversationResponse getConversation(UUID userId, UUID id, Integer limit);
+    ConversationResponse getConversation(UUID userId, String accessToken, UUID id, Integer limit);
 
-    MessagePageResponse olderMessages(UUID userId, UUID id, UUID before, Integer limit);
+    MessagePageResponse olderMessages(UUID userId, String accessToken, UUID id, UUID before, Integer limit);
 
     ConversationSummaryResponse renameConversation(UUID userId, UUID id, String title);
 
     void deleteConversation(UUID userId, UUID id);
 
     /** Saves the message, then streams the reply as server-sent events. */
-    SseEmitter sendMessage(UUID userId, UUID conversationId, SendMessageRequest request);
+    SseEmitter sendMessage(UUID userId, String accessToken, UUID conversationId, SendMessageRequest request);
 
     /** The result of a tool that a command line client ran for the running reply {@code messageId}. */
     void submitToolResult(

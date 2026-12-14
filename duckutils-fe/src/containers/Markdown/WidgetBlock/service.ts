@@ -28,7 +28,7 @@ const BASE_STYLE = `
 :where(html){color-scheme:light;--fg:oklch(.145 0 0);--bg:oklch(1 0 0);--muted:oklch(.97 0 0);--line:oklch(.922 0 0);--ring:oklch(.708 0 0);color:var(--fg);background:transparent}
 :where(html[data-theme="dark"]){color-scheme:dark;--fg:oklch(.985 0 0);--bg:oklch(.145 0 0);--muted:oklch(.269 0 0);--line:oklch(1 0 0/15%);--ring:oklch(.556 0 0)}
 :where(*,*::before,*::after){box-sizing:border-box}
-:where(body){margin:0;padding:0;display:flow-root;font:13px/1.625 "JetBrains Mono Variable","JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+:where(body){margin:0;padding:0;display:flow-root;font:12px/1.625 "JetBrains Mono Variable","JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 :where(a){color:inherit}
 :where(button,input,select,textarea){font:inherit;color:inherit}
 :where(input[type="range"],input[type="checkbox"],input[type="radio"]){accent-color:var(--fg)}

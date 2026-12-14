@@ -18,7 +18,7 @@ export function ChatHeader({ title, onChooseArtifact }: ChatHeaderProps) {
   const { t } = useT();
   return (
     <div className="flex min-h-12 shrink-0 items-center justify-between gap-2 border-b px-4">
-      <h1 className="truncate text-sm font-medium">{title}</h1>
+      <h1 className="truncate text-title font-medium">{title}</h1>
       <div className="flex shrink-0 items-center gap-2">
         <Button variant="outline" onClick={onChooseArtifact}>
           <StackIcon aria-hidden />

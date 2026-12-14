@@ -206,6 +206,8 @@ class ChatRunService:
                         },
                     )
                 )
+            elif type_ == EventType.MEMORY:
+                events.put_nowait(("memory", fields))
             elif type_ == EventType.QUESTION:
                 events.put_nowait(
                     (

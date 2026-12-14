@@ -26,6 +26,7 @@ export const ModalId = {
   CONFIRM: "CONFIRM",
   IMPORT_CHATS: "IMPORT_CHATS",
   AVATAR_CROP: "AVATAR_CROP",
+  IMPORT_MEMORY: "IMPORT_MEMORY",
 } as const;
 
 export type ModalId = (typeof ModalId)[keyof typeof ModalId];
@@ -48,4 +49,5 @@ interface ModalPropsMap {
   [ModalId.CONFIRM]: ConfirmModalProps;
   [ModalId.IMPORT_CHATS]: Record<string, never>;
   [ModalId.AVATAR_CROP]: AvatarCropModalProps;
+  [ModalId.IMPORT_MEMORY]: Record<string, never>;
 }

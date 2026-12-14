@@ -6,6 +6,7 @@ import type { HashRoute } from "./models";
 export const HASH_ROUTES = {
   settings: {
     component: lazy<ComponentType>(() => import("@/containers/SettingsDialog")),
-    segments: [SETTINGS_SECTIONS],
+    // a section may have a view of its own: "#settings/memory/documents/<id>"
+    segments: [SETTINGS_SECTIONS, "any", "any"],
   },
 } satisfies Record<string, HashRoute>;

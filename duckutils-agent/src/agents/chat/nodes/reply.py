@@ -23,6 +23,8 @@ def reply(replies: CodeReplyService):
                 broker=broker,
                 config=config,
                 step_id=Node.REPLY.step.id,
+                memory=state.get("memory"),
+                run_id=state.get("run_id"),
             )
             return {
                 "finish_reason": finish_reason,
@@ -54,9 +56,12 @@ def reply(replies: CodeReplyService):
             step_id=Node.REPLY.step.id,
             run_id=state.get("run_id"),
             artifacts=state.get("artifacts"),
+            memory=state.get("memory"),
         )
         if answer is None:
-            async for item in replies.stream(state["messages"], state.get("model_id")):
+            async for item in replies.stream(
+                state["messages"], state.get("model_id"), memory=state.get("memory")
+            ):
                 if "text" in item:
                     draft.emit(EventType.TOKEN, step_id=Node.REPLY.step.id, text=item["text"])
                 else:
@@ -68,6 +73,7 @@ def reply(replies: CodeReplyService):
             state.get("model_id"),
             config=config,
             step_id=Node.REPLY.step.id,
+            memory=state.get("memory"),
         )
         return {
             "finish_reason": finish_reason,

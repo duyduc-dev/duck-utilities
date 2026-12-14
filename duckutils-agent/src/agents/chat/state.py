@@ -12,6 +12,7 @@ class ChatState(TypedDict, total=False):
     messages: list[dict]  # [{role, content}]
     model_id: str | None
     artifacts: dict | None  # the documents of the conversation, see ChatArtifacts
+    memory: dict | None  # the user's instructions and memory documents, see ChatMemory
 
     # Output
     finish_reason: str

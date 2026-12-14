@@ -1,5 +1,6 @@
 import type { ArtifactContext, ArtifactRef } from "@/api/artifacts/models";
 import type { JobStep, StepPages } from "@/api/jobs/models";
+import type { MemoryChange } from "@/api/memory/models";
 
 export interface ChatModel {
   id: string;
@@ -56,6 +57,16 @@ export interface ChatMessage {
   revised?: boolean;
   /** Set when the reply ended by asking the user to choose; the choice is the next message. */
   question?: ChatQuestion | null;
+  /** What this reply changed, or wants to change, in the account memory. Shown live; not saved. */
+  memory?: MemoryChange[];
+  /** The changes of this reply that still wait for the user; kept by the server. */
+  memorySuggestions?: MemoryChange[] | null;
+  /**
+   * Tokens of all model calls behind this reply (the input counts the system prompt, the history and the tool
+   * rounds). Only replies that were counted have them.
+   */
+  inputTokens?: number | null;
+  outputTokens?: number | null;
 }
 
 export interface Chat {
@@ -109,6 +120,7 @@ export type ChatEvent =
   | { type: "thinking"; text: string }
   | { type: "artifact"; artifact: ArtifactRef }
   | { type: "question"; question: string; options: string[] }
+  | ({ type: "memory" } & MemoryChange)
   | { type: "completed"; assistantMessage: ChatMessage }
   | { type: "title"; title: string }
   | { type: "error"; message: string };

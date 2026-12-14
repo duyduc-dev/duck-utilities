@@ -51,7 +51,12 @@
     "otherAdmin": "Bạn không thể đăng nhập thay một quản trị viên khác.",
     "googleNotConfigured": "Đăng nhập Google chưa được cấu hình.",
     "googleFailed": "Đăng nhập Google không thành công.",
-    "googleUnavailable": "Hiện chưa đăng nhập được bằng Google. Hãy thử lại."
+    "googleUnavailable": "Hiện chưa đăng nhập được bằng Google. Hãy thử lại.",
+    "memoryTitle": "Đã có bộ nhớ trùng tiêu đề",
+    "memoryFull": "Bộ nhớ đã đầy",
+    "memorySecret": "Không lưu mật khẩu, khóa, mã truy cập hay số thẻ",
+    "memoryExists": "Bộ nhớ này đã có",
+    "memoryAboutYouFull": "Các tài liệu về bạn chỉ được tối đa 8000 ký tự tổng cộng"
   },
   "failed": "Đã xảy ra lỗi.",
   "sessionEnded": "Phiên làm việc đã kết thúc. Hãy đăng nhập lại.",

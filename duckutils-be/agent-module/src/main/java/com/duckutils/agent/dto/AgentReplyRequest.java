@@ -6,7 +6,8 @@ import java.util.UUID;
 /**
  * What the agent needs for one reply. {@code runId} is the assistant message id; {@code modelId} is
  * null for the agent's default; {@code messages} ends with the new user message; {@code artifacts} are the
- * documents of the conversation; {@code clientTools} are the tools a command line client runs, empty for the web.
+ * documents of the conversation; {@code clientTools} are the tools a command line client runs, empty for the web;
+ * {@code memory} is null when none is to be used.
  */
 public record AgentReplyRequest(
         UUID userId,
@@ -14,7 +15,8 @@ public record AgentReplyRequest(
         String modelId,
         List<AgentChatMessage> messages,
         ReplyArtifacts artifacts,
-        List<String> clientTools
+        List<String> clientTools,
+        AgentMemory memory
 ) {
 
     public AgentReplyRequest(UUID userId, UUID runId, String modelId, List<AgentChatMessage> messages) {
@@ -29,5 +31,16 @@ public record AgentReplyRequest(
             ReplyArtifacts artifacts
     ) {
         this(userId, runId, modelId, messages, artifacts, List.of());
+    }
+
+    public AgentReplyRequest(
+            UUID userId,
+            UUID runId,
+            String modelId,
+            List<AgentChatMessage> messages,
+            ReplyArtifacts artifacts,
+            List<String> clientTools
+    ) {
+        this(userId, runId, modelId, messages, artifacts, clientTools, null);
     }
 }

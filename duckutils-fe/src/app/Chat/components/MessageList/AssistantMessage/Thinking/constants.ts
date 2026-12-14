@@ -14,6 +14,10 @@ export const KNOWN_TOOLS = [
   "ask_illustrator",
   "ask_expert",
   "review_answer",
+  "read_memory",
+  "save_memory",
+  "delete_memory",
+  "search_chats",
 ] as const;
 
 /** Shown beside the label of the tools that are other agents. */

@@ -17,7 +17,7 @@ import java.security.MessageDigest;
 
 /**
  * Lets the agent service read storage, upload files, send webhooks and make and read artifacts with the shared
- * X-API-Key header.
+ * X-API-Key header, and search past chats for a running reply.
  * Not a bean on purpose: it is only added to the security filter chain.
  */
 public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
@@ -28,6 +28,7 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
     private static final String UPLOAD_PATH = "/api/v1/storage/objects";
     private static final String WEBHOOK_PATH = "/api/v1/internal/webhooks";
     private static final String ARTIFACTS_PATH = "/api/v1/internal/artifacts";
+    private static final String CHAT_SEARCH_PATH = "/api/v1/internal/conversations/search";
 
     private final String apiKey;
 
@@ -42,7 +43,7 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
             @NonNull FilterChain filterChain
     ) throws ServletException, IOException {
 
-        // the agent may only read storage, upload files, send webhooks, and make, read and change artifacts
+        // the agent may only read storage, upload files, send webhooks, make, read and change artifacts, and search chats
         String path = request.getServletPath();
         boolean isRead = "GET".equals(request.getMethod()) && path.startsWith(ALLOWED_PREFIX);
         boolean isUpload = "POST".equals(request.getMethod()) && UPLOAD_PATH.equals(path);
@@ -59,8 +60,10 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
                         provided.getBytes(StandardCharsets.UTF_8),
                         apiKey.getBytes(StandardCharsets.UTF_8));
 
+        boolean isChatSearch = "GET".equals(request.getMethod()) && CHAT_SEARCH_PATH.equals(path);
+
         if (hasValidKey && (isRead || isUpload || isWebhook || isArtifactCreate || isArtifactRead
-                || isArtifactUpdate)) {
+                || isArtifactUpdate || isChatSearch)) {
             SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
                     "agent-service",
                     null,

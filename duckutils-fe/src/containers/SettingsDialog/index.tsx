@@ -14,7 +14,7 @@ export default function SettingsDialog() {
 
   // gone from the hash a moment before the outlet takes this away
   if (route?.name !== "settings") return null;
-  const [section = "account"] = route.segments;
+  const [section = "account", view, documentId] = route.segments;
 
   function handleSelect(next: SettingsSection) {
     void select("settings", next);
@@ -36,7 +36,12 @@ export default function SettingsDialog() {
         <header className="flex h-13 shrink-0 items-center border-b px-4">
           <DialogTitle className="text-base">{t("settings:title")}</DialogTitle>
         </header>
-        <SettingsBody section={section} onSelect={handleSelect} />
+        <SettingsBody
+          section={section}
+          view={view}
+          documentId={documentId}
+          onSelect={handleSelect}
+        />
       </DialogContent>
     </Dialog>
   );

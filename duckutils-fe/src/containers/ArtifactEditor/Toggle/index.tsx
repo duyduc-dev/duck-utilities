@@ -14,7 +14,7 @@ interface SummaryNode {
 const SUMMARY_SIZES = {
   1: "text-base font-semibold",
   2: "text-[15px] font-semibold",
-  3: "text-sm font-semibold",
+  3: "text-title font-semibold",
 } as const;
 
 /**

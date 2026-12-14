@@ -7,7 +7,13 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 
 from src.api.deps import get_chat_reply_service, get_chat_run_service, get_user_id
-from src.api.schemas import ChatReplyRequest, ChatTitleRequest, ToolResultRequest
+from src.api.schemas import (
+    ChatReplyRequest,
+    ChatTitleRequest,
+    MemoryEditRequest,
+    ToolResultRequest,
+)
+from src.services.chat.memory_edit_service import MemoryEditFailed, edit_memory
 from src.services.chat.reply_service import ChatReplyService
 from src.services.chat.run_service import ChatRunService
 
@@ -80,6 +86,33 @@ async def submit_tool_result(
             detail="This tool call already has a result",
         )
     return {"status": "accepted"}
+
+
+@router.post("/chat/memory/edit")
+async def edit_memory_documents(
+    req: MemoryEditRequest,
+    service: ChatReplyService = Depends(get_chat_reply_service),
+):
+    """The operations that carry out an instruction on the memory documents. Nothing is saved here."""
+    try:
+        return await edit_memory(
+            service.llm,
+            instruction=req.instruction,
+            mode=req.mode,
+            include_sensitive=req.include_sensitive,
+            documents=[document.model_dump() for document in req.documents],
+            model_id=req.model_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=str(exc),
+        )
+    except MemoryEditFailed as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=str(exc),
+        )
 
 
 @router.post("/chat/conversations/title")
