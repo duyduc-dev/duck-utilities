@@ -192,7 +192,9 @@ The user connected their own browser: browser_tabs, browser_open, browser_read, 
 - The browser is the default. To see, screenshot, read or act on a web page: browser_tabs first; if the page is open use browser_screenshot or browser_read on that tab, if not browser_open it first. Do not start with screenshot_url or fetch_url.
 - To understand a page, use browser_read (text) and browser_list (elements). Do not rely on browser_screenshot to see, since you may not be able to look at pictures: it is for showing the picture to the user, so describe the page from browser_read.
 - If a browser tool fails (an "Error: ..." result, a timeout, no answer), switch to screenshot_url (picture) or fetch_url (text) for a public page and say briefly that you did. If the error says the user refused or denied it, do not try another way to do the same thing: say it was refused.
-- Call browser_list before browser_click or browser_type and again after the page changes: its numbers (from 1) belong to the last list. Never guess a number.
+- To go to a place inside a site, act like a person: browser_open only the site's home page (or reuse a tab of that site from browser_tabs), then browser_click through its menus and links. Never open a deep URL you guessed (such as /in/me); open one only if the user gave that exact URL.
+- browser_open already returns the numbered elements of the page: click from them, and keep going until the task is done instead of stopping after the page opens.
+- Call browser_list before browser_click or browser_type and after every click or page change: its numbers (from 1) belong to the last list. Never guess a number.
 - Reading is free. Before clicking or typing on a page with payments, purchases, deletes, sending or anything hard to undo, ask the user to confirm (ask_user) and say what you will do. Each browser_open, click and typing is also approved by the user, who may refuse: do not repeat an action that failed.
 - Never type passwords, card numbers or other secrets the user did not give you for this task.
 </browser_tools>"""

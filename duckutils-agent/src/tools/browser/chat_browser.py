@@ -10,6 +10,7 @@ A tool never raises: a timeout or a refusal comes back as an "Error: ..." string
 import base64
 import binascii
 import re
+import time
 import uuid
 from collections.abc import Callable
 from urllib.parse import urlsplit
@@ -17,8 +18,14 @@ from urllib.parse import urlsplit
 from langchain_core.tools import BaseTool
 from pydantic import BaseModel, Field
 
+from src.core.logging import get_logger
 from src.services.chat.browser_requests import BrowserError, BrowserSession
 from src.services.file_content_service import FileContentService
+
+logger = get_logger(__name__)
+
+_LOG_TEXT_CHARACTERS = 80
+_LOG_ERROR_CHARACTERS = 400
 
 # the bucket of the backend's chat attachments (ConversationAttachmentService.BUCKET)
 _CHAT_BUCKET = "chat-attachments"
@@ -87,6 +94,8 @@ class BrowserTool(BaseTool):
                 )
             arguments["index"] = shown_index - 1
 
+        started = time.monotonic()
+        error = ""
         try:
             result = await self.session.call(
                 self.action,
@@ -94,9 +103,30 @@ class BrowserTool(BaseTool):
                 tab_id=tab_id,
                 **arguments,
             )
-            return await self.describe(result, tab_id=tab_id, **{**arguments, "index": shown_index})
+            output = await self.describe(
+                result, tab_id=tab_id, **{**arguments, "index": shown_index}
+            )
+            # a result that describes a failure ("Error: ...") counts as failed
+            if isinstance(output, str) and output.startswith("Error:"):
+                error = output
+            return output
         except BrowserError as exc:
-            return f"Error: {exc}."
+            error = f"Error: {exc}."
+            return error
+        finally:
+            # never the page text or a picture: only what was asked and how it ended
+            text = arguments.get("text")
+            logger.debug(
+                "browser_call",
+                tool=self.name,
+                url=arguments.get("url"),
+                index=shown_index,
+                text=text[:_LOG_TEXT_CHARACTERS] if text else None,
+                tab_id=tab_id,
+                ok=not error,
+                error=error[:_LOG_ERROR_CHARACTERS] or None,
+                elapsed_ms=round((time.monotonic() - started) * 1000),
+            )
 
     async def describe(self, result: dict, **arguments) -> str:
         raise NotImplementedError
@@ -137,6 +167,14 @@ class BrowserReadTool(BrowserTool):
         return text
 
 
+def numbered_elements(elements: list[dict]) -> str:
+    """The elements as the model reads them: 'N. tag: label', counted from 1."""
+    return "\n".join(
+        f"{number}. {element.get('tag')}: {element.get('label')}"
+        for number, element in enumerate(elements, start=1)
+    )
+
+
 class BrowserListTool(BrowserTool):
     name: str = "browser_list"
     description: str = "List the elements of a tab you can click or type into, numbered ('1. button: Search'). Call it before browser_click or browser_type and after the page changes: numbers belong to the last list."
@@ -147,10 +185,7 @@ class BrowserListTool(BrowserTool):
         elements = result.get("elements") or []
         if not elements:
             return "The page has no element to click or type into."
-        return "\n".join(
-            f"{number}. {element.get('tag')}: {element.get('label')}"
-            for number, element in enumerate(elements, start=1)
-        )
+        return numbered_elements(elements)
 
 
 class BrowserClickTool(BrowserTool):
@@ -179,7 +214,7 @@ class BrowserTypeTool(BrowserTool):
 
 class BrowserOpenTool(BrowserTool):
     name: str = "browser_open"
-    description: str = "Open a web page in a new tab of the user's own browser; it becomes the current tab. The user approves it, so it can take a while."
+    description: str = "Open a web page in a new tab of the user's own browser; it becomes the current tab. For a place inside a site, open the home page and click through, not a guessed deep link. The user approves it, so it can take a while."
     args_schema: type[BaseModel] = OpenInput
     action: str = "open"
     timeout_seconds: int = ACT_TIMEOUT_SECONDS
@@ -196,7 +231,18 @@ class BrowserOpenTool(BrowserTool):
         tab = result.get("tab") or {}
         if not tab:
             return f"Opened {url}."
-        return f"Opened {tab.get('title') or '(no title)'} ({tab.get('url') or url}) as tab {tab.get('id')}"
+        opened = f"Opened {tab.get('title') or '(no title)'} ({tab.get('url') or url}) as tab {tab.get('id')}"
+
+        # the model gets the page right away: a model that has to ask for it can stall here
+        try:
+            listing = await self.session.call("list", READ_TIMEOUT_SECONDS, tab_id=tab.get("id"))
+        except BrowserError:
+            return f"{opened}. Call browser_list to see the page."
+
+        elements = listing.get("elements") or []
+        if not elements:
+            return f"{opened}. The page shows no element yet: call browser_read or browser_list again."
+        return f"{opened}. Elements of the page (use these numbers with browser_click, no need to call browser_list first):\n{numbered_elements(elements)}"
 
 
 class BrowserScreenshotTool(BrowserTool):

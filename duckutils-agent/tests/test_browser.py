@@ -600,11 +600,52 @@ def test_the_open_tool_sends_the_url_and_names_the_new_tab():
 
     result = run_tool(tool, url="https://www.youtube.com/")
 
-    assert result == "Opened YouTube (https://www.youtube.com/) as tab 12"
+    assert result.startswith("Opened YouTube (https://www.youtube.com/) as tab 12")
     assert browser.events[0]["action"] == "open"
     assert browser.events[0]["url"] == "https://www.youtube.com/"
     assert "tab_id" not in browser.events[0]  # the extension makes the new tab the default
     assert tool.metadata["timeout_seconds"] == 190  # the user approves it, like click and type
+
+
+def test_the_open_tool_gives_the_elements_of_the_page_it_opened():
+    def respond(fields):
+        tab = {"id": 12, "title": "LinkedIn", "url": "https://www.linkedin.com/feed/"}
+        if fields["action"] == "list":
+            return {
+                "ok": True,
+                "tab": tab,
+                "elements": [
+                    {"tag": "button", "label": "Me"},
+                    {"tag": "a", "label": "Jobs"},
+                ],
+            }
+        return {"ok": True, "tab": tab}
+
+    browser = FakeBrowser(respond)
+
+    result = run_tool(
+        BrowserOpenTool(session=browser.session()),
+        url="https://www.linkedin.com/",
+    )
+
+    assert "1. button: Me" in result
+    assert "2. a: Jobs" in result
+    assert [event["action"] for event in browser.events] == ["open", "list"]
+    assert browser.events[1]["tab_id"] == 12  # the list is of the new tab, not of the old default
+
+
+def test_the_open_tool_still_succeeds_when_the_page_cannot_be_listed():
+    def respond(fields):
+        if fields["action"] == "list":
+            return {"ok": False, "error": "the page is not ready"}
+        return {"ok": True, "tab": {"id": 12, "title": "Slow", "url": "https://slow.example/"}}
+
+    browser = FakeBrowser(respond)
+
+    result = run_tool(BrowserOpenTool(session=browser.session()), url="https://slow.example/")
+
+    assert result.startswith("Opened Slow (https://slow.example/) as tab 12")
+    assert "browser_list" in result
 
 
 @pytest.mark.parametrize(
@@ -661,6 +702,9 @@ def test_the_connected_prompt_makes_the_browser_the_default_with_a_public_fallba
     assert "refused" in BROWSER_RULES  # no other way round a refusal
     assert "ask the user to confirm" in BROWSER_RULES  # the click and type rules stay
     assert "browser_list before browser_click" in BROWSER_RULES
+    assert "home page" in BROWSER_RULES  # open the home page and click, no guessed deep link
+    assert "deep URL" in BROWSER_RULES
+    assert "every click" in BROWSER_RULES
 
 
 def run_prompt(monkeypatch, *, connected, settings):
@@ -722,3 +766,26 @@ def test_the_browser_tools_are_off_unless_the_setting_turns_them_on(monkeypatch)
     assert model.tools == ["calculator"]
     system = str(model.seen[0].content)
     assert "<browser_tools>" not in system and "<browser_not_connected>" not in system
+
+
+def test_every_browser_call_is_logged_with_its_error_and_no_page_text(capsys):
+    from structlog.testing import capture_logs
+
+    def respond(fields):
+        if fields["action"] == "click":
+            return {"ok": False, "error": "blocked by the extension"}
+        return {"ok": True, "tab": {"id": 3, "title": "Home", "url": "https://a.example/"}, "text": "SECRET PAGE"}
+
+    browser = FakeBrowser(respond)
+
+    with capture_logs() as logs:
+        run_tool(BrowserOpenTool(session=browser.session()), url="https://a.example/")
+        run_tool(BrowserClickTool(session=browser.session()), index=2)
+
+    calls = [log for log in logs if log["event"] == "browser_call"]
+    assert [(c["tool"], c["ok"]) for c in calls] == [("browser_open", True), ("browser_click", False)]
+    assert calls[0]["url"] == "https://a.example/"
+    assert calls[1]["index"] == 2
+    assert calls[1]["error"] == "Error: blocked by the extension."
+    assert "elapsed_ms" in calls[1]
+    assert "SECRET PAGE" not in str(calls)
