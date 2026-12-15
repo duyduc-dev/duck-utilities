@@ -4,6 +4,7 @@ import com.duckutils.agent.dto.ImportConversationsRequest;
 import com.duckutils.agent.dto.ImportConversationsResponse;
 import com.duckutils.agent.dto.AttachmentDownload;
 import com.duckutils.agent.dto.AttachmentResponse;
+import com.duckutils.agent.dto.BrowserResultRequest;
 import com.duckutils.agent.dto.ClientToolResultRequest;
 import com.duckutils.agent.dto.ConversationPageResponse;
 import com.duckutils.agent.dto.ConversationResponse;
@@ -45,6 +46,14 @@ public interface ConversationFacade {
             UUID conversationId,
             UUID messageId,
             ClientToolResultRequest result
+    );
+
+    /** The result of a browser action that the Duck extension ran for the running reply {@code messageId}. */
+    void submitBrowserResult(
+            UUID userId,
+            UUID conversationId,
+            UUID messageId,
+            BrowserResultRequest result
     );
 
     AttachmentResponse uploadAttachment(UUID userId, MultipartFile file) throws IOException;

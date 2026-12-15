@@ -730,6 +730,34 @@ class ConversationReplyServiceImplTest {
     }
 
     @Test
+    void browserConnectedGoesToTheAgentRequest() {
+        ownConversationWith(List.of());
+
+        assertThat(service.prepare(userId, conversationId, "hi", null, List.of(), null, null, true)
+                .request().browserConnected()).isTrue();
+        assertThat(service.prepare(userId, conversationId, "hi", null).request().browserConnected()).isFalse();
+    }
+
+    @Test
+    void theResultOfABrowserActionGoesOnlyToTheRunningReplyOfTheUser() {
+        ownConversationWith(List.of());
+        AgentConversationMessage running = message(MessageRole.ASSISTANT, MessageStatus.RUNNING, "");
+        AgentConversationMessage finished = message(MessageRole.ASSISTANT, MessageStatus.COMPLETED, "a");
+        when(messages.findById(running.getId())).thenReturn(Optional.of(running));
+        when(messages.findById(finished.getId())).thenReturn(Optional.of(finished));
+        var result = new com.duckutils.agent.dto.BrowserResultRequest("b1", true, null, null, null, "text", null, null);
+
+        service.submitBrowserResult(userId, conversationId, running.getId(), result);
+
+        verify(agent).submitBrowserResult(userId, running.getId(), result);
+        assertThatThrownBy(() -> service.submitBrowserResult(UUID.randomUUID(), conversationId, running.getId(), result))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.submitBrowserResult(userId, conversationId, finished.getId(), result))
+                .isInstanceOf(ApiException.class);
+        verify(agent, never()).submitBrowserResult(eq(finished.getId()), any(), any());
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void theLastInputAndOutputCountsAreSavedAndSentWithTheCompletedReply() {
         ownConversationWith(List.of());

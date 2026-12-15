@@ -53,6 +53,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -128,7 +129,7 @@ class SseSecurityTest {
 
     @Test
     void anErrorBeforeTheStreamKeepsItsStatusAndMessage() throws Exception {
-        when(replyService.prepare(any(), any(), any(), any(), any(), any(), any()))
+        when(replyService.prepare(any(), any(), any(), any(), any(), any(), any(), anyBoolean()))
                 .thenThrow(new ApiException(ResponseStatus.CONFLICT, "A reply is already being written"));
 
         HttpResponse<String> response = send("good");
@@ -139,7 +140,7 @@ class SseSecurityTest {
 
     @Test
     void anUnexpectedErrorBeforeTheStreamIsNotTurnedIntoA401() throws Exception {
-        when(replyService.prepare(any(), any(), any(), any(), any(), any(), any()))
+        when(replyService.prepare(any(), any(), any(), any(), any(), any(), any(), anyBoolean()))
                 .thenThrow(new AssertionError("boom"));
 
         HttpResponse<String> response = send("good");
@@ -151,7 +152,7 @@ class SseSecurityTest {
     void aStreamThatTimesOutJustEnds() throws Exception {
         PreparedReply reply = new PreparedReply(userId, UUID.randomUUID(), null, UUID.randomUUID(),
                 new AgentReplyRequest(userId, UUID.randomUUID(), null, List.of()), false);
-        when(replyService.prepare(any(), any(), any(), any(), any(), any(), any())).thenReturn(reply);
+        when(replyService.prepare(any(), any(), any(), any(), any(), any(), any(), anyBoolean())).thenReturn(reply);
         doAnswer(call -> {
             ReplyEventSink sink = call.getArgument(1);
             sink.send("delta", Map.of("text", "half"));
@@ -168,7 +169,7 @@ class SseSecurityTest {
     void aTokenThatExpiresDuringTheStreamDoesNotCutIt() throws Exception {
         PreparedReply reply = new PreparedReply(userId, UUID.randomUUID(), null, UUID.randomUUID(),
                 new AgentReplyRequest(userId, UUID.randomUUID(), null, List.of()), false);
-        when(replyService.prepare(any(), any(), any(), any(), any(), any(), any())).thenReturn(reply);
+        when(replyService.prepare(any(), any(), any(), any(), any(), any(), any(), anyBoolean())).thenReturn(reply);
         doAnswer(call -> {
             ReplyEventSink sink = call.getArgument(1);
             new Thread(() -> {

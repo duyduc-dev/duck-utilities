@@ -401,4 +401,51 @@ class AgentConversationClientTest {
             });
         });
     }
+
+    // browser
+
+    @Test
+    void theBrowserRequestsOfTheAgentReachTheFrontendUnchanged() {
+        String body = sse(
+                event("browser_request", "{\"id\":\"b1\",\"action\":\"click\",\"tabId\":7,\"index\":0}"),
+                event("completed", "{}"));
+
+        assertThat(eventsOf(reply(null), body))
+                .containsExactly("browser_request{id=b1, action=click, tabId=7, index=0}");
+    }
+
+    @Test
+    void browserConnectedGoesToTheAgentOnlyWhenTrue() {
+        var connected = new AgentReplyRequest(userId, UUID.randomUUID(), null,
+                List.of(new AgentChatMessage(MessageRole.USER, "hi")),
+                com.duckutils.agent.dto.ReplyArtifacts.NONE, List.of(), null, true);
+
+        assertThat(AgentConversationClient.replyBody(connected)).containsEntry("browser_connected", true);
+        assertThat(AgentConversationClient.replyBody(reply(null))).doesNotContainKey("browser_connected");
+    }
+
+    @Test
+    void sendsABrowserResultToTheAgentAsTheUser() {
+        UUID runId = UUID.randomUUID();
+
+        client(HttpStatus.NO_CONTENT, MediaType.APPLICATION_JSON, "")
+                .submitBrowserResult(userId, runId,
+                        new com.duckutils.agent.dto.BrowserResultRequest("b1", true, null, null, "AAAA", null, null, null));
+
+        ClientRequest sent = requests.get(0);
+        assertThat(sent.url().getPath()).isEqualTo("/api/v1/chat/browser-result");
+        assertThat(sent.headers().getFirst("X-User-Id")).isEqualTo(userId.toString());
+    }
+
+    @Test
+    void aRefusedBrowserResultKeepsItsMeaning() {
+        var result = new com.duckutils.agent.dto.BrowserResultRequest("b1", false, "no", null, null, null, null, null);
+
+        assertThatThrownBy(() -> client(HttpStatus.NOT_FOUND, MediaType.APPLICATION_JSON, "{}")
+                .submitBrowserResult(userId, UUID.randomUUID(), result))
+                .isInstanceOf(com.duckutils.common.exceptions.ResourceNotFoundException.class);
+        assertThatThrownBy(() -> client(HttpStatus.INTERNAL_SERVER_ERROR, MediaType.APPLICATION_JSON, "{}")
+                .submitBrowserResult(userId, UUID.randomUUID(), result))
+                .isInstanceOf(com.duckutils.common.exceptions.ApiException.class);
+    }
 }

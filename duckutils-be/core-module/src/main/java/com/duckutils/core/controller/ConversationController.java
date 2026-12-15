@@ -1,6 +1,7 @@
 package com.duckutils.core.controller;
 
 import com.duckutils.agent.dto.AttachmentResponse;
+import com.duckutils.agent.dto.BrowserResultRequest;
 import com.duckutils.agent.dto.ClientToolResultRequest;
 import com.duckutils.agent.dto.ConversationPageResponse;
 import com.duckutils.agent.dto.ConversationResponse;
@@ -130,6 +131,17 @@ public class ConversationController {
             @PathVariable UUID messageId,
             @Valid @RequestBody ClientToolResultRequest request) {
         conversationFacade.submitToolResult(user.getId(), id, messageId, request);
+        return ResponseDto.success(null);
+    }
+
+    /** The Duck extension gives the result of a {@code browser_request} of the reply {@code messageId}. */
+    @PostMapping("/conversations/{id}/messages/{messageId}/browser-result")
+    public ResponseDto<Void> submitBrowserResult(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @PathVariable UUID id,
+            @PathVariable UUID messageId,
+            @Valid @RequestBody BrowserResultRequest request) {
+        conversationFacade.submitBrowserResult(user.getId(), id, messageId, request);
         return ResponseDto.success(null);
     }
 

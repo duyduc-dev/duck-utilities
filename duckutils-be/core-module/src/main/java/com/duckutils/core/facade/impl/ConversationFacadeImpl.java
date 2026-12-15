@@ -2,6 +2,7 @@ package com.duckutils.core.facade.impl;
 
 import com.duckutils.agent.dto.AttachmentDownload;
 import com.duckutils.agent.dto.AttachmentResponse;
+import com.duckutils.agent.dto.BrowserResultRequest;
 import com.duckutils.agent.dto.ClientToolResultRequest;
 import com.duckutils.agent.dto.ConversationMessageResponse;
 import com.duckutils.agent.dto.ConversationPageResponse;
@@ -106,7 +107,8 @@ public class ConversationFacadeImpl implements ConversationFacade {
         // Errors here (not found, a reply already running) are plain HTTP errors, before any stream
         PreparedReply reply = replyService.prepare(
                 userId, conversationId, request.content(), request.modelId(), request.attachmentIds(),
-                request.artifactContext(), request.clientTools());
+                request.artifactContext(), request.clientTools(),
+                Boolean.TRUE.equals(request.browserConnected()));
         boolean isCommandLine = !reply.request().clientTools().isEmpty();
         SseEmitter emitter = new SseEmitter(isCommandLine ? COMMAND_LINE_STREAM_TIMEOUT_MS : streamTimeout.toMillis());
         // the stream just ends; without this a timeout is an error, answered with an error body
@@ -138,6 +140,16 @@ public class ConversationFacadeImpl implements ConversationFacade {
             ClientToolResultRequest result
     ) {
         replyService.submitToolResult(userId, conversationId, messageId, result);
+    }
+
+    @Override
+    public void submitBrowserResult(
+            UUID userId,
+            UUID conversationId,
+            UUID messageId,
+            BrowserResultRequest result
+    ) {
+        replyService.submitBrowserResult(userId, conversationId, messageId, result);
     }
 
     @Override

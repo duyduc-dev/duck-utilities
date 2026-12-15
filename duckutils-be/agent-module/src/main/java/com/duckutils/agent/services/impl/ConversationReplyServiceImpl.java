@@ -10,6 +10,7 @@ import com.duckutils.agent.dto.AttachmentResponse;
 import com.duckutils.agent.dto.AttachmentView;
 import com.duckutils.agent.dto.AgentReplyRequest;
 import com.duckutils.agent.dto.ArtifactContextRequest;
+import com.duckutils.agent.dto.BrowserResultRequest;
 import com.duckutils.agent.dto.ClientToolResultRequest;
 import com.duckutils.agent.dto.ConversationMessageResponse;
 import com.duckutils.agent.dto.PreparedReply;
@@ -108,7 +109,8 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
             String modelId,
             List<UUID> attachmentIds,
             ArtifactContextRequest artifactContext,
-            List<String> clientTools
+            List<String> clientTools,
+            boolean browserConnected
     ) {
         String model = modelId == null || modelId.isBlank() ? null : modelId.trim();
         List<String> tools = clientTools == null ? List.of() : clientTools.stream().distinct().toList();
@@ -117,7 +119,8 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
         try {
             PreparedReply reply = transaction.execute(status ->
                     save(
-                    userId, conversationId, content, model, attachmentIds, artifactContext, tools));
+                    userId, conversationId, content, model, attachmentIds, artifactContext, tools,
+                    browserConnected));
             events.changed(userId, conversationId);
             return reply;
         } catch (DataIntegrityViolationException e) {
@@ -133,7 +136,8 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
             String modelId,
             List<UUID> attachmentIds,
             ArtifactContextRequest artifactContext,
-            List<String> clientTools
+            List<String> clientTools,
+            boolean browserConnected
     ) {
         AgentConversation conversation = conversations.findByIdAndUserId(conversationId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Conversation not found"));
@@ -182,7 +186,8 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
                 conversationId,
                 ConversationMessageResponse.from(user, linked.stream().map(AttachmentView::info).toList()),
                 reply.getId(),
-                new AgentReplyRequest(userId, reply.getId(), modelId, history, replyArtifacts, clientTools, memory),
+                new AgentReplyRequest(userId, reply.getId(), modelId, history, replyArtifacts, clientTools, memory,
+                        browserConnected),
                 earlier.isEmpty());
     }
 
@@ -235,6 +240,27 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
 
         // the run id of the agent is the id of the reply; the user comes from the login, never from the body
         agent.submitToolResult(userId, messageId, result);
+    }
+
+    @Override
+    public void submitBrowserResult(
+            UUID userId,
+            UUID conversationId,
+            UUID messageId,
+            BrowserResultRequest result
+    ) {
+        conversations.findByIdAndUserId(conversationId, userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Conversation not found"));
+        AgentConversationMessage reply = messages.findById(messageId)
+                .filter(message -> message.getAgentConversationId().equals(conversationId))
+                .filter(message -> message.getRole() == MessageRole.ASSISTANT)
+                .orElseThrow(() -> new ResourceNotFoundException("Message not found"));
+        if (reply.getStatus() != MessageStatus.RUNNING) {
+            throw new ApiException(ResponseStatus.CONFLICT, "The reply is no longer running");
+        }
+
+        // the run id of the agent is the id of the reply; the user comes from the login, never from the body
+        agent.submitBrowserResult(userId, messageId, result);
     }
 
     @Override

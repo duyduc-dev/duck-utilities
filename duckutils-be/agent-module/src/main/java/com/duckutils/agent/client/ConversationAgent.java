@@ -2,6 +2,7 @@ package com.duckutils.agent.client;
 
 import com.duckutils.agent.dto.AgentMemory;
 import com.duckutils.agent.dto.AgentReplyRequest;
+import com.duckutils.agent.dto.BrowserResultRequest;
 import com.duckutils.agent.dto.ClientToolResultRequest;
 import com.duckutils.agent.dto.MemoryEditResult;
 import com.duckutils.agent.dto.ModelResponse;
@@ -47,6 +48,12 @@ public interface ConversationAgent {
      * not waiting for this call from this user, and with a conflict when the call already has a result.
      */
     void submitToolResult(UUID userId, UUID runId, ClientToolResultRequest result);
+
+    /**
+     * Gives the running reply {@code runId} the result of a {@code browser_request}. Fails with "not found" when the
+     * agent is not waiting for this request from this user, or the request already has a result.
+     */
+    void submitBrowserResult(UUID userId, UUID runId, BrowserResultRequest result);
 
     /**
      * Asks which changes of the memory documents {@code instruction} calls for; {@code mode} is edit or import.

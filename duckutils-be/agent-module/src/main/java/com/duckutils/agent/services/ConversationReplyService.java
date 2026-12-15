@@ -1,6 +1,7 @@
 package com.duckutils.agent.services;
 
 import com.duckutils.agent.dto.ArtifactContextRequest;
+import com.duckutils.agent.dto.BrowserResultRequest;
 import com.duckutils.agent.dto.ClientToolResultRequest;
 import com.duckutils.agent.dto.PreparedReply;
 import com.duckutils.agent.dto.ReplyEventSink;
@@ -49,7 +50,7 @@ public interface ConversationReplyService {
     /**
      * As above, and {@code clientTools}, when not empty, are tools that a command line client runs for this reply.
      */
-    PreparedReply prepare(
+    default PreparedReply prepare(
             UUID userId,
             UUID conversationId,
             String content,
@@ -57,6 +58,22 @@ public interface ConversationReplyService {
             List<UUID> attachmentIds,
             ArtifactContextRequest artifactContext,
             List<String> clientTools
+    ) {
+        return prepare(userId, conversationId, content, modelId, attachmentIds, artifactContext, clientTools, false);
+    }
+
+    /**
+     * As above, and {@code browserConnected} says the user's Duck extension can run browser actions for this reply.
+     */
+    PreparedReply prepare(
+            UUID userId,
+            UUID conversationId,
+            String content,
+            String modelId,
+            List<UUID> attachmentIds,
+            ArtifactContextRequest artifactContext,
+            List<String> clientTools,
+            boolean browserConnected
     );
 
     /**
@@ -69,6 +86,16 @@ public interface ConversationReplyService {
             UUID conversationId,
             UUID messageId,
             ClientToolResultRequest result
+    );
+
+    /**
+     * Passes the result of a browser action to the reply that waits for it. Fails like {@link #submitToolResult}.
+     */
+    void submitBrowserResult(
+            UUID userId,
+            UUID conversationId,
+            UUID messageId,
+            BrowserResultRequest result
     );
 
     /**

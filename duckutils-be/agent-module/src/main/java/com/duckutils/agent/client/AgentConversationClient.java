@@ -6,6 +6,7 @@ import com.duckutils.agent.dto.AgentMemory;
 import com.duckutils.agent.dto.AgentReplyRequest;
 import com.duckutils.agent.dto.MemoryDocument;
 import com.duckutils.agent.dto.MemoryEditResult;
+import com.duckutils.agent.dto.BrowserResultRequest;
 import com.duckutils.agent.dto.ClientToolResultRequest;
 import com.duckutils.agent.dto.ModelResponse;
 import com.duckutils.agent.dto.ReplyArtifact;
@@ -163,6 +164,53 @@ public class AgentConversationClient implements ConversationAgent {
         }
     }
 
+    @Override
+    public void submitBrowserResult(UUID userId, UUID runId, BrowserResultRequest result) {
+        // the agent rejects unknown fields and takes a missing one as not set, so only what is set is sent
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("run_id", runId.toString());
+        body.put("id", result.id());
+        body.put("ok", result.ok());
+        if (result.error() != null) {
+            body.put("error", result.error());
+        }
+        if (result.tab() != null) {
+            body.put("tab", result.tab());
+        }
+        if (result.image() != null) {
+            body.put("image", result.image());
+        }
+        if (result.text() != null) {
+            body.put("text", result.text());
+        }
+        if (result.elements() != null) {
+            body.put("elements", result.elements());
+        }
+        if (result.tabs() != null) {
+            body.put("tabs", result.tabs());
+        }
+
+        try {
+            agentWebClient.post()
+                    .uri("/chat/browser-result")
+                    .header(USER_HEADER, userId.toString())
+                    .bodyValue(body)
+                    .retrieve()
+                    .toBodilessEntity()
+                    .block(SHORT_TIMEOUT);
+        } catch (WebClientResponseException e) {
+            // the status only: the answer of the agent may quote the page
+            log.warn("The agent refused a browser result of the reply {}: {}", runId, e.getStatusCode());
+            throw switch (e.getStatusCode().value()) {
+                case 404 -> new ResourceNotFoundException("Browser request not found");
+                default -> new ApiException(ResponseStatus.EXTERNAL_SERVICE_ERROR, "The agent service did not take the result");
+            };
+        } catch (RuntimeException e) {
+            log.warn("A browser result of the reply {} was not sent: {}", runId, e.getMessage());
+            throw new ApiException(ResponseStatus.EXTERNAL_SERVICE_ERROR, "The agent service did not take the result");
+        }
+    }
+
     private void handle(
             ServerSentEvent<String> event,
             List<String> clientTools,
@@ -192,7 +240,7 @@ public class AgentConversationClient implements ConversationAgent {
                     onToolEvent.accept(ReplyEventSink.REVISED, Map.of("text", text));
                 }
             }
-            case "tool_call", "tool_result", "tool_step", "file", "artifact", "question", "thinking", "usage", "memory" -> onToolEvent.accept(
+            case "tool_call", "browser_request", "tool_result", "tool_step", "file", "artifact", "question", "thinking", "usage", "memory" -> onToolEvent.accept(
                     name, json.convertValue(parse(event.data()), new TypeReference<Map<String, Object>>() {
                     }));
             case "client_tool_call" -> {
@@ -254,6 +302,9 @@ public class AgentConversationClient implements ConversationAgent {
         }
         if (request.memory() != null) {
             body.put("memory", memoryBody(request.memory()));
+        }
+        if (request.browserConnected()) {
+            body.put("browser_connected", true); // the agent rejects unknown fields, so only when true
         }
         return body;
     }

@@ -138,6 +138,44 @@ class ConversationControllerTest {
     }
 
     @Test
+    void takesBrowserResultsAndTheBrowserConnectedFlag() throws Exception {
+        UUID userId = UUID.randomUUID();
+        UUID conversationId = UUID.randomUUID();
+        UUID messageId = UUID.randomUUID();
+        AuthenticatedUser user = new AuthenticatedUser(userId, "test@example.invalid", "unused", true, List.of());
+        ConversationFacade facade = mock(ConversationFacade.class);
+        MockMvc mvc = mvc(facade, user);
+        String path = "/api/v1/conversations/{id}/messages/{messageId}/browser-result";
+
+        mvc.perform(post(path, conversationId, messageId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"id\":\"b1\",\"ok\":true,\"text\":\"hello\",\"tabs\":[{\"id\":1}]}"))
+                .andExpect(status().isOk());
+        verify(facade).submitBrowserResult(userId, conversationId, messageId,
+                new com.duckutils.agent.dto.BrowserResultRequest(
+                        "b1", true, null, null, null, "hello", null, List.of(java.util.Map.of("id", 1))));
+
+        // a screenshot of a few MB is taken
+        mvc.perform(post(path, conversationId, messageId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"id\":\"b2\",\"ok\":true,\"image\":\"" + "A".repeat(5_000_000) + "\"}"))
+                .andExpect(status().isOk());
+
+        // no id is refused
+        mvc.perform(post(path, conversationId, messageId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ok\":true}"))
+                .andExpect(status().isBadRequest());
+
+        // the flag is read from the message request
+        mvc.perform(post("/api/v1/conversations/{id}/messages", conversationId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\":\"hi\",\"browserConnected\":true}"));
+        verify(facade).sendMessage(userId, conversationId,
+                new com.duckutils.agent.dto.SendMessageRequest("hi", null, null, null, null, true));
+    }
+
+    @Test
     void importsChatsAndWritesTheAgreedJson() throws Exception {
         UUID userId = UUID.randomUUID();
         UUID created = UUID.randomUUID();
