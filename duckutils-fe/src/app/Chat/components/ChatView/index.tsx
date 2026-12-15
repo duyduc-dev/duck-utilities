@@ -12,6 +12,7 @@ import type { History, ModelChoice, PanelFile, SendInput } from "@/app/Chat/mode
 import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetTitle } from "@/components/Sheet";
 import type { AssistantEdit } from "@/containers/ArtifactView/models";
+import type { BrowserConnection } from "@/hooks/useBrowserConnection";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { ChatBody } from "./ChatBody";
@@ -43,6 +44,7 @@ interface ChatViewProps {
   assistantEdit: AssistantEdit | null;
   onAssistantEditDone: () => void;
   choice: ModelChoice;
+  browser: BrowserConnection;
   onSend: (input: SendInput) => void;
   /** A message a widget of the latest reply sends for the user. */
   onWidgetSend: (text: string) => void;
@@ -70,6 +72,7 @@ export function ChatView({
   assistantEdit,
   onAssistantEditDone,
   choice,
+  browser,
   onSend,
   onWidgetSend,
   onStop,
@@ -217,6 +220,7 @@ export function ChatView({
                   focus={focus}
                   onDropFocus={onDropFocus}
                   choice={choice}
+                  browser={browser}
                   tall={isEmpty}
                   onSend={onSend}
                   onStop={onStop}

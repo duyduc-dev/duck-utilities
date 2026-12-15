@@ -19,6 +19,13 @@ export const KNOWN_TOOLS: KnownTool[] = [
   "save_memory",
   "delete_memory",
   "search_chats",
+  "browser_tabs",
+  "browser_screenshot",
+  "browser_read",
+  "browser_list",
+  "browser_click",
+  "browser_type",
+  "browser_open",
 ];
 
 /** Shown beside the label of the tools that are other agents. */

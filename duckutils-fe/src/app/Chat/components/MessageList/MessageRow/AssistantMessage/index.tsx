@@ -3,8 +3,10 @@ import type { PanelFile } from "@/app/Chat/models";
 import { FileChip } from "@/app/Chat/components/MessageList/UserMessage/AttachmentGrid";
 import { Markdown } from "@/containers/Markdown";
 import { hasOpenWidget } from "@/containers/Markdown/service";
+import { useBrowserApprovals } from "@/hooks/useBrowserApprovals";
 import { isWriting } from "@/utilities/chat";
 import { ArtifactCard } from "./ArtifactCard";
+import { BrowserApproval } from "./BrowserApproval";
 import { GeneratedImage } from "./GeneratedImage";
 import { MemoryChanges } from "@/containers/MemoryChanges";
 import { changesOf } from "@/containers/MemoryChanges/service";
@@ -65,6 +67,11 @@ export function AssistantMessage({
   const images = message.attachments.filter((attachment) => attachment.kind === "image");
   const files = message.attachments.filter((attachment) => attachment.kind === "file");
 
+  // the clicks and typing of this reply that wait for the user
+  const approvals = useBrowserApprovals((state) => state.approvals).filter(
+    (approval) => approval.messageId === message.id,
+  );
+
   const memory = changesOf(message.memory, message.memorySuggestions ?? undefined);
 
   function handleRetry() {
@@ -93,6 +100,9 @@ export function AssistantMessage({
             {message.content}
           </Markdown>
         ) : null}
+        {approvals.map((approval) => (
+          <BrowserApproval key={approval.id} approval={approval} />
+        ))}
         <ReviewStatus reviewing={reviewing} adjusted={!!message.revised} />
         {message.question && !streaming ? (
           <QuestionCard

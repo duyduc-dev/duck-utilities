@@ -10,6 +10,7 @@ import { sayError, UserError } from "@/utilities/errorText";
 import { flushArtifact } from "@/utilities/artifactSessions";
 import type { AssistantEdit } from "@/containers/ArtifactView/models";
 import type { History, ModelChoice, SendInput } from "@/app/Chat/models";
+import { useBrowserConnection } from "@/hooks/useBrowserConnection";
 import { useChatStream } from "@/hooks/useChatStream";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { useArtifact } from "@/queries/artifacts/detail";
@@ -43,6 +44,7 @@ export function ChatPage({
   const [assistantEdit, setAssistantEdit] = useState<AssistantEdit | null>(null);
 
   const stream = useChatStream(chatId, handleArtifact);
+  const browser = useBrowserConnection(chatId);
   const createChat = useCreateChat();
   const chat = useChat(chatId);
   const models = useModels();
@@ -98,6 +100,8 @@ export function ChatPage({
     const { text, attachments, editMessageId, mentionedIds, selection, onLimited } = input;
     if (!choice.selected) return;
     const selected = choice.selected;
+    // asked now: the answer to a ping can change while the chat is created
+    const browserOn = browser.connected;
     sending.current = true;
     setSendError("");
     setUnsent(null);
@@ -121,6 +125,7 @@ export function ChatPage({
         attachmentIds: attachments?.map((attachment) => attachment.id),
         attachments,
         editMessageId,
+        browserConnected: browserOn || undefined,
         onLimited,
         artifactContext:
           focusId || mentionedIds
@@ -139,7 +144,12 @@ export function ChatPage({
   };
 
   const handleRetry = (assistantMessageId: string) => {
-    if (chatId) void stream.regenerate(chatId, assistantMessageId, choice.selected?.id);
+    if (chatId) void stream.regenerate(
+        chatId,
+        assistantMessageId,
+        choice.selected?.id,
+        browser.connected || undefined,
+      );
   };
 
   const handleStop = () => {
@@ -166,6 +176,7 @@ export function ChatPage({
       assistantEdit={assistantEdit}
       onAssistantEditDone={() => setAssistantEdit(null)}
       choice={choice}
+      browser={browser}
       onSend={(input) => void handleSend(input)}
       onWidgetSend={handleWidgetSend}
       onStop={handleStop}

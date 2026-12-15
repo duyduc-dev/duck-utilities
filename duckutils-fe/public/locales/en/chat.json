@@ -135,6 +135,34 @@
       "running": "Searching past chats",
       "done": "Searched past chats"
     },
+    "browser_tabs": {
+      "running": "Looking at your tabs",
+      "done": "Looked at your tabs"
+    },
+    "browser_screenshot": {
+      "running": "Taking a screenshot of your browser",
+      "done": "Took a screenshot of your browser"
+    },
+    "browser_read": {
+      "running": "Reading a page in your browser",
+      "done": "Read a page in your browser"
+    },
+    "browser_list": {
+      "running": "Looking at what is on the page",
+      "done": "Looked at what is on the page"
+    },
+    "browser_click": {
+      "running": "Clicking in your browser",
+      "done": "Clicked in your browser"
+    },
+    "browser_type": {
+      "running": "Typing in your browser",
+      "done": "Typed in your browser"
+    },
+    "browser_open": {
+      "running": "Opening a page in your browser",
+      "done": "Opened a page in your browser"
+    },
     "other": {
       "running": "Using {{tool}}",
       "done": "Used {{tool}}"
@@ -332,5 +360,17 @@
   "limit": {
     "session": "You have reached your 5-hour session limit.",
     "week": "You have reached your weekly limit."
+  },
+  "browser": {
+    "hint": "Duck can use your own browser for screenshots and pages once the DuckUtils extension is installed.",
+    "hintClose": "Close this hint",
+    "waiting": "Waiting for your answer…",
+    "allow": "Allow",
+    "deny": "Deny",
+    "click": "Duck wants to click element {{number}} on {{title}}",
+    "type": "Duck wants to type “{{text}}” into element {{number}} on {{title}}",
+    "thisPage": "this page",
+    "open": "Duck wants to open {{url}}",
+    "install": "How to install"
   }
 }

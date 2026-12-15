@@ -264,6 +264,27 @@ export function applyEvent(messages: ChatMessage[], event: ChatEvent): ChatMessa
   }
 }
 
+/** The reply with the page its running browser step works on: the first one of that action still running. */
+export function withBrowserPage(
+  messages: ChatMessage[],
+  messageId: string,
+  action: string,
+  page: { title: string; url: string },
+): ChatMessage[] {
+  return messages.map((message) => {
+    if (message.id !== messageId) return message;
+    const calls = message.toolCalls ?? [];
+    const at = calls.findIndex(
+      (call) => call.tool === `browser_${action}` && call.status === "running" && !call.page,
+    );
+    if (at === -1) return message;
+    return {
+      ...message,
+      toolCalls: calls.map((call, index) => (index === at ? { ...call, page } : call)),
+    };
+  });
+}
+
 /** Whatever is still streaming stops where it is. */
 export function settle(messages: ChatMessage[], status: "stopped" | "failed"): ChatMessage[] {
   return messages.map((message) => (isWriting(message) ? { ...message, status } : message));

@@ -15,4 +15,11 @@ export type KnownTool =
   | "read_memory"
   | "save_memory"
   | "delete_memory"
-  | "search_chats";
+  | "search_chats"
+  | "browser_tabs"
+  | "browser_screenshot"
+  | "browser_read"
+  | "browser_list"
+  | "browser_click"
+  | "browser_type"
+  | "browser_open";

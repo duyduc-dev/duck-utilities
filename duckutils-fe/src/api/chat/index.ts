@@ -2,6 +2,7 @@ import { attachmentUrl } from "@/utilities/attachments";
 import { normalizeMessage } from "@/utilities/chat";
 import { apiDownload, apiFetch, apiStream } from "@/lib/http";
 import type { SseEvent } from "@/lib/http/service";
+import type { BrowserResult } from "@/lib/browser/models";
 import type {
   Attachment,
   Chat,
@@ -79,6 +80,22 @@ export const importChats = (conversations: ImportConversation[]) =>
 
 export const stopChat = (id: string) => apiFetch<void>(`${chatPath(id)}/stop`, { method: "POST" });
 
+/** What the extension answered to a `browser_request` of a reply; 404 means the run is over. */
+export const postBrowserResult = (chatId: string, messageId: string, result: BrowserResult) =>
+  apiFetch<void>(`${chatPath(chatId)}/messages/${encodeURIComponent(messageId)}/browser-result`, {
+    method: "POST",
+    data: {
+      id: result.id,
+      ok: result.ok,
+      error: result.error,
+      tab: result.tab,
+      image: result.image,
+      text: result.text,
+      elements: result.elements,
+      tabs: result.tabs,
+    },
+  });
+
 /** Whether an event carries what its type promises: a broken one must not add "undefined" to the answer. */
 function isComplete(event: ChatEvent) {
   if (event.type === "delta" || event.type === "revised" || event.type === "thinking") {
@@ -87,6 +104,9 @@ function isComplete(event: ChatEvent) {
   if (event.type === "message_started") return typeof event.assistantMessageId === "string";
   if (event.type === "completed") return !!event.assistantMessage;
   if (event.type === "memory") return typeof event.action === "string";
+  if (event.type === "browser_request") {
+    return typeof event.id === "string" && typeof event.action === "string";
+  }
   return true;
 }
 
@@ -110,12 +130,12 @@ export const streamMessage = (chatId: string, body: SendMessageRequest, signal: 
 export const streamRegenerate = (
   chatId: string,
   assistantMessageId: string,
-  modelId: string | undefined,
+  options: { modelId?: string; browserConnected?: boolean },
   signal: AbortSignal,
 ) =>
   events(
     apiStream(`${chatPath(chatId)}/messages/${encodeURIComponent(assistantMessageId)}/regenerate`, {
-      body: modelId ? { modelId } : undefined,
+      body: options.modelId || options.browserConnected ? options : undefined,
       signal,
     }),
   );

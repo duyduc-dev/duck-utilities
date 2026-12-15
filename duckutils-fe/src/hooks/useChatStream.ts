@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { getChat, stopChat, streamMessage, streamRegenerate } from "@/api/chat";
+import { getChat, postBrowserResult, stopChat, streamMessage, streamRegenerate } from "@/api/chat";
 import type { ArtifactRef } from "@/api/artifacts/models";
 import type {
   Attachment,
@@ -11,6 +11,8 @@ import type {
 } from "@/api/chat/models";
 import type { LimitReached } from "@/api/usage/models";
 import { useAuthStore } from "@/hooks/useAuthStore";
+import { useBrowserApprovals } from "@/hooks/useBrowserApprovals";
+import { askExtension } from "@/lib/browser/service";
 import { ApiError } from "@/lib/http";
 import {
   artifactKey,
@@ -31,8 +33,10 @@ import {
   PENDING_USER_ID,
   pendingMessage,
   settle,
+  withBrowserPage,
 } from "@/utilities/chat";
 import { RELAY_REPEAT_MS, relayOf, startReceiving } from "@/utilities/chatSync";
+import { answerBrowserRequest } from "@/utilities/browserRequests";
 import { saveDraft } from "@/utilities/draft";
 import { isRefusal, RECONNECTING, sayError, UNFINISHED } from "@/utilities/errorText";
 import { findReply, followReply, type Sent } from "@/utilities/streamRecovery";
@@ -77,6 +81,8 @@ interface Request {
   content?: string;
   modelId?: string;
   onLimited?: () => void;
+  /** The extension was there when this was asked; the same goes for the try that recovers it. */
+  browserConnected?: boolean;
   /** Already a regeneration made to recover: there is no second one. */
   recovering?: boolean;
 }
@@ -100,15 +106,21 @@ async function isOverOnServer({ chatId, sent }: Live) {
 }
 
 /** The request that writes one reply again, in its place. */
-function regenerationOf(chatId: string, replyId: string, modelId: string | undefined): Request {
+function regenerationOf(
+  chatId: string,
+  replyId: string,
+  modelId: string | undefined,
+  browserConnected: boolean | undefined,
+): Request {
   return {
     chatId,
     modelId,
+    browserConnected,
     begin: (messages) => [
       ...messagesBefore(messages, replyId),
       pendingMessage(PENDING_ASSISTANT_ID, "assistant", ""),
     ],
-    open: (signal) => streamRegenerate(chatId, replyId, modelId, signal),
+    open: (signal) => streamRegenerate(chatId, replyId, { modelId, browserConnected }, signal),
   };
 }
 
@@ -233,12 +245,37 @@ export function useChatStream(
       }
       if (event.type === "completed") completed = true;
       if (event.type === "error") serverFailed = true;
+      if (event.type === "browser_request") {
+        // the assistant wants something in the user's browser; only the tab receiving the reply does it
+        const messageId = sent.replyId;
+        if (messageId) {
+          void answerBrowserRequest(
+            event,
+            { chatId, messageId },
+            {
+              run: askExtension,
+              ask: useBrowserApprovals.getState().ask,
+              post: (result) => postBrowserResult(chatId, messageId, result).catch(() => {}),
+              onPage: (action, tab) =>
+                edit(chatId, (messages) =>
+                  withBrowserPage(messages, messageId, action, {
+                    title: tab.title,
+                    url: tab.url,
+                  }),
+                ),
+            },
+          );
+        }
+        return;
+      }
       handle(chatId, event);
       // the reply is whole and saved: the server's copy is as good as this one
       if (event.type === "completed") doneReceiving();
       if (event.type !== "title") passOn(chatId, scope, sent.replyId);
     });
     window.clearInterval(repeat);
+    // the run is over: no click or typing is waiting for the user any more
+    useBrowserApprovals.getState().endRun(chatId);
     doneReceiving();
     if (scope && sent.replyId) {
       const relay: Relay = { kind: "end", chatId, replyId: sent.replyId };
@@ -317,7 +354,7 @@ export function useChatStream(
       if (reply.status === "completed") return null;
       if (expired() && !recovering) {
         return {
-          ...regenerationOf(chatId, reply.id, modelId),
+          ...regenerationOf(chatId, reply.id, modelId, original.browserConnected),
           recovering: true,
         };
       }
@@ -349,6 +386,7 @@ export function useChatStream(
       onLimited,
       content: body.content,
       modelId: body.modelId,
+      browserConnected: body.browserConnected,
       begin: (messages) => [
         ...(body.editMessageId ? messagesBefore(messages, body.editMessageId) : messages),
         pendingMessage(PENDING_USER_ID, "user", body.content, attachments),
@@ -357,8 +395,12 @@ export function useChatStream(
       open: (signal) => streamMessage(chatId, body, signal),
     });
 
-  const regenerate = (chatId: string, assistantMessageId: string, modelId?: string) =>
-    run(regenerationOf(chatId, assistantMessageId, modelId));
+  const regenerate = (
+    chatId: string,
+    assistantMessageId: string,
+    modelId?: string,
+    browserConnected?: boolean,
+  ) => run(regenerationOf(chatId, assistantMessageId, modelId, browserConnected));
 
   const stop = async (chatId: string) => {
     // The text so far is already shown; mark it, then ask the server to keep it as stopped.

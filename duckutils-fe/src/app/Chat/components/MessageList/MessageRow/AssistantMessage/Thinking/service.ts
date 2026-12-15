@@ -38,6 +38,8 @@ function runningSummary(running: ToolCall[], t: Translate): string {
 }
 
 export function detailOf(call: ToolCall): string {
+  // a browser step names the page it works on, once the extension said which
+  if (call.tool.startsWith("browser_")) return call.page?.title || call.page?.url || "";
   // a review says what it did; its arguments are the answer itself
   if (call.tool === "review_answer") return call.result ?? "";
   // the subagents name their arguments their own way

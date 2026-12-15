@@ -18,7 +18,9 @@ import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useArtifacts } from "@/queries/artifacts/list";
 import { askAboutSelection, useAskAiSelection, type AskAiSelection } from "@/utilities/askAi";
 import { readDraft, saveDraft } from "@/utilities/draft";
+import type { BrowserConnection } from "@/hooks/useBrowserConnection";
 import { AttachmentTray } from "./AttachmentTray";
+import { BrowserStatus } from "./BrowserStatus";
 import { MentionList } from "./MentionList";
 import { ComposerError } from "./ComposerError";
 import { ComposerToolbar } from "./ComposerToolbar";
@@ -43,6 +45,7 @@ interface ComposerProps {
   focus: { id: string; title: string } | null;
   onDropFocus: () => void;
   choice: ModelChoice;
+  browser: BrowserConnection;
   /** A taller box, for a chat with no messages yet. */
   tall?: boolean;
   /** First text in the box, such as a chosen suggestion (the parent re-keys to change it). */
@@ -62,6 +65,7 @@ export function Composer({
   focus,
   onDropFocus,
   choice,
+  browser,
   tall = false,
   seed,
   onSend,
@@ -230,6 +234,7 @@ export function Composer({
             onRetry={problems.length > 0 ? undefined : onRetryError}
           />
         ) : null}
+        <BrowserStatus browser={browser} />
         <AttachmentTray drafts={files.drafts} onRemove={files.remove} />
         {focus ? (
           <ContextChip

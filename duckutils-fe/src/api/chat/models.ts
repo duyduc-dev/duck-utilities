@@ -2,6 +2,7 @@ import type { InfiniteData } from "@tanstack/react-query";
 import type { ArtifactContext, ArtifactRef } from "@/api/artifacts/models";
 import type { JobStep, StepPages } from "@/api/jobs/models";
 import type { MemoryChange } from "@/api/memory/models";
+import type { BrowserRequest } from "@/lib/browser/models";
 
 export interface ChatModel {
   id: string;
@@ -43,6 +44,8 @@ export interface ToolCall {
   /** For a tool that works in steps (translate_pdf): the same steps the Translate PDF screen shows. */
   steps?: JobStep[];
   pages?: StepPages;
+  /** For a browser tool: the page it works on, once the extension said which. Shown live only. */
+  page?: { title: string; url: string };
 }
 
 /** What the assistant asked the user to pick from (the ask_user tool). */
@@ -110,6 +113,8 @@ export interface SendMessageRequest {
   editMessageId?: string;
   /** The document open beside the chat: the message is about it. */
   artifactContext?: ArtifactContext;
+  /** The Duck extension answered a ping, and the user has not turned the browser off for this chat. */
+  browserConnected?: boolean;
 }
 
 /** What the reply stream can say. */
@@ -130,6 +135,8 @@ export type ChatEvent =
       outcome?: string | null;
     }
   | { type: "thinking"; text: string }
+  /** The assistant asks for something in the user's browser; the page does it and posts the result. */
+  | ({ type: "browser_request" } & BrowserRequest)
   | { type: "artifact"; artifact: ArtifactRef }
   | { type: "question"; question: string; options: string[] }
   | ({ type: "memory" } & MemoryChange)

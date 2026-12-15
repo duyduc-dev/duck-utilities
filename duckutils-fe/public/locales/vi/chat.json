@@ -135,6 +135,34 @@
       "running": "Đang tìm đoạn chat cũ",
       "done": "Đã tìm đoạn chat cũ"
     },
+    "browser_tabs": {
+      "running": "Đang xem các tab của bạn",
+      "done": "Đã xem các tab của bạn"
+    },
+    "browser_screenshot": {
+      "running": "Đang chụp màn hình trình duyệt của bạn",
+      "done": "Đã chụp màn hình trình duyệt của bạn"
+    },
+    "browser_read": {
+      "running": "Đang đọc một trang trong trình duyệt của bạn",
+      "done": "Đã đọc một trang trong trình duyệt của bạn"
+    },
+    "browser_list": {
+      "running": "Đang xem những gì có trên trang",
+      "done": "Đã xem những gì có trên trang"
+    },
+    "browser_click": {
+      "running": "Đang bấm trong trình duyệt của bạn",
+      "done": "Đã bấm trong trình duyệt của bạn"
+    },
+    "browser_type": {
+      "running": "Đang gõ trong trình duyệt của bạn",
+      "done": "Đã gõ trong trình duyệt của bạn"
+    },
+    "browser_open": {
+      "running": "Đang mở một trang trong trình duyệt của bạn",
+      "done": "Đã mở một trang trong trình duyệt của bạn"
+    },
     "other": {
       "running": "Đang dùng {{tool}}",
       "done": "Đã dùng {{tool}}"
@@ -326,5 +354,17 @@
   "limit": {
     "session": "Bạn đã dùng hết hạn mức phiên 5 giờ.",
     "week": "Bạn đã dùng hết hạn mức tuần."
+  },
+  "browser": {
+    "hint": "Duck có thể dùng trình duyệt của bạn để chụp màn hình và đọc trang khi đã cài tiện ích DuckUtils.",
+    "hintClose": "Đóng gợi ý này",
+    "waiting": "Đang chờ bạn trả lời…",
+    "allow": "Cho phép",
+    "deny": "Từ chối",
+    "click": "Duck muốn bấm phần tử {{number}} trên {{title}}",
+    "type": "Duck muốn gõ “{{text}}” vào phần tử {{number}} trên {{title}}",
+    "thisPage": "trang này",
+    "open": "Duck muốn mở {{url}}",
+    "install": "Cách cài đặt"
   }
 }
