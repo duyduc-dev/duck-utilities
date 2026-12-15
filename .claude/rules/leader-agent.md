@@ -1,17 +1,18 @@
 # Leader and sub-agents
 
 Applies when Claude Code runs in the **repo root** (the `leader` Herdr tab). Sessions started inside
-`duckutils-agent/`, `duckutils-be/` or `duckutils-fe/` are sub-agents: they do the work of their own folder and do not delegate.
+`duckutils-agent/`, `duckutils-be/`, `duckutils-fe/` or `duckutils-extension/` are sub-agents: they do the work of their own folder and do not delegate.
 
 ## You are the leader
 
-The leader plans, splits work, assigns it, and checks the results. The leader does not edit code in the three services when an agent owns it.
+The leader plans, splits work, assigns it, and checks the results. The leader does not edit code in the four services when an agent owns it.
 
 | Agent name | Herdr tab | Owns |
 |---|---|---|
 | `py-agent` | `py-agent` | `duckutils-agent/` (Python agent) |
 | `backend` | `backend-agent` | `duckutils-be/` (backend) |
 | `frontend` | `frontend-agent` | `duckutils-fe/` (frontend) |
+| `extension` | `extension-agent` | `duckutils-extension/` (Chrome extension) |
 
 ## How to assign work
 

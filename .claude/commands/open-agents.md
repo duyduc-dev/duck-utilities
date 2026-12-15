@@ -1,5 +1,5 @@
 ---
-description: From the leader agent (inside Herdr), open agent/backend/frontend Claude agents in tabs and VS Code at each folder
+description: From the leader agent (inside Herdr), open agent/backend/frontend/extension Claude agents in tabs and VS Code at each folder
 allowed-tools: Bash(herdr:*), Bash(code:*), Bash(git rev-parse:*), Bash(test:*)
 ---
 
@@ -12,9 +12,11 @@ You are the **leader**. Inside Herdr, open one Claude agent per part of the repo
    - `herdr tab create --cwd "$ROOT/duckutils-agent" --label py-agent --no-focus` → pane A
    - `herdr tab create --cwd "$ROOT/duckutils-be" --label backend-agent --no-focus` → pane B
    - `herdr tab create --cwd "$ROOT/duckutils-fe" --label frontend-agent --no-focus` → pane C
+   - `herdr tab create --cwd "$ROOT/duckutils-extension" --label extension-agent --no-focus` → pane D
 5. Start the agents:
    - `herdr agent start py-agent --kind claude --pane <A>`
    - `herdr agent start backend --kind claude --pane <B>`
    - `herdr agent start frontend --kind claude --pane <C>`
-6. Open the source code: `code "$ROOT"`, plus `code "$ROOT/duckutils-agent"`, `code "$ROOT/duckutils-be"`, `code "$ROOT/duckutils-fe"` if the arguments ("$ARGUMENTS") contain `all`; otherwise just the root.
+   - `herdr agent start extension --kind claude --pane <D>`
+6. Open the source code: `code "$ROOT"`, plus `code "$ROOT/duckutils-agent"`, `code "$ROOT/duckutils-be"`, `code "$ROOT/duckutils-fe"`, `code "$ROOT/duckutils-extension"` if the arguments ("$ARGUMENTS") contain `all`; otherwise just the root.
 7. Report the pane ids and agent names. Do not prompt the new agents unless the user asks. Later, delegate with `herdr agent prompt <name> "<task>" --wait`.
