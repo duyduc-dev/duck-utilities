@@ -18,6 +18,7 @@ from src.core.logging import get_logger
 from src.llm.usage import metered
 from src.models import JobStatus
 from src.services.job_recorder import JobRecorder
+from src.services.chat.browser_requests import BrowserRequests
 from src.tools.client.broker import ClientToolBroker
 from src.workflows.chat.graph import CHAT_WORKFLOW
 
@@ -35,6 +36,7 @@ class ChatRunService:
         self.settings = settings
         self._runs: dict[str, tuple[str | None, asyncio.Task | None, dict]] = {}  # run_id -> user, task, payload
         self._brokers: dict[str, ClientToolBroker] = {}  # run_id -> its calls, coding mode only
+        self.browser = BrowserRequests()  # the requests to the user's own browser
 
     async def start(self, user_id: str | None, run_id: uuid.UUID, payload: dict) -> asyncio.Queue:
         """Record the run and set it going. Gives the queue its events arrive in.
@@ -142,6 +144,10 @@ class ChatRunService:
             return "unknown"
         return broker.resolve(call_id, status, content)
 
+    def submit_browser_result(self, user_id: str, run_id: str, request_id: str, result: dict) -> bool:
+        """The frontend's result of a `browser_request`. False when no such request of this user waits."""
+        return self.browser.resolve(run_id, user_id, request_id, result)
+
     async def shutdown(self) -> None:
         tasks = [task for _, task, _ in self._runs.values() if task]
         for task in tasks:
@@ -186,6 +192,21 @@ class ChatRunService:
                             "tool": fields["tool"],
                             "args": fields["args"],
                             "timeoutSeconds": fields["timeout_seconds"],
+                        },
+                    )
+                )
+            elif type_ == EventType.BROWSER_REQUEST:
+                events.put_nowait(
+                    (
+                        "browser_request",
+                        {
+                            "id": fields["id"],
+                            "action": fields["action"],
+                            **{
+                                key: fields[name]
+                                for name, key in (("tab_id", "tabId"), ("index", "index"), ("text", "text"), ("url", "url"))
+                                if name in fields
+                            },
                         },
                     )
                 )
@@ -263,6 +284,7 @@ class ChatRunService:
                 "recorder": recorder,
                 "tool_timeout": self.settings.tool_timeout_seconds,
                 "client_tools": self._brokers.get(run_key),
+                "browser": self.browser,
             }
         }
         state = {
@@ -301,6 +323,7 @@ class ChatRunService:
         finally:
             self._runs.pop(run_key, None)
             self._brokers.pop(run_key, None)  # later results are unknown
+            self.browser.clear_run(run_key)
             events.put_nowait(None)
 
 

@@ -84,6 +84,35 @@ class ToolResultRequest(BaseModel):
     content: str = Field(max_length=MAX_RESULT_CHARACTERS)
 
 
+class BrowserTab(BaseModel):
+    id: int
+    title: str = Field(default="", max_length=2000)
+    url: str = Field(default="", max_length=4000)
+
+
+class BrowserElement(BaseModel):
+    tag: str = Field(max_length=100)
+    label: str = Field(default="", max_length=1000)
+
+
+class BrowserListedTab(BrowserTab):
+    active: bool = False
+
+
+class BrowserResultRequest(BaseModel):
+    """What the frontend says about one `browser_request`, after the extension did it."""
+
+    run_id: str = Field(min_length=1, max_length=64)
+    id: str = Field(min_length=1, max_length=64)
+    ok: bool
+    error: str | None = Field(default=None, max_length=2000)
+    tab: BrowserTab | None = None
+    image: str | None = Field(default=None, max_length=15_000_000, description="data:image/png;base64,...")
+    text: str | None = Field(default=None, max_length=500_000)
+    elements: list[BrowserElement] | None = Field(default=None, max_length=1000)
+    tabs: list[BrowserListedTab] | None = Field(default=None, max_length=500)
+
+
 class MemoryEditRequest(BaseModel):
     """Change the memory documents as `instruction` says, or take in the text of an import."""
 

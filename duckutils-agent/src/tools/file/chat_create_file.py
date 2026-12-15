@@ -65,13 +65,7 @@ class CreateFileInput(BaseModel):
 
 class ChatCreateFileTool(BaseTool):
     name: str = "create_file"
-    description: str = (
-        "Create a text or source-code file (.txt .md .csv .json .html .css .js .ts .tsx .py "
-        ".java .sql .sh .yaml ...) and attach it to your reply, so the user can download it. "
-        "Use it when the user asks you to create, generate or save a file. The file is "
-        "attached to your reply, so do not write a link to it, and do not paste the whole "
-        "content again."
-    )
+    description: str = "Create a text or source-code file (.txt .md .csv .json .html .py .java .sql ...) attached to your reply for download; do not paste its content or a link again."
     args_schema: type[BaseModel] = CreateFileInput
     files: FileContentService
     on_file: Callable[[dict], None]  # called with the file made for the user

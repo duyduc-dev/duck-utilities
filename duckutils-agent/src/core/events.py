@@ -32,6 +32,7 @@ class EventType(StrEnum):
     TOOL_CALL = "tool_call"  # step_id, tool, args
     TOOL_RESULT = "tool_result"  # step_id, tool, result (truncated), ok
     CLIENT_TOOL_CALL = "client_tool_call"  # call_id, tool, args, timeout_seconds: the CLI is asked to run a tool (sent as {callId, tool, args, timeoutSeconds})
+    BROWSER_REQUEST = "browser_request"  # id, action, tab_id, index, text, url (the last four only when set): the frontend is asked to do it in the user's browser (sent as {id, action, tabId, index, text, url}; index is 0-based)
     FILE_READY = "file_ready"  # step_id, file_name, path, content_type: a file made for the user, in the chat-attachments bucket
     ARTIFACT = "artifact"  # step_id, id, type, title, version, action, version_before (updates): a document the assistant made or changed (sent as {artifact: {...}})
     MEMORY = "memory"  # action (add | update | delete), id, category, title, description, content (none of the last four for delete), needs_confirmation: a change to a memory document; the backend saves it

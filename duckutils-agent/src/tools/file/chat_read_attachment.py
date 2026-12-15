@@ -43,11 +43,7 @@ class ReadAttachmentInput(BaseModel):
 
 class ChatReadAttachmentTool(BaseTool):
     name: str = "read_attachment"
-    description: str = (
-        "Read a long PDF or text file the user attached. Give 'pages' to read some pages (a "
-        "scanned page is read with OCR), or 'query' to find where words appear. With neither, it "
-        "reads the first pages and tells you how many there are. Use it when a file preview is cut."
-    )
+    description: str = "Read a long PDF or text file the user attached: 'pages' reads some pages (a scanned page uses OCR), 'query' finds where words appear; with neither it reads the first pages. For when a preview is cut."
     args_schema: type[BaseModel] = ReadAttachmentInput
     metadata: dict = {"timeout_seconds": 300}  # OCR of ten scanned pages
     files: FileContentService

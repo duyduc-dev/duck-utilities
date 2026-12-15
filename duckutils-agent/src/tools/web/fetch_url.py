@@ -23,18 +23,14 @@ class FetchUrlInput(BaseModel):
     max_characters: int = Field(
         default=12000,
         ge=1000,
-        le=40000,
-        description="Longest text to return; the rest is cut",
+        le=20000,
+        description="Longest text to return",
     )
 
 
 class FetchUrlTool(BaseTool):
     name: str = "fetch_url"
-    description: str = (
-        "Open a web page in a real browser, with its scripts run, and return its main text. Use it on "
-        "URLs from web_search, or a URL the user gave. It reads pages that are built by JavaScript, "
-        "but not PDFs, and not pages that need a login."
-    )
+    description: str = "Open a web page in a real browser (scripts run) and return its main text. For URLs from web_search or given by the user; not PDFs or pages that need a login."
     args_schema: type[BaseModel] = FetchUrlInput
     # a page can take a while: longer than the browser service's own limit
     metadata: dict = {"timeout_seconds": 70}

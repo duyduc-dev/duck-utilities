@@ -53,6 +53,7 @@ class ModelInfo:
     max_input_tokens: Optional[int] = None
     max_output_tokens: Optional[int] = None
     supports_tools: bool = False
+    supports_vision: bool = False  # reads pictures; a model not known to is treated as text-only
     supports_streaming: bool = True
     rpm: Optional[int] = None  # Rate limits of the active key; None = unknown
     tpm: Optional[int] = None
@@ -139,6 +140,7 @@ class ModelCatalog:
                 base_url=base_url,
                 source="env",
                 display_name=f"{name} (env fallback)",
+                supports_vision=name in settings.chat_vision_model_names,
             )
 
         # the free-claude-code models are the choice when there is no fallback
@@ -162,6 +164,7 @@ class ModelCatalog:
                     description=description,
                     supports_streaming=True,
                     supports_tools=True,
+                    supports_vision=model_id in settings.chat_vision_model_names,
                 ),
             )
             for model_id, display_name, needs, description in _FCC_MODELS

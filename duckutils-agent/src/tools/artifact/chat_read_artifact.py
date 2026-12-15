@@ -16,7 +16,9 @@ _HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 
 
 class ReadArtifactInput(BaseModel):
-    id: str = Field(description="Id of the document, from the list of documents of this conversation")
+    id: str = Field(
+        description="Id of the document, from the list of documents of this conversation"
+    )
     heading: str | None = Field(
         default=None,
         description=(
@@ -28,11 +30,7 @@ class ReadArtifactInput(BaseModel):
 
 class ChatReadArtifactTool(BaseTool):
     name: str = "read_artifact"
-    description: str = (
-        "Read a document of this conversation (its version and its Markdown text), or one section "
-        "of it by heading. Use it before you change a long document, or one you have not seen, and "
-        "again when update_artifact says the document changed."
-    )
+    description: str = "Read a document of this conversation (version and Markdown), or one section by heading. Use it before changing a long document you have not seen, and when update_artifact says it changed."
     args_schema: type[BaseModel] = ReadArtifactInput
     client: BackendClient
     run_id: str  # the reply being written: the backend finds the user and the conversation from it
@@ -70,7 +68,11 @@ class ChatReadArtifactTool(BaseTool):
 
             start, level, _ = found
             end = next(
-                (number for number, other_level, _ in headings if number > start and other_level <= level),
+                (
+                    number
+                    for number, other_level, _ in headings
+                    if number > start and other_level <= level
+                ),
                 len(lines),
             )
             text = "\n".join(lines[start:end])

@@ -39,10 +39,7 @@ class ChatTranslatePdfInput(BaseModel):
 
 class ChatTranslatePdfTool(BaseTool):
     name: str = "translate_pdf"
-    description: str = (
-        "Translate a PDF the user attached into another language, keeping its layout. "
-        "Takes several minutes. The translated PDF is attached to your reply for the user."
-    )
+    description: str = "Translate a PDF the user attached into another language, keeping its layout (takes minutes); the result is attached to your reply."
     args_schema: type[BaseModel] = ChatTranslatePdfInput
     metadata: dict = {"timeout_seconds": 1800}
     settings: Settings
@@ -63,7 +60,11 @@ class ChatTranslatePdfTool(BaseTool):
         # the steps first, so the chat can show the ones still waiting
         self.on_progress(
             "steps_planned",
-            {"steps": [{"id": step.id, "label": step.label} for step in PDF_TRANSLATION_AGENT.sub_steps]},
+            {
+                "steps": [
+                    {"id": step.id, "label": step.label} for step in PDF_TRANSLATION_AGENT.sub_steps
+                ]
+            },
         )
 
         # no folders in the name: the backend upload refuses "/"

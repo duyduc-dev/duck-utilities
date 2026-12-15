@@ -57,7 +57,7 @@ class CalculatorInput(BaseModel):
 class CalculatorTool(BaseTool):
     name: str = "calculator"
     description: str = (
-        "Calculate an arithmetic expression exactly. Supports + - * / // % ** and parentheses."
+        "Calculate an arithmetic expression exactly (+ - * / // % ** and parentheses)."
     )
     args_schema: type[BaseModel] = CalculatorInput
 

@@ -12,6 +12,7 @@ import pymupdf
 from src.core.logging import get_logger
 from src.llm.types import ChatMessage, ContentPart, ImagePart, TextPart
 from src.services.file_content_service import FileContentService
+from src.services.image_downscale import shrink_image
 
 logger = get_logger(__name__)
 
@@ -52,8 +53,11 @@ class ChatAttachmentReader:
         """
         budget = [MAX_TOTAL_CHARACTERS]
         contents: list[str | list[ContentPart]] = []
-        for turn in reversed(turns):
-            contents.append(await self._content(turn, budget, can_read_more))
+        for number, turn in enumerate(reversed(turns)):
+            # the model looks at a picture in the turn it answers; in later turns it keeps a note
+            contents.append(
+                await self._content(turn, budget, can_read_more, show_images=number == 0)
+            )
         contents.reverse()
         return [
             ChatMessage(role="system", content=system),
@@ -65,13 +69,14 @@ class ChatAttachmentReader:
         turn: dict,
         budget: list[int],
         can_read_more: bool,
+        show_images: bool = True,
     ) -> str | list[ContentPart]:
         attachments = turn.get("attachments") or []
         if not attachments:
             return turn["content"]
         parts: list[ContentPart] = []
         for attachment in attachments:
-            parts.extend(await self._read(_as_dict(attachment), budget, can_read_more))
+            parts.extend(await self._read(_as_dict(attachment), budget, can_read_more, show_images))
         parts.append(TextPart(text=turn["content"]))  # images first, then the question
         return parts
 
@@ -80,25 +85,34 @@ class ChatAttachmentReader:
         attachment: dict,
         budget: list[int],
         can_read_more: bool,
+        show_images: bool = True,
     ) -> list[ContentPart]:
         name = attachment["file_name"]
+        if attachment["kind"] == "image" and not show_images:
+            return [
+                TextPart(
+                    text=f'[Attached image "{name}": already seen earlier in this conversation, so it '
+                    "is not sent again. If you need to look at it again, ask the user to attach it.]"
+                )
+            ]
         try:
             data = await self.files.read_bytes(attachment["path"], bucket=attachment["bucket"])
             if attachment["kind"] == "image":
-                return self._image(name, attachment.get("content_type", ""), data)
+                return await self._image(name, attachment.get("content_type", ""), data)
             text = self._file_text(
                 name,
                 attachment.get("content_type", ""),
                 data,
                 budget,
                 can_read_more,
+                latest=show_images,
             )
             return [TextPart(text=text)]
         except Exception as exc:  # the reply goes on without this file
             logger.warning("chat_attachment_unreadable", error=type(exc).__name__)
             return [_note(name, "it could not be read")]
 
-    def _image(self, name: str, content_type: str, data: bytes) -> list[ContentPart]:
+    async def _image(self, name: str, content_type: str, data: bytes) -> list[ContentPart]:
         media_type = content_type.split(";")[0].strip().lower()
         media_type = (
             media_type
@@ -109,9 +123,14 @@ class ChatAttachmentReader:
             return [_note(name, "this image format is not supported")]
         if len(data) > MAX_IMAGE_BYTES:
             return [_note(name, f"the image is larger than {MAX_IMAGE_BYTES // (1024 * 1024)} MB")]
+
+        # a smaller copy for the request (the original stays in storage); a file that is not an
+        # image raises ValueError, which `_read` turns into the "could not be read" note
+        small, media_type = await asyncio.to_thread(shrink_image, data, media_type)
+        logger.debug("chat_image_sent", original_bytes=len(data), sent_bytes=len(small))
         return [
             TextPart(text=f'[Attached image: "{name}"]'),
-            ImagePart(media_type=media_type, data=base64.b64encode(data).decode("ascii")),
+            ImagePart(media_type=media_type, data=base64.b64encode(small).decode("ascii")),
         ]
 
     def _file_text(
@@ -121,6 +140,7 @@ class ChatAttachmentReader:
         data: bytes,
         budget: list[int],
         can_read_more: bool,
+        latest: bool = True,
     ) -> str:
         extension = _extension(name)
         if extension == "pdf" or content_type.startswith("application/pdf"):
@@ -142,7 +162,10 @@ class ChatAttachmentReader:
             return _note(name, "the text limit of this request was reached").text
 
         # a long file: a preview now, the rest through read_attachment when the model needs it
-        is_long = len(text) > PREVIEW_THRESHOLD_CHARACTERS
+        # (a file of an earlier turn is a preview from a few thousand characters: the model has
+        # already used it, and read_attachment gives the rest back)
+        threshold = PREVIEW_THRESHOLD_CHARACTERS if latest else PREVIEW_CHARACTERS
+        is_long = len(text) > threshold
         if can_read_more and is_long:
             shown = text[: min(PREVIEW_CHARACTERS, limit)]
             budget[0] -= len(shown)

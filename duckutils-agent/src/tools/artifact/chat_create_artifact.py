@@ -26,21 +26,15 @@ class CreateArtifactInput(BaseModel):
         min_length=1,
         max_length=_MAX_CONTENT_CHARACTERS,
         description=(
-            "The whole document in Markdown: headings, lists, tables, **bold**, code blocks, "
-            "$$ ... $$ for formulas and $ ... $ inline. Start with the content, not with the title."
+            "The whole document in Markdown ($ ... $ inline math, $$ ... $$ block). "
+            "Start with the content, not the title."
         ),
     )
 
 
 class ChatCreateArtifactTool(BaseTool):
     name: str = "create_artifact"
-    description: str = (
-        "Create a document (study notes, a report, a plan, an email, an article, a guide) that "
-        "opens beside the chat, where the user can read, edit and keep it. Use it for any "
-        "substantial piece of writing the user may want to reuse, not for a short answer. The "
-        "document is shown to the user, so do not write its text again in your reply: say in a "
-        "sentence what you made."
-    )
+    description: str = "Create a document (notes, report, plan, email, guide) that opens beside the chat for the user to read, edit and keep. For substantial writing, not short answers; do not repeat its text in the reply."
     args_schema: type[BaseModel] = CreateArtifactInput
     client: BackendClient
     run_id: str  # the reply being written: the backend finds the user and the conversation from it

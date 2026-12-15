@@ -4,10 +4,11 @@ import uuid
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 
 from src.api.deps import get_chat_reply_service, get_chat_run_service, get_user_id
 from src.api.schemas import (
+    BrowserResultRequest,
     ChatReplyRequest,
     ChatTitleRequest,
     MemoryEditRequest,
@@ -86,6 +87,32 @@ async def submit_tool_result(
             detail="This tool call already has a result",
         )
     return {"status": "accepted"}
+
+
+@router.post("/chat/browser-result", status_code=204)
+async def submit_browser_result(
+    req: BrowserResultRequest,
+    user_id: str = Depends(get_user_id),
+    service: ChatRunService = Depends(get_chat_run_service),
+):
+    """The result of a `browser_request`; the reply that waits for it goes on in its own stream."""
+    if not user_id:
+        raise HTTPException(
+            status_code=400,
+            detail="X-User-Id is required",
+        )
+    accepted = service.submit_browser_result(
+        user_id,
+        req.run_id,
+        req.id,
+        req.model_dump(exclude={"run_id", "id"}, exclude_none=True),
+    )
+    if not accepted:
+        raise HTTPException(
+            status_code=404,
+            detail="No such browser request is waiting",
+        )
+    return Response(status_code=204)
 
 
 @router.post("/chat/memory/edit")

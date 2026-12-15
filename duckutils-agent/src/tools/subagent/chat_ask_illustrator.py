@@ -30,11 +30,7 @@ class AskIllustratorInput(BaseModel):
 
 class ChatAskIllustratorTool(SubagentTool):
     name: str = "ask_illustrator"
-    description: str = (
-        "Ask an illustrator for one picture that makes your answer clearer. It writes the image prompt "
-        "and the picture is shown to the user with your reply, so do not write a link to it. At most "
-        "once per reply."
-    )
+    description: str = "Ask an illustrator for one picture that makes your answer clearer; it is shown with your reply (no link needed). At most once per reply."
     args_schema: type[BaseModel] = AskIllustratorInput
     llm: BaseChatModel | object
     image_tool: BaseTool
@@ -48,7 +44,9 @@ class ChatAskIllustratorTool(SubagentTool):
             )
         self.used = True  # before the first await: two calls of one round run at the same time
         drawn = drawing = False
-        request = f"Illustrate: {subject}\n\nContext:\n{context}" if context else f"Illustrate: {subject}"
+        request = (
+            f"Illustrate: {subject}\n\nContext:\n{context}" if context else f"Illustrate: {subject}"
+        )
 
         async def work() -> str:
             nonlocal drawn, drawing
@@ -60,7 +58,10 @@ class ChatAskIllustratorTool(SubagentTool):
             if not calls:
                 return "The illustrator made no picture. Answer without one."
             # a model often writes more than the image tool takes: cut it rather than lose the picture
-            arguments = {**calls[0]["args"], "prompt": calls[0]["args"]["prompt"][:PROMPT_MAX_CHARACTERS]}
+            arguments = {
+                **calls[0]["args"],
+                "prompt": calls[0]["args"]["prompt"][:PROMPT_MAX_CHARACTERS],
+            }
             drawing = True
             result = await self.image_tool.ainvoke(arguments)
             if not isinstance(result, dict):  # the image tool says why as text

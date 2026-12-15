@@ -18,27 +18,23 @@ class WebSearchInput(BaseModel):
     query: str = Field(
         min_length=1,
         max_length=300,
-        description="What to search for. Short keywords work best.",
+        description="Short keywords",
     )
     max_results: int = Field(
         default=6,
         ge=1,
         le=10,
-        description="How many results to return",
+        description="Number of results",
     )
     time_limit: Literal["d", "w", "m", "y"] | None = Field(
         default=None,
-        description="Only pages from the last day (d), week (w), month (m) or year (y)",
+        description="Only the last day, week, month or year",
     )
 
 
 class WebSearchTool(BaseTool):
     name: str = "web_search"
-    description: str = (
-        "Search the web for current or unknown information. Returns titles, URLs and short "
-        "snippets. Use fetch_url on the best URLs to read the full page before you answer, "
-        "and cite the URLs you used."
-    )
+    description: str = "Search the web. Returns titles, URLs and short snippets; read the best pages with fetch_url before answering and cite the URLs you used."
     args_schema: type[BaseModel] = WebSearchInput
 
     async def _arun(

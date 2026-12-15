@@ -19,9 +19,7 @@ class CurrentTimeInput(BaseModel):
 
 class CurrentTimeTool(BaseTool):
     name: str = "current_time"
-    description: str = (
-        "Get the current date, time and weekday. The model cannot know them by itself."
-    )
+    description: str = "Get the current date, time and weekday."
     args_schema: type[BaseModel] = CurrentTimeInput
 
     async def _arun(self, timezone: str = "UTC") -> str:

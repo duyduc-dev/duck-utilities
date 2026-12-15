@@ -138,7 +138,7 @@ def test_the_tool_path_has_the_block_and_the_rules(monkeypatch):
 def test_without_memory_nothing_changes(monkeypatch):
     _, model = reply(monkeypatch, AIMessageChunk(content="ok"), payload=turn(memory=None))
     assert model.tools == ["calculator"]
-    assert system_of(model) == current_system_prompt()
+    assert system_of(model) == current_system_prompt(model.tools)
 
 
 @pytest.mark.parametrize("memory", [MEMORY, None])

@@ -20,22 +20,13 @@ class AskUserInput(BaseModel):
     options: list[str] = Field(
         min_length=2,
         max_length=6,
-        description=(
-            "The answers the user can pick, each short and different from the others. Do not add "
-            "an 'other' option: the app always adds one where the user can write their own answer."
-        ),
+        description=("Short, distinct answers to pick from. No 'other' option: the app adds one"),
     )
 
 
 class ChatAskUserTool(BaseTool):
     name: str = "ask_user"
-    description: str = (
-        "Ask the user to choose between options when you need a decision you cannot make yourself "
-        "(a preference, a missing detail, an ambiguous request). The question is shown to the user "
-        "with the options, and your reply ends here: do not write anything after calling it and do "
-        "not repeat the question. The user's choice comes back as their next message. Do not use it "
-        "for something you can decide or look up."
-    )
+    description: str = "Ask the user to choose between options when you need a decision you cannot make or look up yourself. Your reply ends here (do not repeat the question); their choice is the next message."
     args_schema: type[BaseModel] = AskUserInput
     metadata: dict = {"ends_turn": True}
     on_question: Callable[[str, list[str]], None]  # called with the question and its options
@@ -44,7 +35,9 @@ class ChatAskUserTool(BaseTool):
         # the same option twice, or a blank one, is only noise for the user
         unique_options = list(dict.fromkeys(option.strip() for option in options if option.strip()))
         if len(unique_options) < 2:
-            raise ValueError("Give at least two different options.")  # the model sees it and retries
+            raise ValueError(
+                "Give at least two different options."
+            )  # the model sees it and retries
 
         self.on_question(question, unique_options)
         return "The question is shown to the user. Stop here and wait for their answer."

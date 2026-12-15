@@ -103,6 +103,11 @@ class ChatPayload(BaseModel):
         description="CLI coding mode: the tools the caller runs on the user's machine",
     )
 
+    browser_connected: bool = Field(
+        default=False,
+        description="The frontend that sends this has the Duck browser extension: only then the model gets the browser tools",
+    )
+
     @model_validator(mode="after")
     def last_turn_is_from_the_user(self):
         if self.messages[-1].role != "user":

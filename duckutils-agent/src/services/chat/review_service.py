@@ -26,8 +26,9 @@ _TOOL_NAME = "review_answer"
 _MIN_DRAFT_CHARACTERS = 400
 _MAX_DRAFT_CHARACTERS = 60_000
 _MAX_QUESTION_CHARACTERS = 12_000
-_MAX_EARLIER_TURNS = 6
+_MAX_EARLIER_TURNS = 2
 _MAX_EARLIER_CHARACTERS = 2000
+_MAX_TOOL_RESULT_CHARACTERS = 1500
 
 _NOTE = re.compile(r"^\s*NOTE:[ \t]*(.+)$", re.MULTILINE)
 _EDIT = re.compile(r"<edit>\s*<old>\n?(.*?)\n?</old>\s*<new>\n?(.*?)\n?</new>\s*</edit>", re.DOTALL)
@@ -118,7 +119,9 @@ class ChatReviewService:
             )
         parts.append(f"<user_message>\n{last['content'][:_MAX_QUESTION_CHARACTERS]}\n</user_message>")
         if tool_results:
-            results = "\n".join(f"{name}: {result}" for name, result in tool_results)
+            results = "\n".join(
+                f"{name}: {result[:_MAX_TOOL_RESULT_CHARACTERS]}" for name, result in tool_results
+            )
             parts.append(f"<tool_results>\n{results}\n</tool_results>")
         parts.append(f"<draft>\n{draft}\n</draft>")
         return "\n\n".join(parts)

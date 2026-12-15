@@ -88,6 +88,7 @@ def make_service(monkeypatch, model, *, supports_tools=True, **overrides):
             "client_tool_timeout_seconds": 5,
             "code_max_tool_rounds": 5,
             "chat_thinking_budget_tokens": 0,
+            "browser_tools_enabled": False,
             **overrides,
         }
     )

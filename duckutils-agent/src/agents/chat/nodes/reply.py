@@ -12,6 +12,7 @@ def reply(replies: CodeReplyService):
     @tracked_node(Node.REPLY.step)
     async def node(state: ChatState, config: RunnableConfig) -> dict:
         emit = get_emit(config)
+        cfg = config.get("configurable") or {}
         finish_reason = "stop"
 
         # CLI coding mode: the run has a broker for the tools of the user's machine
@@ -57,6 +58,8 @@ def reply(replies: CodeReplyService):
             run_id=state.get("run_id"),
             artifacts=state.get("artifacts"),
             memory=state.get("memory"),
+            browser=cfg.get("browser") if state.get("browser_connected") else None,
+            user_id=state.get("user_id"),
         )
         if answer is None:
             async for item in replies.stream(

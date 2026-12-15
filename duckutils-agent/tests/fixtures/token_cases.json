@@ -1,0 +1,17 @@
+{
+  "note": "12 fixed questions for scripts/run_token_cases.py: run them through the real model before and after a prompt change and compare tokens, calls, tools and the first words of each answer.",
+  "cases": [
+    {"id": "maths", "message": "A bond pays a 5% annual coupon on 1000 USD for 10 years and the market rate is 6%. What is its price today? Show the steps."},
+    {"id": "code", "message": "Write a Python function that merges overlapping intervals and explain its time complexity."},
+    {"id": "vietnamese", "message": "Giải thích sự khác nhau giữa tiến trình và luồng trong hệ điều hành, cho ví dụ dễ hiểu."},
+    {"id": "study", "message": "I am studying for an exam: explain what inflation is and why central banks raise interest rates against it."},
+    {"id": "web_search", "message": "What is the latest stable version of Python and what changed in it?"},
+    {"id": "fetch_url", "message": "Read https://example.com/ and tell me in two sentences what the page is for."},
+    {"id": "attached_file", "message": "Summarise the attached file in three bullet points.", "attachment": {"name": "notes.txt", "text": "Meeting notes, 12 March.\n1. The team agreed to move the release to April because the payment module is late.\n2. Anna will rewrite the invoice export; Bao will review it by Friday.\n3. Support tickets about login errors doubled last week; the cause is an expired certificate that Minh renewed on Monday.\n4. Next meeting: 19 March, agenda: release checklist and budget."}},
+    {"id": "artifact_edit", "message": "Shorten the first section of my document to two sentences.", "artifact": {"id": "a1", "title": "Study notes on operating systems", "version": 3, "content": "# Processes\nA process is a program in execution. It has its own address space, a program counter, registers and open files. The operating system schedules processes on the processors and switches between them with a context switch, which saves the state of one process and loads the state of another.\n\n# Threads\nA thread is a unit of execution inside a process. Threads of the same process share memory and files."}},
+    {"id": "browser", "message": "Screenshot youtube", "browser": true},
+    {"id": "greeting", "message": "Hi!"},
+    {"id": "short_fact", "message": "What is the capital of Australia?"},
+    {"id": "complex_advice", "message": "I am a backend developer with 5 years of Java experience. I got two offers: a stable bank job with 20% less pay, and an early-stage startup with equity. I also want to learn machine learning. How should I decide and plan the next year?"}
+  ]
+}

@@ -52,7 +52,7 @@ class Bound:
         self.team, self.tools = team, tools
 
     async def astream(self, messages):
-        if messages[0].content.startswith(SYSTEM_PROMPT):
+        if messages[0].content.startswith("<identity>\nYou are DuckUtils Assistant"):  # the leader; the specialists have their own prompt
             self.team.offered = self.tools
             async for chunk in self.team.leader.astream(messages):
                 yield chunk
@@ -221,7 +221,7 @@ def test_only_parallel_tools_run_at_once_and_results_keep_the_order_of_the_calls
 
 
 def test_the_leader_is_taught_to_delegate_and_widgets_to_send_back_the_choice():
-    for text in ("<leading>", "ask_expert", "ask_illustrator", "window.duck.send", "proactive by default", "text-only answer"):
+    for text in ("<leading>", "ask_expert", "ask_illustrator", "window.duck.send", "be proactive with it", "text-only answer"):
         assert text in SYSTEM_PROMPT
     assert "things you know well. Subagents" in SYSTEM_PROMPT.replace("\n", " ")
     assert "duck.send" not in CODE_PROMPT and "ask_expert" not in CODE_PROMPT

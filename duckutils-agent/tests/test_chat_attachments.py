@@ -2,9 +2,11 @@
 
 import asyncio
 import base64
+import io
 
 import pymupdf
 import pytest
+from PIL import Image
 from pydantic import ValidationError
 
 from src.agents.chat.models import ChatPayload
@@ -13,7 +15,15 @@ from src.llm.types import ChatCompletionRequest, ChatMessage, ImagePart, ModelCo
 from src.services.chat import attachment_reader as reader_module
 from src.services.chat.attachment_reader import ChatAttachmentReader
 
-PNG = b"\x89PNG fake image bytes"
+
+
+def _tiny_png():
+    buffer = io.BytesIO()
+    Image.new("RGB", (4, 4), "white").save(buffer, "PNG")
+    return buffer.getvalue()
+
+
+PNG = _tiny_png()  # small and valid: the reader sends it as it is
 
 
 class FakeFiles:

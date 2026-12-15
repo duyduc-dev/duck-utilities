@@ -25,7 +25,9 @@ class ArtifactEdit(BaseModel):
 
 
 class UpdateArtifactInput(BaseModel):
-    id: str = Field(description="Id of the document, from the list of documents of this conversation")
+    id: str = Field(
+        description="Id of the document, from the list of documents of this conversation"
+    )
     based_on_version: int = Field(
         ge=1,
         description="The version of the document you last read or were shown",
@@ -44,13 +46,7 @@ class UpdateArtifactInput(BaseModel):
 
 class ChatUpdateArtifactTool(BaseTool):
     name: str = "update_artifact"
-    description: str = (
-        "Change a document of this conversation, which is open beside the chat. Use it when the "
-        "user asks to change, shorten, extend, fix or translate that document. Give small "
-        "find-and-replace edits, or the whole new text to rewrite it. The user sees the change "
-        "at once, so do not write the document again in your reply: say in a sentence what you "
-        "changed. If it answers that the document changed, call read_artifact and try again."
-    )
+    description: str = "Change a document of this conversation, open beside the chat, when the user asks to change it. Give small find-and-replace edits, or the whole new text to rewrite it. Do not repeat the document in the reply. If it says the document changed, read_artifact and retry."
     args_schema: type[BaseModel] = UpdateArtifactInput
     client: BackendClient
     run_id: str  # the reply being written: the backend finds the user and the conversation from it

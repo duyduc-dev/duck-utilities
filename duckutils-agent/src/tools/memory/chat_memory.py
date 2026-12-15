@@ -94,7 +94,9 @@ class MemorySession:
         self.max_changes = max_changes
         self.changes = 0
         # the documents whose whole text the model has: only these may be replaced
-        self.seen = {key for key, document in self.documents.items() if document["category"] == "you"}
+        self.seen = {
+            key for key, document in self.documents.items() if document["category"] == "you"
+        }
         self._proposed: set[str] = set()  # titles waiting for the user's click, not in `documents`
 
     def watch(self, emit: Callable[..., None]) -> Callable[..., None]:
@@ -110,7 +112,9 @@ class MemorySession:
     def read(self, document_id: str) -> dict:
         document = self._known(document_id)
         self.seen.add(document_id)
-        return {key: document.get(key, "") for key in ("category", "title", "description", "content")}
+        return {
+            key: document.get(key, "") for key in ("category", "title", "description", "content")
+        }
 
     def save(
         self,
@@ -161,8 +165,12 @@ class MemorySession:
                 raise ToolFailedError(f"The {key} may be {limit} characters: shorten it.")
         if not document["title"] or not document["content"]:
             raise ToolFailedError("A document needs a title and content.")
-        if looks_secret("\n".join((document["title"], document["description"], document["content"]))):
-            raise ToolFailedError("Refused: passwords, keys, tokens and card numbers are never saved.")
+        if looks_secret(
+            "\n".join((document["title"], document["description"], document["content"]))
+        ):
+            raise ToolFailedError(
+                "Refused: passwords, keys, tokens and card numbers are never saved."
+            )
 
         title = document["title"].casefold()
         others = {key: other for key, other in self.documents.items() if key != replaces}
@@ -179,7 +187,9 @@ class MemorySession:
 
     def _check_limit(self) -> None:
         if self.changes >= self.max_changes:
-            raise ToolFailedError(f"No more memory changes: at most {self.max_changes} in one reply.")
+            raise ToolFailedError(
+                f"No more memory changes: at most {self.max_changes} in one reply."
+            )
 
     def _known(self, document_id: str) -> dict:
         if document_id not in self.documents:
@@ -219,7 +229,9 @@ class ReadMemoryInput(BaseModel):
 
 class SaveMemoryInput(BaseModel):
     category: str = Field(description="you, topic, area or person")
-    title: str = Field(description=f"At most {MAX_TITLE_CHARACTERS} characters, different from the others")
+    title: str = Field(
+        description=f"At most {MAX_TITLE_CHARACTERS} characters, different from the others"
+    )
     description: str = Field(
         description=f"One line that says what the document holds, at most {MAX_DESCRIPTION_CHARACTERS} characters"
     )
@@ -263,7 +275,9 @@ class ChatSaveMemoryTool(_MemoryTool):
 
 class ChatDeleteMemoryTool(_MemoryTool):
     name: str = "delete_memory"
-    description: str = "Remove a saved document that is wrong or out of date, or that the user asks to forget."
+    description: str = (
+        "Remove a saved document that is wrong or out of date, or that the user asks to forget."
+    )
     args_schema: type[BaseModel] = DeleteMemoryInput
     metadata: dict = {"private": True, "after_answer": True}
 

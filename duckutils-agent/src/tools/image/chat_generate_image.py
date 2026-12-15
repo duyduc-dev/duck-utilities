@@ -43,24 +43,17 @@ class GenerateImageInput(BaseModel):
     prompt: str = Field(
         min_length=3,
         max_length=PROMPT_MAX_CHARACTERS,
-        description=(
-            "A detailed description of the picture, in English: the subject, the style, the "
-            "lighting and the mood"
-        ),
+        description=("Detailed description in English: subject, style, lighting, mood"),
     )
     shape: Literal["square", "landscape", "portrait"] = Field(
         default="square",
-        description="Shape of the picture",
+        description="Shape",
     )
 
 
 class ChatGenerateImageTool(BaseTool):
     name: str = "generate_image"
-    description: str = (
-        "Draw a picture from a text description. Use it when the user asks you to create, draw, "
-        "design or generate an image. The picture is shown to the user with your reply, so do "
-        "not write a link to it. Write the prompt in English, even when the user does not."
-    )
+    description: str = "Draw a picture from a text description, shown to the user with your reply (no link needed). Write the prompt in English."
     args_schema: type[BaseModel] = GenerateImageInput
     # room for a refusal at the free limit, the wait of up to a minute, and then the picture
     metadata: dict = {"timeout_seconds": 200}

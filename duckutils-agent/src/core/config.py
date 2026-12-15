@@ -125,7 +125,7 @@ class Settings(BaseSettings):
     # Tools
     tool_timeout_seconds: int = 30
     # Tools the chat model may call, comma separated; empty = chat without tools
-    chat_tools: str = "current_time,calculator,translate_pdf,web_search,fetch_url,view_page,screenshot_url,generate_image,create_file,read_attachment,create_artifact,read_artifact,update_artifact,ask_user,ask_expert,ask_illustrator,read_memory,save_memory,delete_memory,search_chats"
+    chat_tools: str = "current_time,calculator,translate_pdf,web_search,fetch_url,view_page,screenshot_url,generate_image,create_file,read_attachment,create_artifact,read_artifact,update_artifact,ask_user,ask_expert,ask_illustrator,read_memory,save_memory,delete_memory,search_chats,browser_tabs,browser_screenshot,browser_read,browser_list,browser_click,browser_type,browser_open"
     # Most tool calls one answer may use: a research needs a search and several pages
     chat_max_tool_rounds: int = Field(
         default=12,
@@ -188,6 +188,18 @@ class Settings(BaseSettings):
         default=120,
         ge=1,
     )
+
+    # The chat may control the user's own browser through the extension; off until a deployment turns it on
+    browser_tools_enabled: bool = False
+    # What the chat tells a user who has no browser extension; set a store link here per deployment
+    browser_extension_install_guide: str = "Install the DuckUtils browser extension, then reload this page."
+
+    # Catalog ids or model names, comma separated, of the chat models known to read images. Any other counts as text-only
+    chat_vision_models: str = ""
+
+    @property
+    def chat_vision_model_names(self) -> List[str]:
+        return [name.strip() for name in self.chat_vision_models.split(",") if name.strip()]
 
     @property
     def chat_tool_names(self) -> List[str]:

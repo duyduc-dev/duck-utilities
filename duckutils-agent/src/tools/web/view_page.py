@@ -27,18 +27,13 @@ class ViewPageInput(BaseModel):
     offset: int = Field(
         default=0,
         ge=0,
-        description="Pixels from the top of the page where the screen starts. 0 is the top; the answer says the next offset",
+        description="Pixels from the top where the screen starts; the answer gives the next offset",
     )
 
 
 class ViewPageTool(BaseTool):
     name: str = "view_page"
-    description: str = (
-        "Look at a web page as a picture, one screen at a time, and read what is written on it. Use it "
-        "when fetch_url cannot give you the text (the page is blocked for text, its text is drawn as "
-        "pictures, or the text you got is empty, cut or garbled). It costs more than fetch_url, so try "
-        "fetch_url first. Say in your answer that you read the page from a picture."
-    )
+    description: str = "Look at a web page as a picture, one screen at a time, and read what is on it. For when fetch_url gives no usable text; costlier than fetch_url. Say you read it from a picture."
     args_schema: type[BaseModel] = ViewPageInput
     # a page can take a while: longer than the browser service's own limit
     metadata: dict = {"timeout_seconds": 90}
@@ -49,7 +44,9 @@ class ViewPageTool(BaseTool):
         settings = self.settings or get_settings()
 
         try:
-            content, page_height = await BrowserClient(settings, self.transport).screenshot(url, offset=offset)
+            content, page_height = await BrowserClient(settings, self.transport).screenshot(
+                url, offset=offset
+            )
         except BrowserServiceError as exc:
             return f"Error: {exc}"
 

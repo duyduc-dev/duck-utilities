@@ -35,18 +35,13 @@ class AskExpertInput(BaseModel):
     context: str = Field(
         default="",
         max_length=4000,
-        description="What the expert must know: the user's situation, level and data. It sees nothing else.",
+        description="What the expert must know (the user's situation, level, data); it sees nothing else",
     )
 
 
 class ChatAskExpertTool(SubagentTool):
     name: str = "ask_expert"
-    description: str = (
-        "Ask a specialist, in the role you give it, for in-depth material on one focused question. Call "
-        "it several times in one turn for separate kinds of expertise or parts: they work at the same "
-        "time, and each sees only what you pass it. Use their material to write your own answer; do "
-        "not paste it."
-    )
+    description: str = "Ask a specialist in a role you give for in-depth material on one focused question. Several calls in one turn run at the same time; each sees only what you pass it. Use the material in your own answer; do not paste it."
     args_schema: type[BaseModel] = AskExpertInput
     llm: BaseChatModel | object
     tools: list[BaseTool]
@@ -67,7 +62,10 @@ class ChatAskExpertTool(SubagentTool):
         async def work() -> str:
             return await run_tool_loop(
                 self.llm,
-                [SystemMessage(f"{EXPERT_PROMPT.format(role=role)}\nToday is {today} (UTC)."), HumanMessage(request)],
+                [
+                    SystemMessage(f"{EXPERT_PROMPT.format(role=role)}\nToday is {today} (UTC)."),
+                    HumanMessage(request),
+                ],
                 self.tools,
                 # no emit: what the expert writes and reads goes to the leader only
                 config={"configurable": {"tool_timeout": self.tool_timeout}},

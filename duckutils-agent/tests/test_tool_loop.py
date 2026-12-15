@@ -1,8 +1,11 @@
 """The tool registry and the loop that runs what the model asks for, with a fake model."""
 
 import asyncio
+import base64
+import io
 
 import pytest
+from PIL import Image
 from langchain_core.messages import AIMessageChunk, HumanMessage
 from langchain_core.tools import BaseTool, tool
 
@@ -192,11 +195,20 @@ def test_text_that_comes_with_a_thinking_block_is_the_answer_and_is_not_asked_ag
     assert model.replies == []
 
 
+def _tiny_png():
+    buffer = io.BytesIO()
+    Image.new("RGB", (4, 4), "white").save(buffer, "PNG")
+    return base64.b64encode(buffer.getvalue()).decode()
+
+
+PICTURE = _tiny_png()
+
+
 @register
 @tool
 def look_at_page(topic: str) -> dict:
     """Show the model a picture."""
-    return {"status": "completed", "model_images": [{"media_type": "image/png", "data": "QUJD"}]}
+    return {"status": "completed", "model_images": [{"media_type": "image/png", "data": PICTURE}]}
 
 
 def test_a_picture_from_a_tool_is_shown_to_the_model_after_the_tool_results_and_not_in_them():
@@ -211,6 +223,7 @@ def test_a_picture_from_a_tool_is_shown_to_the_model_after_the_tool_results_and_
             get_tools(["look_at_page"]),
             config=config,
             step_id="s",
+            sees_images=True,
         )
     )
 
@@ -218,11 +231,11 @@ def test_a_picture_from_a_tool_is_shown_to_the_model_after_the_tool_results_and_
     *_, tool_message, picture_message = model.seen
     # the tool result is text without the picture
     assert tool_message.type == "tool"
-    assert "QUJD" not in tool_message.content
+    assert PICTURE not in tool_message.content
     # the picture follows the tool result, as an image the model can see
     image = picture_message.content[1]
     assert picture_message.type == "human"
-    assert image == {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "QUJD"}}
+    assert image == {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": PICTURE}}
     # and it does not go to the client as part of the result
-    assert all("QUJD" not in str(fields) for _, fields in events)
+    assert all(PICTURE not in str(fields) for _, fields in events)
 

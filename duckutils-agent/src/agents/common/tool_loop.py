@@ -1,6 +1,7 @@
 """Shared tool-calling loop: invoke a model, run its tools, and return the final answer."""
 
 import asyncio
+import base64
 import json
 
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -14,6 +15,7 @@ from src.agents.common.retry import invoke_model, stream_model
 from src.core.events import EventType
 from src.core.exceptions import ToolFailedError
 from src.core.logging import get_logger
+from src.services.image_downscale import shrink_image
 
 logger = get_logger(__name__)
 _RESULT_PREVIEW = 500
@@ -40,16 +42,22 @@ async def _call_tool(
             result = dict(result)
             images = result.pop("model_images")
         return (
-            result
-            if isinstance(result, str)
-            else json.dumps(result, ensure_ascii=False, default=str)
-        ), True, images
+            (
+                result
+                if isinstance(result, str)
+                else json.dumps(result, ensure_ascii=False, default=str)
+            ),
+            True,
+            images,
+        )
     except ToolFailedError as exc:  # may hold the user's text: given to the model, not logged
         return str(exc), False, []
     except Exception as exc:
         error = str(exc) or type(exc).__name__  # a timeout has no message
         # a private tool's error can quote its arguments: only its kind is logged
-        logger.warning("tool_failed", tool=name, error=type(exc).__name__ if _private(tool) else error)
+        logger.warning(
+            "tool_failed", tool=name, error=type(exc).__name__ if _private(tool) else error
+        )
         return f"Error while running tool {name}: {error}", False, []
 
 
@@ -87,8 +95,13 @@ async def run_tool_loop(
     config: RunnableConfig,
     step_id: str,
     max_iterations: int = 6,
+    sees_images: bool = False,
 ) -> str:
-    """Return the model's final answer and emit token/tool_call/tool_result events."""
+    """Return the model's final answer and emit token/tool_call/tool_result events.
+
+    A picture a tool makes for the model (`model_images`) is shown to it only when `sees_images`: a
+    model not known to read images is told it cannot look at pictures.
+    """
     emit = get_emit(config)
     timeout = float((config.get("configurable") or {}).get("tool_timeout", 30))
     tool_map = {tool.name: tool for tool in tools}
@@ -113,11 +126,35 @@ async def run_tool_loop(
             emit(EventType.TOKEN, step_id=step_id, text=text)
         return bool(reasoning or text)
 
-    for _ in range(max_iterations):
+    picture_message: HumanMessage | None = (
+        None  # the newest picture a tool made, still in `messages`
+    )
+
+    for round_number in range(1, max_iterations + 1):
         streamed = ""
         ai = await stream_model(runnable, messages, send)
         if ai is None:
             return ""
+
+        # what a call costs: its size and what the provider says it used (debug only)
+        image_blocks = [
+            block
+            for message in messages
+            if isinstance(message.content, list)
+            for block in message.content
+            if isinstance(block, dict) and block.get("type") == "image"
+        ]
+        usage = getattr(ai, "usage_metadata", None) or {}
+        logger.debug(
+            "model_call",
+            step_id=step_id,
+            round=round_number,
+            messages=len(messages),
+            image_count=len(image_blocks),
+            image_bytes=sum(len(block["source"]["data"]) * 3 // 4 for block in image_blocks),
+            input_tokens=usage.get("input_tokens"),
+            output_tokens=usage.get("output_tokens"),
+        )
         calls = getattr(ai, "tool_calls", None) or []
         if not calls:
             # what was sent to the client is the answer, even if the joined message lost a piece of it
@@ -153,6 +190,13 @@ async def run_tool_loop(
             )
             # in the order of the calls, so a client can match each result to its call
             for call, (output, ok, images) in zip(batch, results):
+                if images and not sees_images:
+                    # a text-only model cannot use the picture: it is not shown to it
+                    output += (
+                        "\n\nYou cannot look at pictures, so the picture was not shown to you."
+                    )
+                    images = []
+
                 if not _private(tool_map.get(call["name"])):
                     emit(
                         EventType.TOOL_RESULT,
@@ -178,30 +222,58 @@ async def run_tool_loop(
         # the pictures come after every tool result of the round: a tool call must be answered
         # by its result right away, before anything else
         if seen_images:
-            messages.append(
-                HumanMessage(
-                    content=[
-                        {"type": "text", "text": "The picture the tool made for you to look at (the user does not see it):"},
-                        *(
-                            {
-                                "type": "image",
-                                "source": {
-                                    "type": "base64",
-                                    "media_type": image["media_type"],
-                                    "data": image["data"],
-                                },
-                            }
-                            for image in seen_images
-                        ),
-                    ]
+            # smaller copies, as for the pictures the user attaches; one that is not an image is left out
+            small_images = []
+            for image in seen_images:
+                try:
+                    data, media_type = await asyncio.to_thread(
+                        shrink_image,
+                        base64.b64decode(image["data"]),
+                        image["media_type"],
+                    )
+                except ValueError:
+                    continue
+                small_images.append(
+                    {
+                        "media_type": media_type,
+                        "data": base64.b64encode(data).decode("ascii"),
+                    }
                 )
+            seen_images = small_images
+
+        if seen_images:
+            # only the newest picture stays in the conversation: an older one is a note, so the
+            # same picture is not paid for again in every round that follows
+            if picture_message is not None:
+                picture_message.content = "[A picture a tool showed you earlier was removed. Call the tool again to see it again.]"
+            picture_message = HumanMessage(
+                content=[
+                    {
+                        "type": "text",
+                        "text": "The picture the tool made for you to look at (the user does not see it):",
+                    },
+                    *(
+                        {
+                            "type": "image",
+                            "source": {
+                                "type": "base64",
+                                "media_type": image["media_type"],
+                                "data": image["data"],
+                            },
+                        }
+                        for image in seen_images
+                    ),
+                ]
             )
+            messages.append(picture_message)
     messages.append(
         HumanMessage(
             "Stop calling tools. Synthesize the final answer from the information collected."
         )
     )
-    final = await invoke_model(runnable, messages)  # same tools, or the earlier calls are not accepted
+    final = await invoke_model(
+        runnable, messages
+    )  # same tools, or the earlier calls are not accepted
     answer = message_text(final.content)
     if has_client and answer:  # not streamed above, so the client has not seen it
         emit(EventType.TOKEN, step_id=step_id, text=answer)

@@ -31,17 +31,13 @@ class ScreenshotUrlInput(BaseModel):
     )
     full_page: bool = Field(
         default=False,
-        description="False: the first screen, as a person sees it on opening the page. True: the whole page, cut at a height limit",
+        description="False: the first screen. True: the whole page (cut at a height limit)",
     )
 
 
 class ChatScreenshotUrlTool(BaseTool):
     name: str = "screenshot_url"
-    description: str = (
-        "Open a web page in a real browser and take a screenshot of it. Use it when the user asks "
-        "to see, capture or screenshot a page. The picture is shown to the user with your reply, so "
-        "do not write a link to it. To read the text of a page, use fetch_url instead."
-    )
+    description: str = "Take a screenshot of a public web page; it is shown to the user with your reply (no link needed). To read the text, use fetch_url."
     args_schema: type[BaseModel] = ScreenshotUrlInput
     # a page can take a while: longer than the browser service's own limit
     metadata: dict = {"timeout_seconds": 90}
@@ -52,7 +48,9 @@ class ChatScreenshotUrlTool(BaseTool):
 
     async def _arun(self, url: str, full_page: bool = False) -> dict | str:
         try:
-            content, _ = await BrowserClient(self.settings, self.transport).screenshot(url, full_page=full_page)
+            content, _ = await BrowserClient(self.settings, self.transport).screenshot(
+                url, full_page=full_page
+            )
         except BrowserServiceError as exc:
             return f"Error: {exc}"
 

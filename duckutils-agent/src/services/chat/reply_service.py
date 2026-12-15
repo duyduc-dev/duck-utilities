@@ -1,6 +1,7 @@
 """Talks to the LLM for the chat: the reply, the title, and the models on offer."""
 
 import asyncio
+import re
 import uuid
 from pathlib import Path
 from typing import AsyncGenerator
@@ -10,7 +11,7 @@ from langchain_core.runnables import RunnableConfig
 
 from src.agents.chat.prompts.artifacts import build_artifact_context
 from src.agents.chat.prompts.memory import build_memory_context, build_memory_rules
-from src.agents.chat.prompts.system import current_system_prompt
+from src.agents.chat.prompts.system import BROWSER_MISSING_RULES, BROWSER_RULES, current_system_prompt
 from src.agents.chat.prompts.title import TITLE_PROMPT
 from src.agents.common.llm import get_llm
 from src.agents.common.progress import get_emit
@@ -26,6 +27,16 @@ from src.services.chat.reply_draft import ReplyDraft
 from src.services.chat.review_service import ChatReviewService
 from src.services.file_content_service import APP_ROOT, FileContentService
 from src.clients.backend_client import BackendClient
+from src.services.chat.browser_requests import BrowserRequests, BrowserSession
+from src.tools.browser.chat_browser import (
+    BrowserClickTool,
+    BrowserListTool,
+    BrowserOpenTool,
+    BrowserReadTool,
+    BrowserScreenshotTool,
+    BrowserTabsTool,
+    BrowserTypeTool,
+)
 from src.tools.artifact.chat_create_artifact import ChatCreateArtifactTool
 from src.tools.artifact.chat_read_artifact import ChatReadArtifactTool
 from src.tools.artifact.chat_update_artifact import ChatUpdateArtifactTool
@@ -44,8 +55,12 @@ from src.tools.web.chat_screenshot_url import ChatScreenshotUrlTool
 logger = get_logger(__name__)
 
 _TITLE_MAX_CHARACTERS = 80
+_TITLE_MODEL_ID = "duckutils-haiku"  # Duck Mini, the smallest tier of the catalog
 _TITLE_INPUT_MAX_CHARACTERS = 2000
 _REPLY_MAX_TOKENS = 8000
+# the reviewer is worth a second model call for a long answer, maths, code or tool results
+_REVIEW_LONG_CHARACTERS = 1500
+_MATHS_OR_CODE = re.compile(r"\\\(|\\\[|\$\$|```")
 # room for a reasoning model to think before it writes the few words of the title
 _TITLE_MAX_TOKENS = 1000
 # tools built for each run, so they are not in the registry
@@ -65,6 +80,13 @@ _PER_RUN_TOOLS = (
     "save_memory",
     "delete_memory",
     "search_chats",
+    "browser_tabs",
+    "browser_screenshot",
+    "browser_read",
+    "browser_list",
+    "browser_click",
+    "browser_type",
+    "browser_open",
 )
 # the only tools the expert subagent may have, each only when the chat has it too
 _EXPERT_TOOLS = ("web_search", "fetch_url")
@@ -172,6 +194,8 @@ class ChatReplyService:
         run_id: str | None = None,
         artifacts: dict | None = None,
         memory: dict | None = None,
+        browser: BrowserRequests | None = None,
+        user_id: str | None = None,
     ) -> str | None:
         """Let the model call tools while it answers; returns the final text.
 
@@ -179,6 +203,8 @@ class ChatReplyService:
         when this model or this request has no tools: the caller then uses `stream`.
         `artifacts` are the documents of the conversation: the model may read and edit them.
         `memory` is what is remembered about the user; with it the model may read and change the documents.
+        `browser` is given only when the caller has the browser extension: the model may then control
+        a tab of the user's own browser, for the user `user_id`.
         """
         info = await self.llm.catalog.resolve(model_id)
         can_call_tools = info.provider == "free_claude_code" and info.supports_tools
@@ -241,7 +267,8 @@ class ChatReplyService:
             )
 
         # the documents of the conversation: the model may read and edit only these
-        system_prompt = current_system_prompt()
+        # what follows the fixed prompt (documents, browser, memory rules), in this order
+        extra_prompts: list[str] = []
         if run_id and artifacts and artifacts["items"]:
             allowed_ids = {item["id"] for item in artifacts["items"]}
             if "read_artifact" in self.tool_names:
@@ -265,7 +292,7 @@ class ChatReplyService:
                         ),
                     )
                 )
-            system_prompt = f"{current_system_prompt()}\n\n{build_artifact_context(artifacts)}"
+            extra_prompts.append(build_artifact_context(artifacts))
         if "ask_user" in self.tool_names:
 
             def on_question(question: str, options: list[str]) -> None:
@@ -289,6 +316,29 @@ class ChatReplyService:
                     on_file=on_file,
                 )
             )
+        browser_on = self.settings.browser_tools_enabled
+        if browser_on and browser is not None and run_id and user_id and can_call_tools:
+            session = BrowserSession(browser, run_id, user_id, emit)
+            browser_tools: list = [
+                BrowserTabsTool(session=session),
+                BrowserReadTool(session=session),
+                BrowserListTool(session=session),
+                BrowserClickTool(session=session),
+                BrowserTypeTool(session=session),
+                BrowserOpenTool(session=session),
+                BrowserScreenshotTool(
+                    session=session,
+                    files=FileContentService(self.settings),
+                    on_file=on_file,
+                ),
+            ]
+            tools += [tool for tool in browser_tools if tool.name in self.tool_names]
+            if any(tool.name in self.tool_names for tool in browser_tools):
+                extra_prompts.append(BROWSER_RULES)
+        elif browser_on and can_call_tools and any(name in self.tool_names for name in ("screenshot_url", "fetch_url")):
+            # no extension: the model explains how to get it, and still uses the public fallback
+            guide = self.settings.browser_extension_install_guide
+            extra_prompts.append(BROWSER_MISSING_RULES.format(guide=guide))
         if "generate_image" in self.tool_names:
             image_tool = ChatGenerateImageTool(
                 settings=self.settings,
@@ -330,15 +380,25 @@ class ChatReplyService:
                 rules = build_memory_rules(
                     memory.get("generate_memory", True), memory.get("include_sensitive", False)
                 )
-                system_prompt = f"{system_prompt}\n\n{rules}"
+                extra_prompts.append(rules)
                 config = {
                     **config,
                     "configurable": {**(config.get("configurable") or {}), "emit": session.watch(emit)},
                 }
 
+        logger.debug(
+            "chat_run_tools",
+            run_id=run_id,
+            tools=[tool.name for tool in tools],
+            can_call_tools=can_call_tools,
+            browser_connected=browser is not None,
+        )
         if not can_call_tools or not tools:
             return None
-        system_prompt = with_memory(system_prompt, memory)
+
+        # the rules of a tool this run does not have are left out of the fixed prompt
+        fixed_prompt = current_system_prompt([tool.name for tool in tools])
+        system_prompt = with_memory("\n\n".join([fixed_prompt, *extra_prompts]), memory)
 
         # the same messages as `stream`, in the format of LangChain
         can_read_more = any(tool.name == "read_attachment" for tool in tools)
@@ -354,6 +414,7 @@ class ChatReplyService:
                 config=config,
                 step_id=step_id,
                 max_iterations=self.settings.chat_max_tool_rounds,
+                sees_images=info.supports_vision,
             )
 
         if not self.settings.chat_thinking_budget_tokens:
@@ -396,6 +457,14 @@ class ChatReplyService:
         info = await self.llm.catalog.resolve(model_id)
         if info.provider != "free_claude_code":
             return draft.text
+
+        # nothing to check: a short answer with no tool result, no maths and no code
+        used_tools = bool(draft.tool_results)
+        has_maths_or_code = bool(_MATHS_OR_CODE.search(draft.text))
+        is_long = len(draft.text) >= _REVIEW_LONG_CHARACTERS
+        if not (used_tools or has_maths_or_code or is_long):
+            return draft.text
+
         return await ChatReviewService(self.settings).review(
             turns,
             draft.text,
@@ -442,7 +511,10 @@ class ChatReplyService:
 
     async def title(self, first_message: str, model_id: str | None) -> str:
         """A short title for a conversation that starts with `first_message`."""
-        info = await self.llm.catalog.resolve(model_id)
+        # the smallest tier offered does it: a title needs no strong model
+        models = await self.llm.catalog.models()
+        smallest = next((m for m in models if m.id == _TITLE_MODEL_ID), None)
+        info = smallest or await self.llm.catalog.resolve(model_id)
         provider = await self.llm.get(info=info)
 
         request = ChatCompletionRequest(
