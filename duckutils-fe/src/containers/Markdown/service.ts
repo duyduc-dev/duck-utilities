@@ -109,6 +109,45 @@ function restoreMathOpening(text: string) {
 }
 
 /**
+ * remark-math reads what follows an opening `$$` on its line as the block's meta and drops it, so
+ * `$$\begin{aligned}` loses its `\begin`, KaTeX fails and the rest of the reply is one paragraph. Put the
+ * content of a multi-line display block on lines of its own: a line break after the opening `$$` and
+ * before the closing `$$`, and the text after the closing `$$` in a paragraph of its own. A formula that
+ * opens and closes on one line (`$$x$$`) is left as it is.
+ */
+function normalizeDisplayMath(text: string) {
+  const out: string[] = [];
+  let inBlock = false;
+
+  for (const line of text.split("\n")) {
+    const indent = /^[ \t]*/.exec(line)![0];
+    if (!inBlock) {
+      const rest = /^[ \t]*\$\$(?!\$)(.*)$/.exec(line)?.[1];
+      if (rest === undefined || /(?<!\\)\$\$/.test(rest)) {
+        out.push(line);
+        continue;
+      }
+      inBlock = true;
+      out.push(`${indent}$$`);
+      if (rest.trim()) out.push(indent + rest.trim());
+      continue;
+    }
+    const close = /(?<!\\)\$\$/.exec(line);
+    if (!close) {
+      out.push(line);
+      continue;
+    }
+    inBlock = false;
+    const before = line.slice(0, close.index);
+    const after = line.slice(close.index + 2).trim();
+    if (before.trim()) out.push(before.trimEnd());
+    out.push(`${indent}$$`);
+    if (after) out.push("", indent + after);
+  }
+  return out.join("\n");
+}
+
+/**
  * Models write math as \( ... \) and \[ ... \], which Markdown reads as escaped brackets.
  * Rewrite them as $$ ... $$ for remark-math, but never inside code.
  */
@@ -119,7 +158,7 @@ export function withMathDelimiters(text: string) {
       prose
         .replace(/\\\[([\s\S]+?)\\\]/g, (_, math: string) => `\n\n$$\n${math.trim()}\n$$\n\n`)
         .replace(/\\\(([\s\S]+?)\\\)/g, (_, math: string) => `$$${math.trim()}$$`),
-    restoreMathOpening,
+    (stretch) => normalizeDisplayMath(restoreMathOpening(stretch)),
   );
 }
 
