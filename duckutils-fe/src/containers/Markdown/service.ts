@@ -19,7 +19,12 @@ function inProse(text: string, change: (prose: string) => string) {
  * Runs `change` on every part of a Markdown text that is not code. A code block that is still being written
  * (the reply is streaming) is code already.
  */
-function outsideCode(text: string, change: (prose: string) => string) {
+function outsideCode(
+  text: string,
+  change: (prose: string) => string,
+  /** Runs on a whole stretch of non-code text first, before it is cut into prose and verbatim parts. */
+  repair: (stretch: string) => string = (stretch) => stretch,
+) {
   const chunks: { code: boolean; lines: string[] }[] = [];
   let fence = "";
   let inList = false;
@@ -48,8 +53,59 @@ function outsideCode(text: string, change: (prose: string) => string) {
   }
 
   return chunks
-    .map(({ code, lines }) => (code ? lines.join("\n") : inProse(lines.join("\n"), change)))
+    .map(({ code, lines }) => (code ? lines.join("\n") : inProse(repair(lines.join("\n")), change)))
     .join("\n");
+}
+
+const MATH_ENV = /^(?:aligned|split|gathered|align|alignat|multline|eqnarray)\*?$/;
+const MATH_TOKEN = /(`+)[\s\S]*?\1|(?<!\\)\$\$|\\begin\{([a-z]+\*?)\}|\\end\{([a-z]+\*?)\}/g;
+
+/**
+ * A reply can lose the opening of a display formula: it starts at the first row and only has
+ * `\end{aligned} $$`. Put the opening back (`$$` and `\begin{aligned}` before the first row) and set the
+ * closing `$$` on its own line, so what follows it is read as Markdown again. Text that is cut off, or
+ * whose math is complete, is returned as it is.
+ */
+function restoreMathOpening(text: string) {
+  const open: string[] = [];
+  let inDisplay = false;
+  let from = 0; // where the text after the last `$$` begins
+  let result = "";
+  let done = 0;
+
+  for (const token of text.matchAll(MATH_TOKEN)) {
+    const [whole, , begin, end] = token;
+    const at = token.index;
+    if (whole.startsWith("`") || at < done) continue;
+    if (begin) {
+      open.push(begin);
+    } else if (end) {
+      if (!MATH_ENV.test(end) || inDisplay) continue;
+      if (open.length) {
+        open.pop();
+        continue;
+      }
+      const closing = /^[ \t]*\n?[ \t]*\$\$(?!\$)/.exec(text.slice(at + whole.length));
+      if (!closing) continue;
+      // the start: the line of the first row in the paragraph, else the line of the \end
+      let paragraph = from;
+      for (const gap of text.slice(from, at).matchAll(/\n[ \t]*\n/g)) {
+        paragraph = from + gap.index + gap[0].length;
+      }
+      const before = text.slice(paragraph, at);
+      const row = /^[^\n]*(?<!\\)&/m.exec(before);
+      const start = paragraph + (row ? row.index : before.lastIndexOf("\n") + 1);
+      const tail = at + whole.length + closing[0].length;
+      result += `${text.slice(done, start)}$$\n\\begin{${end}}\n${text.slice(start, at)}${whole}\n$$\n\n`;
+      // what follows the closing $$ starts on a line of its own
+      done = tail + /^\s*/.exec(text.slice(tail))![0].length;
+      from = done;
+    } else {
+      inDisplay = !inDisplay;
+      from = at + 2;
+    }
+  }
+  return result + text.slice(done);
 }
 
 /**
@@ -57,10 +113,13 @@ function outsideCode(text: string, change: (prose: string) => string) {
  * Rewrite them as $$ ... $$ for remark-math, but never inside code.
  */
 export function withMathDelimiters(text: string) {
-  return outsideCode(text, (prose) =>
-    prose
-      .replace(/\\\[([\s\S]+?)\\\]/g, (_, math: string) => `\n\n$$\n${math.trim()}\n$$\n\n`)
-      .replace(/\\\(([\s\S]+?)\\\)/g, (_, math: string) => `$$${math.trim()}$$`),
+  return outsideCode(
+    text,
+    (prose) =>
+      prose
+        .replace(/\\\[([\s\S]+?)\\\]/g, (_, math: string) => `\n\n$$\n${math.trim()}\n$$\n\n`)
+        .replace(/\\\(([\s\S]+?)\\\)/g, (_, math: string) => `$$${math.trim()}$$`),
+    restoreMathOpening,
   );
 }
 
