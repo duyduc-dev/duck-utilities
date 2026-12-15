@@ -16,7 +16,10 @@ async function targetTab(request: ExternalRequest, sender: chrome.runtime.Messag
   const tab = Number.isInteger(request.tabId) ? await chrome.tabs.get(request.tabId).catch(() => undefined) : undefined;
   if (!tab) throw new Error("That tab does not exist");
   if (tab.id === sender.tab?.id) throw new Error("Cannot control the tab that sent the request");
-  if (!isWebUrl(tab.url)) throw new Error("Only http(s) pages can be controlled");
+  // A tab we opened may still show another extension's page; the action waits for it or re-navigates.
+  if (!isWebUrl(tab.url) && !actions.isOurs(tab.id!)) {
+    throw new Error(`tab ${tab.id} is ${tab.url || tab.pendingUrl || "empty"}, not a web page`);
+  }
   return tab;
 }
 
@@ -62,10 +65,24 @@ async function open(url: unknown) {
   if (typeof url !== "string" || !/^https?:\/\//i.test(url)) throw new Error("Only http(s) pages can be opened");
   if (url.length > MAX_URL) throw new Error(`The url is longer than ${MAX_URL} characters`);
   const created = await chrome.tabs.create({ url, active: false });
+  actions.expectUrl(created.id!, url);
   await setDefaultTab(created.id!);
   await groupTab(created);
   await loaded(created.id!);
-  return toInfo(await chrome.tabs.get(created.id!));
+  // "complete" can be reported for a blank or another extension's page first; wait for the real one.
+  const end = Date.now() + 8000;
+  let tab = await chrome.tabs.get(created.id!);
+  let renavigated = false;
+  while (!isWebUrl(tab.url) && Date.now() < end) {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    tab = await chrome.tabs.get(created.id!);
+    // Another extension took the tab over: send it to the page we were asked for, once.
+    if (!isWebUrl(tab.url) && !renavigated && Date.now() > end - 5000) {
+      renavigated = true;
+      await chrome.tabs.update(created.id!, { url }).catch(() => {});
+    }
+  }
+  return toInfo(tab);
 }
 
 function needIndex(request: ExternalRequest) {
@@ -112,7 +129,10 @@ async function answer(request: ExternalRequest, sender: chrome.runtime.MessageSe
   try {
     return { id, ok: true, ...(await run(request, sender)) };
   } catch (error) {
-    return { id, ok: false, error: error instanceof Error ? error.message : String(error) };
+    // Send the real message (e.g. Chrome's debugger error), never a generic one.
+    const detail = error instanceof Error ? error.message : typeof error === "string" ? error : JSON.stringify(error);
+    console.warn(`DuckUtils ${request?.action} failed:`, error);
+    return { id, ok: false, error: `${request?.action}: ${detail}` };
   }
 }
 
