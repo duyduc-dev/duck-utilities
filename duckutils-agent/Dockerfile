@@ -89,6 +89,8 @@ COPY --from=claude /claude /usr/local/bin/claude
 COPY --chmod=755 docker/entrypoint /usr/local/bin/duck-entrypoint
 COPY --chmod=755 docker/claude-setup /usr/local/bin/claude-setup
 COPY --chmod=755 docker/duck-transcript /usr/local/bin/duck-transcript
+# limits what a chat agent may read; owned by root, so Claude cannot change it
+COPY --chmod=755 docker/duck-read-guard /usr/local/bin/duck-read-guard
 COPY --chmod=440 docker/sudoers /etc/sudoers.d/duck-agent
 
 ENV PATH=/opt/venv/bin:$PATH \

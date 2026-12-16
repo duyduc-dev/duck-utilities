@@ -4,6 +4,7 @@ import uuid
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+from pydantic.alias_generators import to_camel
 
 from src.agents.chat.models import ChatPayload, MemoryDocument
 
@@ -122,6 +123,32 @@ class MemoryEditRequest(BaseModel):
     include_sensitive: bool = False
     documents: list[MemoryDocument] = Field(default_factory=list, max_length=100)
     model_id: str | None = Field(default=None, max_length=64)
+
+
+class ClaudeAgent(BaseModel):
+    """One Claude agent of the chat, as the admin page shows it."""
+
+    model_config = ConfigDict(
+        alias_generator=to_camel,
+        populate_by_name=True,
+    )
+    name: str
+    conversation_id: str | None
+    state: Literal["idle", "done", "working", "blocked", "unknown"]
+    busy: bool
+    model: str | None
+    idle_seconds: int | None
+
+
+class ClaudeAgentList(BaseModel):
+    model_config = ConfigDict(
+        alias_generator=to_camel,
+        populate_by_name=True,
+    )
+    enabled: bool
+    max_agents: int
+    idle_minutes: int
+    agents: list[ClaudeAgent]
 
 
 class ChatTitleRequest(BaseModel):

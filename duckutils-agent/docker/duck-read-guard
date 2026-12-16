@@ -1,0 +1,59 @@
+#!/usr/local/bin/python3 -I
+"""The PreToolUse hook of a chat agent: Claude may read only inside its own work folder.
+
+Claude Code runs it before every tool call of a chat agent (see herdr_chat_service.py), with and
+without --dangerously-skip-permissions. It allows the tools of the chat (the service gives the start
+of their names, so the name of their MCP server is written in one place) and Read of a file that is really inside the folder, and blocks everything else. Exit code 0 lets
+the call go on, 2 blocks it and shows stderr to Claude.
+
+Usage: duck-read-guard <work folder> <chat tool prefix>, with the hook input of Claude Code on stdin
+"""
+
+import json
+import os
+import sys
+
+_BLOCKED = 2
+
+
+def is_allowed(event: dict, work_dir: str, chat_tool_prefix: str) -> bool:
+    tool = event["tool_name"]
+    if chat_tool_prefix and tool.startswith(chat_tool_prefix):
+        return True
+
+    if tool != "Read":
+        return False
+
+    path = event["tool_input"]["file_path"]
+
+    # Claude Code trims the path and expands "~" before it reads it, so only a plain absolute path
+    # can be judged. ".." is refused: after a symlink it can mean another folder than it seems to
+    is_plain = path == path.strip() and path.startswith("/") and ".." not in path.split("/")
+    if not is_plain:
+        return False
+
+    # realpath follows every symlink, of the file and of the folders above it
+    root = os.path.realpath(work_dir)
+    return os.path.commonpath([root, os.path.realpath(path)]) == root
+
+
+def main(argv: list[str]) -> int:
+    # anything unexpected blocks: Claude Code lets the call go on for any other exit code than 2
+    try:
+        # with no prefix (an agent started by an older service) no tool of the chat is allowed
+        chat_tool_prefix = argv[2] if len(argv) > 2 else ""
+        if is_allowed(json.load(sys.stdin), argv[1], chat_tool_prefix):
+            return 0
+    except Exception as error:
+        print(f"read guard failed: {type(error).__name__}", file=sys.stderr)
+        return _BLOCKED
+
+    print(
+        "Not allowed: only the tools of the chat, and Read inside your own work folder.",
+        file=sys.stderr,
+    )
+    return _BLOCKED
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

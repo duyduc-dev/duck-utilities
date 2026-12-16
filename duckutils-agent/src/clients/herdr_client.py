@@ -75,7 +75,7 @@ class HerdrError(Exception):
 
 
 class HerdrClient:
-    """Call from outside: ensure_agent, send, answer, read_reply, read_screen, interrupt, close."""
+    """Call from outside: ensure_agent, send, read_reply, read_screen, interrupt, close."""
 
     def __init__(self, settings: Settings):
         self._settings = settings
@@ -91,10 +91,17 @@ class HerdrClient:
 
     async def list_agent_names(self) -> list[str]:
         """The names of the chat agents that exist, and only those."""
-        result = await self._run(["agent", "list"])
-        names = [agent.get("name") or "" for agent in result.get("agents", [])]
+        return list(await self.list_agent_states())
 
-        return [name for name in names if name.startswith(AGENT_NAME_PREFIX)]
+    async def list_agent_states(self) -> dict[str, HerdrState]:
+        """What each chat agent is doing, by name. Only the chat agents."""
+        result = await self._run(["agent", "list"])
+
+        return {
+            agent["name"]: self._state(agent.get("agent_status"))
+            for agent in result.get("agents", [])
+            if (agent.get("name") or "").startswith(AGENT_NAME_PREFIX)
+        }
 
     async def status(self, name: str) -> HerdrState | None:
         """What the agent is doing, or None when there is no agent of this name."""
@@ -124,7 +131,7 @@ class HerdrClient:
 
         `accept_trust_prompt` is for a folder the caller has just made itself: Claude Code asks
         whether to trust a folder it has not seen, and that question is answered with "Yes". Any
-        other question the agent shows is left to the user. `claude_args` are more options for
+        other question is left unanswered. `claude_args` are more options for
         `claude` and `claude_env` are environment variables for it, only for this Claude: both
         are quoted one by one, because the command is typed into a shell.
         """
@@ -282,21 +289,10 @@ class HerdrClient:
 
         return await self.status(name) or HerdrState.UNKNOWN
 
-    async def answer(self, name: str, text: str) -> None:
-        """Type the text into the question a blocked agent shows, and press Enter."""
-        self._check_name(name)
-        agent = await self._run(["agent", "get", name])
-        pane_id = agent["agent"]["pane_id"]
-        # a first character that herdr takes for an option ("-") or Claude for a command ("/", "!",
-        # "#") is kept from doing so by a space before it ("--" would be typed as text)
-        safe_text = f" {text}" if text.startswith(("-", "/", "!", "#")) else text
-        await self._run(["pane", "send-text", pane_id, safe_text])
-        await self._run(["pane", "send-keys", pane_id, "enter"])
-
     async def read_reply(self, name: str, after: str = "") -> str:
-        """The reply as the screen of the agent shows it, after the text `after`.
+        """What the screen of the agent shows after the text `after`.
 
-        It is the fallback: the answer is normally read from the transcript of Claude.
+        Only to find why there is no answer: it holds our prompt and paths, so it is never shown.
         """
         screen = await self.read_screen(name)
         marker = screen.rfind(after) if after else -1

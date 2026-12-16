@@ -156,7 +156,32 @@ than English). `PDF_TRANSLATION_OCR=false` turns it off.
 The chat can send a message to a Claude Code agent running in a Herdr tab (`HERDR_*` settings,
 `.env.example`). In the image this runs inside the agent's own container, as it does on a developer
 machine. Files: `Dockerfile`, `docker/entrypoint`, `docker/sudoers`, `docker/claude-setup`,
-`docker/duck-transcript`.
+`docker/duck-transcript`, `docker/duck-read-guard`.
+
+**Claude reads only its own work folder.** The user of the chat writes what Claude is told, so this is
+enforced by Claude Code, not by the prompt, with and without `--dangerously-skip-permissions`:
+
+- a `PreToolUse` hook (`docker/duck-read-guard`, root-owned in the image), given with `--settings`,
+  allows `Read` of a file that is really inside the folder (symlinks resolved, `..` refused) and the
+  chat's MCP tools, and blocks everything else;
+- `CLAUDE_CODE_DISABLE_ATTACHMENTS` and `CLAUDE_CODE_DISABLE_FILE_MENTIONS` stop `@/path` in a message
+  from putting a file in the context without a tool call (the hook never sees that).
+
+After a new Claude Code version, check both again with a real run. An agent that stops at a question
+of Claude Code is closed; nothing the user types is put into it.
+
+**Few agents, many conversations.** `HERDR_MAX_AGENTS` limits how many run at once.
+
+- A message closes the finished agents of the same user's other conversations.
+- When all places are still taken, the finished agent that has waited longest is closed, whoever it
+  belongs to. An agent that is answering or working is never closed; only when all are does the normal
+  model answer.
+- A closed agent goes on with its session when its conversation returns (`claude --resume <id>`, also
+  after a restart of the agent server). The id is the name of the newest transcript that has an answer
+  and records this conversation's folder: `claude --resume` would also open another folder's session.
+  Claude appends to the same file, so tokens and the answer are counted from where the file ended
+  before the message. A session that cannot be resumed is replaced by a new one with a short recap.
+  Turns that another model answered in between are not in a resumed session.
 
 **Two users, so that Claude cannot read the agent's secrets.** `app` (uid 10001) runs uvicorn and
 holds the secrets in its environment. `claude` (uid 10002, home `/home/claude`) runs the Herdr server

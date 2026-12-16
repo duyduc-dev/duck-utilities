@@ -6,6 +6,7 @@ import os
 import re
 import stat
 import subprocess
+import sys
 import time
 import uuid
 from pathlib import Path
@@ -21,7 +22,12 @@ from src.llm.catalog import ModelCatalog
 from src.llm.claude_agent_models import CLAUDE_AGENT_MODELS
 from src.llm.usage import metered
 from src.services.chat import claude_transcript, herdr_chat_service
-from src.services.chat.chat_tools import ActiveRun, BuiltTools
+from src.services.chat.chat_tools import (
+    MCP_SERVER_NAME,
+    MCP_TOOL_PREFIX,
+    ActiveRun,
+    BuiltTools,
+)
 from src.services.chat.claude_transcript import ClaudeTranscript
 from src.services.chat.herdr_chat_service import HerdrChatService, HerdrFallback
 from src.services.chat.mcp_token import conversation_of
@@ -37,6 +43,8 @@ OTHER_CONVERSATION = "99999999-2222-3333-4444-555555555555"
 OTHER_AGENT = "duck-chat-99999999"
 DEVELOPER_AGENTS = ("leader", "py-agent", "backend", "frontend", "extension")
 STEP = "chat.reply"
+# the session the fake Claude writes
+SESSION = "ffffffff-ffff-ffff-ffff-ffffffffffff"
 ONE_MINUTE = 60
 PROMPT_ARGUMENTS = 13
 TWO_PROMPTS = 2
@@ -230,13 +238,14 @@ class FakeHerdr:
         folder.mkdir(parents=True, exist_ok=True)
         line = {
             "type": "assistant",
+            "cwd": str(self.cwds[name]),
             "message": {
                 "id": f"msg-{uuid.uuid4().hex}",
                 "content": [{"type": "text", "text": self.reply}],
             },
         }
-        # sorts last: files written within the same instant are told apart by name
-        with (folder / "zz-fake-session.jsonl").open("a") as transcript:
+        # files written within the same instant are told apart by name: this one sorts late
+        with (folder / f"{SESSION}.jsonl").open("a") as transcript:
             transcript.write(json.dumps(line) + "\n")
 
     @staticmethod
@@ -280,6 +289,8 @@ class Clock:
 
 @pytest.fixture
 def herdr(monkeypatch, tmp_path):
+    # an answer that is missing is looked for again with no pause
+    monkeypatch.setattr(herdr_chat_service, "_REPLY_RETRY_SECONDS", 0)
     fake = FakeHerdr()
     # the transcripts of the fake Claude, where the service looks for them
     fake.claude_home = tmp_path / "claude"
@@ -360,7 +371,7 @@ def test_a_new_conversation_starts_one_agent_and_reads_the_reply_from_the_transc
     # the options that cut the tokens of a turn: for this Claude only
     assert command.startswith("ENABLE_TOOL_SEARCH=false ")
     assert "ENABLE_TOOL_SEARCH=false " in command
-    assert "GIT_INSTRUCTIONS=1 claude --model sonnet " in command
+    assert "FILE_MENTIONS=1 claude --model sonnet " in command
     assert command.endswith(
         "--tools Read --disable-slash-commands --exclude-dynamic-system-prompt-sections"
     )
@@ -405,36 +416,106 @@ def test_the_user_text_is_one_argument_and_never_a_shell_string(herdr, tmp_path)
     assert len(prompt) == PROMPT_ARGUMENTS
 
 
-def test_the_reply_is_read_from_the_screen_when_there_is_no_transcript_text(herdr, tmp_path):
+def test_the_screen_is_never_the_answer(herdr, tmp_path):
     herdr.reply = None
-    herdr.screen = "old stuff\nuser asked\nThe screen answer\n"
+    herdr.screen = "banner\nWork only inside /data/herdr/work/abc\nhalf an answer\n"
+
+    text, events = answer(make_service(tmp_path))
+
+    assert "could not be read" in text
+    assert "/data/herdr" not in text
+    assert "half an answer" not in text
+    assert events.items[-1][1]["ok"] is False
+
+
+def transcript_line(message_id, block, stop_reason) -> str:
+    """One line of a transcript as Claude Code writes it: one block of a message."""
+    message = {
+        "id": message_id,
+        "stop_reason": stop_reason,
+        "content": [block],
+    }
+    return json.dumps({"type": "assistant", "message": message}) + "\n"
+
+
+THINKING = {"type": "thinking", "thinking": "hm"}
+BEFORE_THE_TOOL = {"type": "text", "text": "Let me look."}
+TOOL_CALL = {"type": "tool_use", "id": "t1", "name": "Read", "input": {}}
+THE_ANSWER = {"type": "text", "text": "the late answer"}
+
+
+@pytest.mark.parametrize(
+    "written_first",
+    [
+        [],
+        [("m2", THINKING, "end_turn")],
+        [("m1", BEFORE_THE_TOOL, "tool_use"), ("m1", TOOL_CALL, "tool_use")],
+        [("m1", BEFORE_THE_TOOL, "tool_use")],
+    ],
+)
+def test_an_answer_written_after_claude_is_done_is_waited_for(
+    herdr, tmp_path, monkeypatch, written_first
+):
+    herdr.reply = None
+    path = transcript_dir(tmp_path) / "session.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.touch()
+    if written_first:
+        claude_writes(herdr, path, *[transcript_line(*line).strip() for line in written_first])
+    read_since = ClaudeTranscript.read_since
+    reads = []
+
+    def read_then_flush(transcript, marks):
+        turn = read_since(transcript, marks)
+        reads.append(turn.text)
+        if len(reads) == TWO_PROMPTS:
+            with path.open("a") as file:
+                file.write(transcript_line("m2", THE_ANSWER, "end_turn"))
+
+        return turn
+
+    monkeypatch.setattr(ClaudeTranscript, "read_since", read_then_flush)
 
     text, _ = answer(make_service(tmp_path))
 
-    assert "The screen answer" in text
+    assert text == "the late answer"
+    assert reads[:TWO_PROMPTS] == ["", ""]
 
 
-def test_a_blocked_agent_asks_the_user_and_the_next_message_answers(herdr, tmp_path):
+def test_a_blocked_agent_is_closed_and_nothing_is_typed_into_it(herdr, tmp_path):
     service = make_service(tmp_path)
     herdr.prompt_result = "blocked"
     herdr.reply = None
-    herdr.screen = "Do you trust this folder? 1. Yes 2. No"
+    herdr.screen = "Do you want to read /etc/passwd? 1. Yes 2. No"
 
     text, events = answer(service, "do it")
 
-    assert text == ""
-    assert events.types() == [EventType.TOOL_CALL, EventType.TOOL_RESULT, EventType.QUESTION]
-    assert "trust this folder" in events.items[-1][1]["question"]
+    assert "send your message again" in text
+    assert events.types() == [EventType.TOOL_CALL, EventType.TOOL_RESULT]
+    assert "/etc/passwd" not in text
+    assert AGENT not in herdr.agents
 
-    # Claude goes on after the answer, and its last message is the reply
+    herdr.prompt_result = "idle"
     herdr.reply = "after the question"
-
     text, _ = answer(service, "1")
 
     assert text == "after the question"
-    # the message was typed into the question, not sent as a new prompt
-    assert herdr.commands("pane", "send-text")[-1][3:] == ["1"]
-    assert len(herdr.commands("agent", "prompt")) == 1
+    assert herdr.commands("pane", "send-text") == []
+    assert herdr.commands("pane", "send-keys") == []
+
+
+def test_an_agent_left_at_a_question_is_started_again(herdr, tmp_path):
+    service = make_service(tmp_path)
+    answer(service)
+    herdr.agents[AGENT]["status"] = "blocked"
+
+    text, _ = answer(service, "1")
+
+    assert text == "the answer"
+    assert len(herdr.commands("tab", "close")) == 1
+    assert len(herdr.commands("pane", "run")) == TWO_PROMPTS
+    assert herdr.commands("pane", "send-text") == []
+    assert herdr.commands("pane", "send-keys") == []
 
 
 def test_a_timeout_says_it_is_still_working_and_keeps_the_agent(herdr, tmp_path):
@@ -462,7 +543,7 @@ def test_a_second_message_while_the_agent_works_is_refused(herdr, tmp_path):
 
 
 def test_over_the_cap_the_message_falls_back(herdr, tmp_path):
-    herdr.agents[OTHER_AGENT] = {"status": "idle", "tab": "w1:t7", "pane": "w1:p7"}
+    herdr.agents[OTHER_AGENT] = {"status": "working", "tab": "w1:t7", "pane": "w1:p7"}
 
     with pytest.raises(HerdrFallback):
         answer(make_service(tmp_path, herdr_max_agents=1))
@@ -624,14 +705,6 @@ def test_the_start_gives_up_when_claude_is_never_seen(herdr, tmp_path, monkeypat
     assert len(herdr.commands("tab", "close")) == 1
 
 
-def test_an_answer_that_starts_with_a_dash_is_not_taken_for_an_option(herdr):
-    herdr.agents[AGENT] = {"status": "blocked", "tab": "w1:t7", "pane": "w1:p7"}
-
-    asyncio.run(HerdrClient(Settings()).answer(AGENT, "--yes"))
-
-    assert herdr.commands("pane", "send-text")[-1] == ["pane", "send-text", "w1:p7", " --yes"]
-
-
 AVAILABLE_FOR_SECONDS = 30
 
 
@@ -716,7 +789,7 @@ def test_a_fallback_has_a_short_reason_and_the_detail_stays_in_the_log(herdr, tm
 
 
 def test_the_reasons_of_the_other_fallbacks(herdr, tmp_path):
-    herdr.agents[OTHER_AGENT] = {"status": "idle", "tab": "w1:t7", "pane": "w1:p7"}
+    herdr.agents[OTHER_AGENT] = {"status": "working", "tab": "w1:t7", "pane": "w1:p7"}
     with pytest.raises(HerdrFallback) as capped:
         answer(make_service(tmp_path, herdr_max_agents=1))
     assert capped.value.reason == "all the Claude agents are in use"
@@ -805,13 +878,12 @@ def test_the_first_message_of_a_conversation_has_no_recap(herdr, tmp_path):
 
 def test_a_new_session_gets_the_last_turns_as_a_recap(herdr, tmp_path):
     service = make_service(tmp_path)
-    answer(service, alias="sonnet")
     long_turn = {"role": "assistant", "content": "x" * 5000}
     history = [{"role": "user", "content": f"question {n}"} for n in range(10)] + [long_turn]
 
-    answer(service, "the new question", alias="opus", history=history)
+    answer(service, "the new question", history=history)
 
-    prompt = prompts(herdr)[1]
+    prompt = prompts(herdr)[0]
     assert "The conversation so far" in prompt
     assert "User: question 9" in prompt
     assert "question 3" not in prompt  # only the last six turns
@@ -820,15 +892,18 @@ def test_a_new_session_gets_the_last_turns_as_a_recap(herdr, tmp_path):
     assert prompt.index("The conversation so far") < prompt.index("the new question")
 
 
-def test_a_session_after_an_idle_close_gets_the_recap_too(herdr, tmp_path):
+def test_a_session_after_an_idle_close_is_resumed_with_no_recap(herdr, tmp_path):
     clock = Clock()
     service = make_service(tmp_path, clock, herdr_idle_minutes=30)
     answer(service)
     clock.now += 31 * ONE_MINUTE
+    asyncio.run(service.close_idle_agents())
+    assert AGENT not in herdr.agents
 
     answer(service, history=EARLIER_TURNS)
 
-    assert "what is a thread?" in prompts(herdr)[1]
+    assert f"--resume {SESSION}" in commands_run(herdr)[1]
+    assert "what is a thread?" not in prompts(herdr)[1]
 
 
 def test_an_agent_of_an_unknown_model_after_a_restart_is_started_again(herdr, tmp_path):
@@ -846,15 +921,6 @@ def test_a_message_that_looks_like_a_command_is_not_one(herdr, tmp_path):
     prompt = prompts(herdr)[0]
     assert prompt.startswith("You are answering a message from a user")
     assert "/model opus" in prompt
-
-
-@pytest.mark.parametrize("text", ["/model opus", "!rm -rf x", "#note", "--yes"])
-def test_an_answer_to_a_question_cannot_be_a_command_either(herdr, text):
-    herdr.agents[AGENT] = {"status": "blocked", "tab": "w1:t7", "pane": "w1:p7"}
-
-    asyncio.run(HerdrClient(Settings()).answer(AGENT, text))
-
-    assert herdr.commands("pane", "send-text")[-1][3] == f" {text}"
 
 
 def test_the_prompt_tells_claude_to_stay_in_its_folder(herdr, tmp_path):
@@ -971,16 +1037,16 @@ def test_the_trust_question_of_a_new_folder_is_accepted_and_the_reply_arrives(he
     assert EventType.QUESTION not in events.types()
 
 
-def test_another_blocked_screen_is_not_answered_and_stays_a_question(herdr, tmp_path):
+def test_another_blocked_screen_is_not_answered(herdr, tmp_path):
     herdr.start_screen = "Do you want to allow this tool? (y/n)"
     service = make_service(tmp_path)
 
     text, events = answer(service)
 
     assert herdr.trust_keys == []
-    assert herdr.agents[AGENT]["status"] == "blocked"
-    assert text == ""
-    assert EventType.QUESTION in events.types()
+    assert "send your message again" in text
+    assert EventType.QUESTION not in events.types()
+    assert AGENT not in herdr.agents
 
 
 def test_a_folder_that_was_not_made_now_is_not_answered(herdr, tmp_path):
@@ -1602,7 +1668,7 @@ def test_the_title_language_rule_is_in_the_message_and_in_claude_md(herdr, tmp_p
 def test_run_as_calls_herdr_through_sudo_as_that_user_and_nothing_else_changes(herdr, tmp_path):
     service = make_service(tmp_path, herdr_run_as="claude")
 
-    # the transcript is read through sudo too: here there is no sudo, so the screen is the reply
+    # the transcript is read through sudo too: here there is no sudo, so there is no reply
     answer(service)
 
     assert herdr.prefixes
@@ -1779,3 +1845,314 @@ def test_two_first_messages_at_the_same_time_do_not_both_take_the_last_place(her
 
 def new_run() -> ActiveRun:
     return ActiveRun(built=BuiltTools(), step_id=STEP, system_prompt="You are Duck.")
+
+
+# --- Claude may read only inside its work folder ---
+
+
+@pytest.mark.parametrize("skips_permissions", [True, False])
+def test_claude_starts_with_the_read_guard_and_no_file_mentions(herdr, tmp_path, skips_permissions):
+    answer(make_service(tmp_path, herdr_claude_skip_permissions=skips_permissions))
+
+    work_dir = tmp_path / "work" / CONVERSATION
+    command = herdr.commands("pane", "run")[0][3]
+    assert f"--settings {work_dir / '.duck-settings.json'} " in command
+    assert "CLAUDE_CODE_DISABLE_ATTACHMENTS=1 " in command
+    assert "CLAUDE_CODE_DISABLE_FILE_MENTIONS=1 " in command
+
+    settings = json.loads((work_dir / ".duck-settings.json").read_text())
+    hook = settings["hooks"]["PreToolUse"][0]
+    assert hook["matcher"] == "*"
+    assert hook["hooks"][0]["command"].endswith(
+        f"duck-read-guard {work_dir} {MCP_TOOL_PREFIX} || exit 2"
+    )
+
+
+def test_in_the_image_the_installed_guard_is_used(herdr, tmp_path):
+    answer(make_service(tmp_path, herdr_run_as="claude"))
+
+    settings = (tmp_path / "work" / CONVERSATION / ".duck-settings.json").read_text()
+    assert "/usr/local/bin/duck-read-guard " in settings
+    assert str(APP_ROOT) not in settings
+
+
+def guard(work_dir, tool, **tool_input) -> int:
+    event = {"tool_name": tool, "tool_input": tool_input}
+    script = APP_ROOT / "docker" / "duck-read-guard"
+    return subprocess.run(
+        [sys.executable, "-I", str(script), str(work_dir), MCP_TOOL_PREFIX],
+        input=json.dumps(event),
+        capture_output=True,
+        text=True,
+        check=False,
+    ).returncode
+
+
+@pytest.fixture
+def folders(tmp_path):
+    """The work folder of one conversation, with links that lead out of it, and another's."""
+    work_dir = tmp_path / "work" / CONVERSATION
+    other = tmp_path / "work" / OTHER_CONVERSATION
+    for folder in (work_dir, other):
+        folder.mkdir(parents=True)
+        (folder / "file.txt").write_text("x")
+    (work_dir / "file-link").symlink_to(other / "file.txt")
+    (work_dir / "folder-link").symlink_to(other)
+    return work_dir, other
+
+
+def test_the_guard_lets_claude_read_its_own_folder_and_use_the_chat_tools(folders):
+    work_dir, _ = folders
+
+    assert guard(work_dir, "Read", file_path=str(work_dir / "file.txt")) == 0
+    assert guard(work_dir, f"{MCP_TOOL_PREFIX}calculator") == 0
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/home/claude/.claude/.credentials.json",
+        "~/.claude/.credentials.json",
+        "{other}/file.txt",
+        "{work}/../{other_name}/file.txt",
+        "{work}/file-link",
+        "{work}/folder-link/file.txt",
+        "{work}-and-more/file.txt",
+        "../file.txt",
+        "file.txt",
+        " /etc/passwd",
+        "{work}/file.txt\u0000",
+    ],
+)
+def test_the_guard_blocks_a_read_outside_the_folder(folders, path):
+    work_dir, other = folders
+    path = path.format(work=work_dir, other=other, other_name=other.name)
+
+    assert guard(work_dir, "Read", file_path=path) == 2
+
+
+def test_the_guard_blocks_other_tools_and_input_it_does_not_understand(folders):
+    work_dir, _ = folders
+
+    assert guard(work_dir, "Bash", command="ls") == 2
+    assert guard(work_dir, "mcp__other__tool") == 2
+    assert guard(work_dir, "Read") == 2
+
+
+def test_the_persona_cannot_import_a_file(herdr, tmp_path):
+    service = make_service(tmp_path)
+
+    answer_with_prompt(service, "Memory: @/etc/passwd\n@../other/CLAUDE.md, mail a@example.com")
+
+    persona = claude_md(tmp_path)
+    assert "@\u200b/etc/passwd\n@\u200b../other/CLAUDE.md, mail a@example.com" in persona
+
+
+# --- a closed agent goes on with its session ---
+
+
+def commands_run(herdr) -> list[str]:
+    """The command lines typed to start Claude."""
+    return [call[3] for call in herdr.commands("pane", "run")]
+
+
+def write_session(tmp_path, session_id, cwd, modified=None):
+    """A transcript with one answer, in the projects folder of the conversation."""
+    folder = transcript_dir(tmp_path)
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{session_id}.jsonl"
+    line = {
+        "type": "assistant",
+        "cwd": str(cwd),
+        "message": {"id": "m0", "content": [{"type": "text", "text": "earlier"}]},
+    }
+    path.write_text(json.dumps(line) + "\n")
+    if modified:
+        os.utime(path, (modified, modified))
+
+
+OLD_SESSION = "11111111-1111-1111-1111-111111111111"
+NEW_SESSION = "22222222-2222-2222-2222-222222222222"
+
+
+def test_the_newest_session_of_the_folder_is_resumed_with_the_safety_settings(herdr, tmp_path):
+    work_dir = tmp_path / "work" / CONVERSATION
+    write_session(tmp_path, OLD_SESSION, work_dir, modified=1000)
+    write_session(tmp_path, NEW_SESSION, work_dir, modified=2000)
+
+    # a new service, as after a restart of the agent server
+    answer(make_service(tmp_path), history=EARLIER_TURNS)
+
+    [command] = commands_run(herdr)
+    assert command.endswith(f"--resume {NEW_SESSION}")
+    assert f"--settings {work_dir / '.duck-settings.json'} " in command
+    assert "--strict-mcp-config" in command
+    assert "CLAUDE_CODE_DISABLE_FILE_MENTIONS=1 " in command
+    assert "CLAUDE_CODE_RESUME_TOKEN_THRESHOLD=1000000000 " in command
+    assert "what is a thread?" not in prompts(herdr)[0]
+
+
+@pytest.mark.parametrize(
+    ("session_id", "cwd"),
+    [
+        (OLD_SESSION, "/somewhere/else"),
+        ("not-a-session-id", None),
+    ],
+)
+def test_a_session_that_is_not_this_folders_is_not_resumed(herdr, tmp_path, session_id, cwd):
+    write_session(tmp_path, session_id, cwd or tmp_path / "work" / CONVERSATION)
+
+    answer(make_service(tmp_path), history=EARLIER_TURNS)
+
+    assert "--resume" not in commands_run(herdr)[0]
+    assert "what is a thread?" in prompts(herdr)[0]
+
+
+@pytest.mark.parametrize("failure", ["does not start", "asks a question"])
+def test_a_session_that_cannot_be_resumed_gives_a_new_one_with_the_recap(
+    herdr, tmp_path, monkeypatch, failure
+):
+    write_session(tmp_path, OLD_SESSION, tmp_path / "work" / CONVERSATION)
+    handle = herdr.handle
+
+    def fail_the_resume(args):
+        is_resuming = bool(commands_run(herdr)) and "--resume" in commands_run(herdr)[-1]
+        if args[:2] == ["agent", "rename"] and is_resuming:
+            if failure == "does not start":
+                return herdr.fail("agent_not_found", "No conversation found")
+
+            result = handle(args)
+            herdr.agents[AGENT]["status"] = "blocked"
+            return result
+
+        return handle(args)
+
+    monkeypatch.setattr(herdr, "handle", fail_the_resume)
+
+    text, _ = answer(make_service(tmp_path), history=EARLIER_TURNS)
+
+    assert text == "the answer"
+    assert len(commands_run(herdr)) == TWO_PROMPTS
+    assert "--resume" not in commands_run(herdr)[1]
+    assert "what is a thread?" in prompts(herdr)[0]
+    assert len(herdr.commands("tab", "close")) == 1
+    assert herdr.commands("pane", "send-text") == []
+
+
+def test_a_new_model_resumes_the_session(herdr, tmp_path):
+    service = make_service(tmp_path)
+    answer(service, alias="sonnet")
+
+    answer(service, alias="opus", history=EARLIER_TURNS)
+
+    assert commands_run(herdr)[1].endswith(f"--resume {SESSION}")
+    assert "claude --model opus " in commands_run(herdr)[1]
+
+
+def test_a_resumed_turn_counts_only_its_own_tokens(herdr, tmp_path):
+    herdr.reply = None
+    path = transcript_dir(tmp_path) / f"{OLD_SESSION}.jsonl"
+    write_session(tmp_path, OLD_SESSION, tmp_path / "work" / CONVERSATION)
+    with path.open("a") as transcript:
+        transcript.write(assistant_line("old", input_tokens=500, output=500) + "\n")
+    claude_writes(herdr, path, assistant_line("new", input_tokens=3, output=7))
+
+    events, _ = used(make_service(tmp_path))
+
+    assert (events[-1]["input_tokens"], events[-1]["output_tokens"]) == (3, 7)
+
+
+# --- making room ---
+
+THIRD_CONVERSATION = "77777777-2222-3333-4444-555555555555"
+THIRD_AGENT = "duck-chat-77777777"
+USER = "user-1"
+OTHER_USER = "user-2"
+
+
+def say(service, conversation, user_id):
+    return asyncio.run(
+        service.answer(
+            conversation,
+            "hi",
+            "sonnet",
+            Events(),
+            STEP,
+            new_run(),
+            user_id=user_id,
+        )
+    )
+
+
+def test_the_finished_agents_of_the_same_user_are_closed_and_no_other(herdr, tmp_path):
+    service = make_service(tmp_path)
+    say(service, CONVERSATION, USER)
+    say(service, OTHER_CONVERSATION, OTHER_USER)
+
+    say(service, THIRD_CONVERSATION, USER)
+
+    assert AGENT not in herdr.agents
+    assert OTHER_AGENT in herdr.agents
+    assert THIRD_AGENT in herdr.agents
+    assert set(DEVELOPER_AGENTS) <= set(herdr.agents)
+
+
+@pytest.mark.parametrize("state", ["working", "blocked"])
+def test_an_agent_of_the_same_user_that_has_not_finished_stays(herdr, tmp_path, state):
+    service = make_service(tmp_path)
+    say(service, CONVERSATION, USER)
+    herdr.agents[AGENT]["status"] = state
+
+    say(service, OTHER_CONVERSATION, USER)
+
+    assert AGENT in herdr.agents
+
+
+def test_an_agent_that_is_answering_stays(herdr, tmp_path):
+    service = make_service(tmp_path, herdr_max_agents=1)
+    say(service, CONVERSATION, USER)
+    service._busy.add(AGENT)
+
+    with pytest.raises(HerdrFallback):
+        say(service, OTHER_CONVERSATION, USER)
+
+    assert AGENT in herdr.agents
+
+
+def test_when_all_places_are_taken_the_longest_idle_agent_is_closed(herdr, tmp_path):
+    clock = Clock()
+    service = make_service(tmp_path, clock, herdr_max_agents=2)
+    say(service, OTHER_CONVERSATION, "a")
+    clock.now += ONE_MINUTE
+    say(service, CONVERSATION, "b")
+    clock.now += ONE_MINUTE
+
+    assert say(service, THIRD_CONVERSATION, "c") == "the answer"
+
+    assert OTHER_AGENT not in herdr.agents
+    assert AGENT in herdr.agents
+    assert THIRD_AGENT in herdr.agents
+
+
+def test_the_guard_command_the_service_writes_lets_a_chat_tool_through(herdr, tmp_path):
+    answer(make_service(tmp_path))
+    work_dir = tmp_path / "work" / CONVERSATION
+    settings = json.loads((work_dir / ".duck-settings.json").read_text())
+    command = settings["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+    # the name Claude gives a tool of the server the service puts in .mcp.json
+    [server] = json.loads((work_dir / ".mcp.json").read_text())["mcpServers"]
+    assert server == MCP_SERVER_NAME
+
+    def run(tool) -> int:
+        event = {"tool_name": tool, "tool_input": {}}
+        return subprocess.run(
+            command,
+            shell=True,
+            input=json.dumps(event),
+            capture_output=True,
+            text=True,
+            check=False,
+        ).returncode
+
+    assert run(f"mcp__{server}__save_memory") == 0
+    assert run("mcp__other__save_memory") == 2

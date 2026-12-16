@@ -5,7 +5,12 @@ is not a letter or digit replaced by "-">/<session id>.jsonl`. An assistant line
 `message.id`, `message.content` (a block of text, thinking or a tool call: one block for each line)
 and `message.usage`. One message is on several lines, so a message is counted once by its id, with
 the last line's usage. A conversation can have several files: Claude is started again when the
-model changes, and each start is a new session.
+model changes, and each start is a new session. `claude --resume <session id>` (the name of the file)
+goes on in the same file: it is appended to, the history is not copied (checked with the real
+Claude Code, also with another model).
+
+The lines can arrive a moment after herdr says the agent is done, so a turn can be read half
+written: a message with a tool call (`stop_reason` "tool_use") is never taken for the answer.
 """
 
 import json
@@ -24,6 +29,9 @@ logger = get_logger(__name__)
 _READER = "/usr/local/bin/duck-transcript"
 _READER_TIMEOUT_SECONDS = 10
 
+# the name of a transcript file: the session id, which is typed into a shell to resume it
+_SESSION_FILE = re.compile(r"^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.jsonl$")
+
 # the keys of `usage` that are input: the new text and what the cache wrote and read. The normal
 # model's count (free_claude_code.py) adds the same three
 _INPUT_KEYS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
@@ -39,7 +47,7 @@ class ClaudeUsage:
 @dataclass(frozen=True)
 class ClaudeTurn:
     usage: ClaudeUsage | None  # None: no message with a usage was found
-    text: str  # the text of the last message of the turn: the answer. "" when it has none
+    text: str  # the answer: the text of the last message. "" when it has none (yet)
 
 
 class ClaudeTranscript:
@@ -51,11 +59,31 @@ class ClaudeTranscript:
         """
         home = Path(claude_home or os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude").expanduser()
         self._directory = home / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(work_dir))
+        self._work_dir = str(work_dir)
         self._run_as = run_as.strip()
 
     def mark(self) -> dict[str, int]:
         """The size of each transcript now, in bytes: where the next turn starts."""
         return {name: size for name, (size, _) in self._list().items()}
+
+    def session_id(self) -> str | None:
+        """The newest session of this work folder that has an answer, to resume it. Or None.
+
+        `claude --resume` also opens the session of another folder, so only a transcript that says
+        it was made in this folder is taken (two folder names can give the same projects folder).
+        One with no answer yet cannot be resumed.
+        """
+        newest_first = sorted(self._list().items(), key=lambda item: item[1][1], reverse=True)
+        for name, _ in newest_first:
+            match = _SESSION_FILE.match(name)
+            if match is None:
+                continue
+
+            entries = (self._assistant_entry(line) for line in self._new_lines(name, 0))
+            if any(entry and entry.get("cwd") == self._work_dir for entry in entries):
+                return match.group(1)
+
+        return None
 
     def read_since(self, marks: dict[str, int]) -> ClaudeTurn:
         """The usage and the answer of the lines written after `marks`.
@@ -65,6 +93,7 @@ class ClaudeTranscript:
         """
         usages: dict[str, dict] = {}
         texts: dict[str, list[str]] = {}  # the answer's messages, in the order they appeared
+        tool_messages: set[str] = set()  # the messages that call a tool: not the answer
         # the newest session last: its messages are the latest
         files = sorted(self._list().items(), key=lambda item: (item[1][1], item[0]))
         for name, _ in files:
@@ -79,6 +108,8 @@ class ClaudeTranscript:
                     usages[message["id"]] = message["usage"]
                 if not entry.get("isSidechain"):
                     texts.setdefault(message["id"], []).extend(self._text_blocks(message))
+                    if message.get("stop_reason") == "tool_use":
+                        tool_messages.add(message["id"])
 
         usage = None
         if usages:
@@ -91,7 +122,9 @@ class ClaudeTranscript:
             )
 
         # the answer is the text of the last message: what Claude said before its tools is not
-        last_message = list(texts.values())[-1] if texts else []
+        last_id = list(texts)[-1] if texts else None
+        is_answer = last_id is not None and last_id not in tool_messages
+        last_message = texts[last_id] if is_answer else []
 
         return ClaudeTurn(usage=usage, text="\n\n".join(last_message).strip())
 

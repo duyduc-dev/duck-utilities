@@ -41,6 +41,7 @@ class FakeHerdrChat:
         self.histories = []
         self.runs = []
         self.attachments = []
+        self.users = []
 
     async def is_available(self):
         return self.available
@@ -55,7 +56,9 @@ class FakeHerdrChat:
         _run,
         history=None,
         attachments=None,
+        user_id=None,
     ):
+        self.users.append(user_id)
         self.calls.append((conversation_id, text, model_alias))
         self.histories.append(history)
         self.runs.append(_run)

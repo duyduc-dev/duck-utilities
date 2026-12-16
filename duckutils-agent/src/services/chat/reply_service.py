@@ -217,6 +217,7 @@ class ChatReplyService:
                         history=turns[:-1],
                         # only the new message's files: the agent cannot see the older ones
                         attachments=turns[-1].get("attachments") or [],
+                        user_id=user_id,
                     )
                 except HerdrFallback as error:
                     logger.warning("herdr_chat_fallback", error=str(error)[:200])
