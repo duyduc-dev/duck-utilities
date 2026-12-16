@@ -1750,3 +1750,32 @@ def test_a_stalled_prompt_with_another_screen_keeps_its_own_reason(herdr, tmp_pa
         answer(service)
 
     assert raised.value.reason == "it did not take the message"
+
+
+def test_two_first_messages_at_the_same_time_do_not_both_take_the_last_place(herdr, tmp_path):
+    service = make_service(tmp_path, herdr_max_agents=1)
+    herdr.hold_prompt = asyncio.Event()
+
+    async def both():
+        first = asyncio.create_task(
+            service.answer(CONVERSATION, "a", "sonnet", Events(), STEP, new_run())
+        )
+        await asyncio.sleep(0.05)  # the first one is being answered: its agent is not idle yet
+        second = asyncio.create_task(
+            service.answer(OTHER_CONVERSATION, "b", "sonnet", Events(), STEP, new_run())
+        )
+        await asyncio.sleep(0.05)
+        herdr.hold_prompt.set()
+
+        return await asyncio.gather(first, second, return_exceptions=True)
+
+    first, second = asyncio.run(both())
+
+    assert first == "the answer"
+    assert isinstance(second, HerdrFallback)
+    assert "in use" in second.reason
+    assert OTHER_AGENT not in herdr.agents
+
+
+def new_run() -> ActiveRun:
+    return ActiveRun(built=BuiltTools(), step_id=STEP, system_prompt="You are Duck.")

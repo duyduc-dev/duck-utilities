@@ -19,6 +19,12 @@
         25% { transform: translateY(-2px) rotate(-5deg); }
         75% { transform: translateY(-2px) rotate(5deg); }
     }
+    /* the logos of the Claude notice float gently; motion-safe: switches it off for those who ask */
+    --animate-notice-float: notice-float 3.2s ease-in-out infinite;
+    @keyframes notice-float {
+        0%, 100% { transform: translateY(0); }
+        50% { transform: translateY(-5px); }
+    }
     /* the app is set in 12px: text-sm is that size too; a heading that must stand out sets its own */
     --text-sm: 0.75rem;
     --text-sm--line-height: calc(1 / 0.75);

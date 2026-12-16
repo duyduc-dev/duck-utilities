@@ -38,6 +38,7 @@ export function ModelPicker({ models, selected, onPick }: ModelChoice) {
           <Button
             variant="ghost"
             aria-label={t("chat:composer.model")}
+            data-tour="modelPicker"
             disabled={models.length === 0}
           >
             {selected?.name ?? t("chat:composer.model")}

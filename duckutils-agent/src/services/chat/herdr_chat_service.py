@@ -318,7 +318,12 @@ class HerdrChatService:
             # start the agent if there is none, as long as the cap allows
             try:
                 names = await self._client.list_agent_names()
-                if name not in names and len(names) >= self._settings.herdr_max_agents:
+
+                # the agents of other conversations that exist, or are being started right now (an
+                # agent is not in the list yet while it starts): two first messages at the same
+                # time must not both take the last place
+                other_agents = (set(names) | self._busy) - {name}
+                if name not in names and len(other_agents) >= self._settings.herdr_max_agents:
                     raise HerdrFallback("all the Claude agents are in use")
 
                 # a folder made now is one Claude Code has not seen: its trust question is answered

@@ -2,6 +2,7 @@ import { type PropsWithChildren } from "react";
 import { Separator } from "@/components/Separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/Sidebar";
 import { AppSidebar } from "@/containers/AppSidebar";
+import { HerdrNotice } from "@/containers/HerdrNotice";
 import { ImpersonationBanner } from "@/containers/ImpersonationBanner";
 import { ResetTour } from "@/containers/ResetTour";
 import { HashRouteOutlet } from "@/hashRoutes/HashRouteOutlet";
@@ -25,6 +26,7 @@ const Layout = ({ children }: PropsWithChildren) => {
       </SidebarInset>
       <HashRouteOutlet />
       <ResetTour />
+      <HerdrNotice />
     </SidebarProvider>
   );
 };

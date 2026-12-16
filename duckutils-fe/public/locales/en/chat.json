@@ -373,5 +373,19 @@
     "thisPage": "this page",
     "open": "Duck wants to open {{url}}",
     "install": "How to install"
+  },
+  "herdrNotice": {
+    "title": "Claude is now available",
+    "intro": "Claude agents have joined your chat. Pick one and talk to Claude directly.",
+    "picker": "Choose it in the model picker, as “Claude Sonnet (agent)”.",
+    "tools": "It works in its own workspace and can use the chat's tools: search, files and artifacts.",
+    "finish": "Its answer appears when it finishes, not word by word.",
+    "confirm": "Got it",
+    "appName": "DuckUtils",
+    "claudeName": "Claude",
+    "tour": {
+      "title": "Choose Claude here",
+      "description": "Open the model picker and look for the “Claude agent” group. Pick “Claude Sonnet (agent)”, then send your message as usual."
+    }
   }
 }
