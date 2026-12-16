@@ -1,0 +1,57 @@
+#!/usr/local/bin/python3 -I
+"""Prepares the home of the user `claude`: the settings of Claude Code and of Herdr.
+
+The entrypoint runs it as `claude` on every start (the home is a volume that keeps the login).
+It only adds what the agents need and never touches the login (~/.claude/.credentials.json and the
+account in ~/.claude.json). Usage: claude-setup <work folder>
+"""
+
+import json
+import os
+import sys
+from pathlib import Path
+
+
+def read_json(path: Path) -> dict:
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return {}
+
+    return data if isinstance(data, dict) else {}
+
+
+def write_json(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2) + "\n")
+    path.chmod(0o600)
+
+
+def main(work_root: str) -> None:
+    home = Path(os.environ["HOME"])
+
+    # no first-run screens, and the folder with the conversations is trusted: Claude Code asks
+    # for each new folder otherwise
+    state_path = home / ".claude.json"
+    state = read_json(state_path)
+    state["hasCompletedOnboarding"] = True
+    projects = state.setdefault("projects", {})
+    projects.setdefault(work_root, {})["hasTrustDialogAccepted"] = True
+    write_json(state_path, state)
+
+    # --dangerously-skip-permissions asks for a one-time confirmation unless this is set
+    settings_path = home / ".claude" / "settings.json"
+    settings = read_json(settings_path)
+    settings["skipDangerousModePermissionPrompt"] = True
+    write_json(settings_path, settings)
+
+    # no first-run screen and no background calls to herdr.dev
+    herdr_config = home / ".config" / "herdr" / "config.toml"
+    herdr_config.parent.mkdir(parents=True, exist_ok=True)
+    herdr_config.write_text(
+        "onboarding = false\n\n[update]\nversion_check = false\nmanifest_check = false\n"
+    )
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

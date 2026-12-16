@@ -1,0 +1,54 @@
+#!/usr/local/bin/python3 -I
+"""Lets the agent read the transcripts of Claude Code, which only the user `claude` can read.
+
+Claude Code writes its session files with mode 0600, so the agent (another user) cannot open them.
+The agent runs this script as `claude` through sudo (see docker/sudoers). It does two things and
+nothing else, and only inside ~/.claude/projects of that user (never the login in ~/.claude):
+
+    duck-transcript list <folder>                  {"<name>.jsonl": [size, mtime_ns], ...}
+    duck-transcript read <folder> <name> <offset>  the bytes of the file from <offset>
+"""
+
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+_NAME = re.compile(r"^[A-Za-z0-9._-]+\.jsonl$")
+
+
+def main(argv: list[str]) -> int:
+    projects = (Path(os.environ["HOME"]) / ".claude" / "projects").resolve()
+    command = argv[1] if len(argv) > 1 else ""
+    if command not in ("list", "read") or len(argv) != (3 if command == "list" else 5):
+        print("usage: duck-transcript list <folder> | read <folder> <name> <offset>", file=sys.stderr)
+        return 2
+
+    folder = Path(argv[2]).resolve()
+    if folder.parent != projects:
+        print("not a transcript folder", file=sys.stderr)
+        return 2
+
+    if command == "list":
+        files = {}
+        for path in folder.glob("*.jsonl"):
+            info = path.stat()
+            files[path.name] = [info.st_size, info.st_mtime_ns]
+        print(json.dumps(files))
+        return 0
+
+    name = argv[3]
+    if not _NAME.match(name) or not argv[4].isdigit():
+        print("bad name or offset", file=sys.stderr)
+        return 2
+
+    with (folder / name).open("rb") as transcript:
+        transcript.seek(int(argv[4]))
+        sys.stdout.buffer.write(transcript.read())
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -11,12 +11,18 @@ model changes, and each start is a new session.
 import json
 import os
 import re
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
 from src.core.logging import get_logger
 
 logger = get_logger(__name__)
+
+# the script of the Docker image that reads a transcript as the user of Claude
+# (docker/duck-transcript)
+_READER = "/usr/local/bin/duck-transcript"
+_READER_TIMEOUT_SECONDS = 10
 
 # the keys of `usage` that are input: the new text and what the cache wrote and read. The normal
 # model's count (free_claude_code.py) adds the same three
@@ -39,16 +45,17 @@ class ClaudeTurn:
 class ClaudeTranscript:
     """The transcripts of one conversation. Call `mark` before a turn and `read_since` after it."""
 
-    def __init__(self, claude_home: str, work_dir: Path):
+    def __init__(self, claude_home: str, work_dir: Path, run_as: str = ""):
+        """`run_as`: the user Claude runs as, when it is not this process's: its files (mode 0600)
+        are then listed and read by the helper script, run as that user through sudo.
+        """
         home = Path(claude_home or os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude").expanduser()
         self._directory = home / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(work_dir))
+        self._run_as = run_as.strip()
 
     def mark(self) -> dict[str, int]:
         """The size of each transcript now, in bytes: where the next turn starts."""
-        if not self._directory.is_dir():
-            return {}
-
-        return {path.name: path.stat().st_size for path in self._directory.glob("*.jsonl")}
+        return {name: size for name, (size, _) in self._list().items()}
 
     def read_since(self, marks: dict[str, int]) -> ClaudeTurn:
         """The usage and the answer of the lines written after `marks`.
@@ -58,24 +65,20 @@ class ClaudeTranscript:
         """
         usages: dict[str, dict] = {}
         texts: dict[str, list[str]] = {}  # the answer's messages, in the order they appeared
-        if self._directory.is_dir():
-            # the newest session last: its messages are the latest
-            files = sorted(
-                self._directory.glob("*.jsonl"),
-                key=lambda path: (path.stat().st_mtime_ns, path.name),
-            )
-            for path in files:
-                for line in self._new_lines(path, marks.get(path.name, 0)):
-                    entry = self._assistant_entry(line)
-                    if entry is None:
-                        continue
+        # the newest session last: its messages are the latest
+        files = sorted(self._list().items(), key=lambda item: (item[1][1], item[0]))
+        for name, _ in files:
+            for line in self._new_lines(name, marks.get(name, 0)):
+                entry = self._assistant_entry(line)
+                if entry is None:
+                    continue
 
-                    message = entry["message"]
-                    if isinstance(message.get("usage"), dict):
-                        # the last line of a message has its final counts
-                        usages[message["id"]] = message["usage"]
-                    if not entry.get("isSidechain"):
-                        texts.setdefault(message["id"], []).extend(self._text_blocks(message))
+                message = entry["message"]
+                if isinstance(message.get("usage"), dict):
+                    # the last line of a message has its final counts
+                    usages[message["id"]] = message["usage"]
+                if not entry.get("isSidechain"):
+                    texts.setdefault(message["id"], []).extend(self._text_blocks(message))
 
         usage = None
         if usages:
@@ -92,15 +95,61 @@ class ClaudeTranscript:
 
         return ClaudeTurn(usage=usage, text="\n\n".join(last_message).strip())
 
-    @staticmethod
-    def _new_lines(path: Path, offset: int) -> list[bytes]:
+    def _list(self) -> dict[str, tuple[int, int]]:
+        """File name -> (size, modified time in ns) of each transcript of the conversation."""
+        if self._run_as:
+            output = self._run_reader(["list", str(self._directory)])
+            try:
+                return {name: (info[0], info[1]) for name, info in json.loads(output).items()}
+            except (ValueError, TypeError, IndexError, AttributeError):
+                return {}
+
+        if not self._directory.is_dir():
+            return {}
+
+        files = {}
+        for path in self._directory.glob("*.jsonl"):
+            info = path.stat()
+            files[path.name] = (info.st_size, info.st_mtime_ns)
+
+        return files
+
+    def _new_lines(self, name: str, offset: int) -> list[bytes]:
+        if self._run_as:
+            return self._run_reader(["read", str(self._directory), name, str(offset)]).splitlines()
+
         try:
-            with path.open("rb") as transcript:
+            with (self._directory / name).open("rb") as transcript:
                 transcript.seek(offset)
                 return transcript.read().splitlines()
         except OSError as error:
             logger.warning("claude_transcript_unreadable", error=type(error).__name__)
             return []
+
+    def _run_reader(self, args: list[str]) -> bytes:
+        """The output of the helper script as the Claude user; empty when it fails.
+
+        It blocks for a few milliseconds: the script only lists or reads a file.
+        """
+        command = ["sudo", "-n", "-u", self._run_as, "-H", _READER, *args]
+        try:
+            result = subprocess.run(
+                command,
+                capture_output=True,
+                check=False,
+                timeout=_READER_TIMEOUT_SECONDS,
+            )
+        except (OSError, subprocess.TimeoutExpired) as error:
+            logger.warning("claude_transcript_unreadable", error=type(error).__name__)
+            return b""
+
+        if result.returncode != 0:
+            logger.warning(
+                "claude_transcript_unreadable", error=result.stderr[:200].decode(errors="replace")
+            )
+            return b""
+
+        return result.stdout
 
     @staticmethod
     def _assistant_entry(line: bytes) -> dict | None:

@@ -213,6 +213,14 @@ class Settings(BaseSettings):
     # Where Claude Code keeps its sessions (the folder with `projects/`): the usage of a Claude
     # agent is read from there. Empty = CLAUDE_CONFIG_DIR, else ~/.claude. In Docker it is elsewhere
     herdr_claude_home: str = ""
+    # The user the Claude agents and their Herdr run as, when it is not the user of this process
+    # (the Docker image: "claude"). Herdr is then called through `sudo -n -u <user>`, and the
+    # transcripts, which only that user can read, are read through the helper script. Empty on a
+    # developer machine: Herdr and Claude run as the user of this process
+    herdr_run_as: str = ""
+    # Start Claude with --dangerously-skip-permissions, so that no question about a tool or a file
+    # blocks an agent that nobody watches. Only for the image, where Claude runs as its own user
+    herdr_claude_skip_permissions: bool = False
     # The most the files attached to one message may weigh in total; over it the normal model answers
     herdr_max_attachment_megabytes: int = Field(
         default=20,

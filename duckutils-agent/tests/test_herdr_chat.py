@@ -5,6 +5,7 @@ import json
 import os
 import re
 import stat
+import subprocess
 import time
 import uuid
 from pathlib import Path
@@ -19,8 +20,9 @@ from src.core.events import EventType
 from src.llm.catalog import ModelCatalog
 from src.llm.claude_agent_models import CLAUDE_AGENT_MODELS
 from src.llm.usage import metered
-from src.services.chat import herdr_chat_service
+from src.services.chat import claude_transcript, herdr_chat_service
 from src.services.chat.chat_tools import ActiveRun, BuiltTools
+from src.services.chat.claude_transcript import ClaudeTranscript
 from src.services.chat.herdr_chat_service import HerdrChatService, HerdrFallback
 from src.services.chat.mcp_token import conversation_of
 from src.services.chat.reply_service import ChatReplyService
@@ -58,6 +60,8 @@ class FakeHerdr:
         self.prompt_result = "idle"  # idle | done | blocked | timeout | stalled
         self.down = False
         self.start_fails = False
+        self.has_workspace = True  # a Herdr server just started has none until one is created
+        self.prefixes: list[list[str]] = []  # what came before `herdr` in each command
         self.hold_prompt: asyncio.Event | None = None
         self.panes: dict[str, str] = {}  # pane -> its tab, while the agent is being started
         self.polls: dict[str, int] = {}  # pane -> how many times it was asked about
@@ -79,7 +83,9 @@ class FakeHerdr:
         if self.down:
             raise FileNotFoundError("herdr")
 
-        args = list(command[1:])
+        herdr_at = command.index("herdr")
+        self.prefixes.append(list(command[:herdr_at]))
+        args = list(command[herdr_at + 1 :])
         if args[:1] == ["--machine"]:
             args = args[2:]
         self.calls.append(args)
@@ -99,7 +105,13 @@ class FakeHerdr:
                 return self.ok({"agents": agents})
             case ["agent", "get"]:
                 return self.get(args[2])
+            case ["workspace", "create"]:
+                self.has_workspace = True
+                return self.ok({"workspace": {"workspace_id": "w9"}})
             case ["tab", "create"]:
+                if not self.has_workspace:
+                    return self.fail("workspace_not_found", "no active workspace")
+
                 self.tab_count += 1
                 pane = f"w1:p{self.tab_count}"
                 self.panes[pane] = f"w1:t{self.tab_count}"
@@ -1582,3 +1594,159 @@ def test_the_title_language_rule_is_in_the_message_and_in_claude_md(herdr, tmp_p
     # one example pair of each language
     assert "Reading large CSV files in Python" in section
     assert "Đọc file CSV lớn tiết kiệm bộ nhớ" in section
+
+
+# --- the Docker image: Claude runs as another user (HERDR_RUN_AS) ---
+
+
+def test_run_as_calls_herdr_through_sudo_as_that_user_and_nothing_else_changes(herdr, tmp_path):
+    service = make_service(tmp_path, herdr_run_as="claude")
+
+    # the transcript is read through sudo too: here there is no sudo, so the screen is the reply
+    answer(service)
+
+    assert herdr.prefixes
+    assert all(prefix == ["sudo", "-n", "-u", "claude", "-H"] for prefix in herdr.prefixes)
+
+
+def test_without_run_as_herdr_is_called_directly(herdr, tmp_path):
+    answer(make_service(tmp_path))
+
+    assert all(prefix == [] for prefix in herdr.prefixes)
+
+
+@pytest.mark.parametrize("user", ["root; id", "Claude", "-u", "a b", "x" * 40])
+def test_a_run_as_that_is_not_a_user_name_is_refused_before_anything_runs(herdr, tmp_path, user):
+    service = make_service(tmp_path, herdr_run_as=user)
+
+    with pytest.raises(HerdrFallback):
+        answer(service)
+
+    assert herdr.calls == []
+
+
+def test_the_files_of_a_conversation_are_shared_with_the_claude_user_by_group(herdr, tmp_path):
+    service = make_service(tmp_path, herdr_run_as="claude")
+
+    answer(service)
+
+    work_dir = tmp_path / "work" / CONVERSATION
+    for name in ("CLAUDE.md", ".mcp.json"):
+        assert stat.S_IMODE((work_dir / name).stat().st_mode) == 0o660  # noqa: PLR2004
+    # no run_as: the owner only
+    other = make_service(tmp_path / "other")
+    answer(other)
+    other_dir = tmp_path / "other" / "work" / CONVERSATION
+    assert stat.S_IMODE((other_dir / "CLAUDE.md").stat().st_mode) == 0o600  # noqa: PLR2004
+
+
+def test_skip_permissions_adds_the_option_to_the_claude_command(herdr, tmp_path):
+    answer(make_service(tmp_path, herdr_claude_skip_permissions=True), conversation=CONVERSATION)
+    answer(make_service(tmp_path), conversation=OTHER_CONVERSATION)
+
+    commands = [call[3] for call in herdr.commands("pane", "run")]
+    assert commands[0].endswith("--dangerously-skip-permissions")
+    assert "--dangerously-skip-permissions" not in commands[1]
+
+
+def test_a_herdr_with_no_workspace_gets_one_and_the_tab_is_made_again(herdr, tmp_path):
+    herdr.has_workspace = False
+
+    text, _ = answer(make_service(tmp_path))
+
+    assert text == "the answer"
+    [workspace] = herdr.commands("workspace", "create")
+    assert workspace[workspace.index("--label") + 1] == "duck-chat-workspace"
+    assert len(herdr.commands("tab", "create")) == 2  # noqa: PLR2004
+
+
+def test_a_missing_login_is_a_fallback_with_a_reason_and_no_tokens(herdr, tmp_path):
+    herdr.reply = None
+    herdr.screen = (
+        "❯ hello\n  ⎿  Not logged in · Please run /login\n❯ Once fixed, resend your message"
+    )
+    service = make_service(tmp_path)
+
+    events: list[dict] = []
+    with metered(events.append), capture_logs() as logs, pytest.raises(HerdrFallback) as raised:
+        answer(service)
+
+    assert raised.value.reason == "the Claude agent needs a login"
+    assert [log for log in logs if log["event"] == "herdr_login_needed"]
+    assert events == []
+    # the agent is closed: after the login, the next message starts a new one
+    assert AGENT not in herdr.agents
+
+
+def test_the_transcript_is_read_through_the_helper_when_claude_runs_as_another_user(
+    monkeypatch, tmp_path
+):
+    commands = []
+    lines = (
+        assistant_line("m1", input_tokens=3, output=5)
+        + "\n"
+        + json.dumps(
+            {
+                "type": "assistant",
+                "message": {"id": "m2", "content": [{"type": "text", "text": "from the helper"}]},
+            }
+        )
+        + "\n"
+    ).encode()
+
+    def fake_run(command, **_options):
+        commands.append(command)
+        if command[-2] == "list":
+            return subprocess.CompletedProcess(
+                command, 0, json.dumps({"s.jsonl": [10, 1]}).encode(), b""
+            )
+
+        return subprocess.CompletedProcess(command, 0, lines[int(command[-1]) :], b"")
+
+    monkeypatch.setattr(claude_transcript.subprocess, "run", fake_run)
+    transcript = ClaudeTranscript("/home/claude/.claude", Path("/data/herdr/work/c1"), "claude")
+
+    marks = transcript.mark()
+    turn = transcript.read_since({"s.jsonl": 0})
+
+    assert marks == {"s.jsonl": 10}
+    assert turn.text == "from the helper"
+    assert turn.usage.input_tokens == 3  # noqa: PLR2004
+    prefix = ["sudo", "-n", "-u", "claude", "-H", "/usr/local/bin/duck-transcript"]
+    assert all(command[:6] == prefix for command in commands)
+    assert commands[0][6:] == ["list", "/home/claude/.claude/projects/-data-herdr-work-c1"]
+
+
+def test_a_failing_helper_is_no_transcript_not_an_error(monkeypatch):
+    def fake_run(command, **_options):
+        return subprocess.CompletedProcess(command, 1, b"", b"sudo: a password is required")
+
+    monkeypatch.setattr(claude_transcript.subprocess, "run", fake_run)
+    transcript = ClaudeTranscript("/home/claude/.claude", Path("/data/herdr/work/c1"), "claude")
+
+    assert transcript.mark() == {}
+    assert transcript.read_since({}).text == ""
+
+
+def test_a_claude_with_no_login_takes_no_prompt_and_the_login_is_the_reason(herdr, tmp_path):
+    # the real Claude shows "Not logged in" and never works, so herdr sees the prompt stall
+    herdr.prompt_result = "stalled"
+    herdr.screen = "❯ hello\n  ⎿  Not logged in · Please run /login"
+    service = make_service(tmp_path)
+
+    with capture_logs() as logs, pytest.raises(HerdrFallback) as raised:
+        answer(service)
+
+    assert raised.value.reason == "the Claude agent needs a login"
+    assert [log for log in logs if log["event"] == "herdr_login_needed"]
+    assert AGENT not in herdr.agents
+
+
+def test_a_stalled_prompt_with_another_screen_keeps_its_own_reason(herdr, tmp_path):
+    herdr.prompt_result = "stalled"
+    service = make_service(tmp_path)
+
+    with pytest.raises(HerdrFallback) as raised:
+        answer(service)
+
+    assert raised.value.reason == "it did not take the message"

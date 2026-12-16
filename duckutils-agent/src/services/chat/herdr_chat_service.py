@@ -13,6 +13,7 @@ Claude's Read tool. Not in this version: the files of earlier messages, token st
 """
 
 import asyncio
+import contextlib
 import json
 import re
 import shutil
@@ -63,9 +64,12 @@ _QUESTION_MAX_CHARACTERS = 1500
 _RESULT_MAX_CHARACTERS = 500
 # how long the answer of the health check is kept
 _AVAILABLE_CACHE_SECONDS = 30
-# the work folders can be read by the owner only
+# the work folders can be read by the owner only; when Claude runs as another user (HERDR_RUN_AS)
+# the owner and that user share them through a group
 _FOLDER_MODE = 0o700
 _FILE_MODE = 0o600
+_SHARED_FOLDER_MODE = 0o2770  # setgid: what Claude creates in it stays in the shared group
+_SHARED_FILE_MODE = 0o660
 # the length of a token, for the estimate when the transcript cannot be read
 _CHARACTERS_PER_TOKEN = 4
 # the last line of the first answer names the conversation ("TITLE: ..."); the longest name kept
@@ -101,6 +105,10 @@ _TEXT_EXTENSIONS = {
     "log",
 }
 _UNSAFE_REASON = "the Claude agents are not set up safely"
+# what Claude Code shows when it has no login, or the login has expired (checked on the real screen:
+# "Not logged in · Please run /login")
+_LOGIN_PHRASES = ("Not logged in", "Please run /login")
+_LOGIN_REASON = "the Claude agent needs a login"
 _BUSY_MESSAGE = "Claude is still working on your previous message. Please wait for it to finish."
 _STILL_WORKING_MESSAGE = (
     "Claude is still working on this and it takes longer than expected. "
@@ -222,6 +230,19 @@ class HerdrChatService:
         self._available: bool | None = None
         self._checked_at: float | None = None
 
+    @property
+    def _is_shared(self) -> bool:
+        """Whether Claude runs as another user, which shares the work folders by group."""
+        return bool(self._settings.herdr_run_as.strip())
+
+    @property
+    def _folder_mode(self) -> int:
+        return _SHARED_FOLDER_MODE if self._is_shared else _FOLDER_MODE
+
+    @property
+    def _file_mode(self) -> int:
+        return _SHARED_FILE_MODE if self._is_shared else _FILE_MODE
+
     async def is_available(self) -> bool:
         """Whether herdr can be used now. Kept for 30 seconds. Never raises.
 
@@ -305,7 +326,10 @@ class HerdrChatService:
 
                 # the folders are for the owner only: nobody else on the machine reads the chats
                 for folder in (work_root, work_dir):
-                    folder.mkdir(mode=_FOLDER_MODE, parents=True, exist_ok=True)
+                    folder.mkdir(mode=self._folder_mode, parents=True, exist_ok=True)
+
+                # not left to the umask of the process
+                work_dir.chmod(self._folder_mode)
 
                 # the settings of Claude (the tools, the persona) are read when it starts: the files
                 # are there before it does, and the persona is made again for each message
@@ -328,6 +352,8 @@ class HerdrChatService:
                     f"mcp__{MCP_SERVER_NAME}",
                     *_CLAUDE_FLAGS,
                 ]
+                if self._settings.herdr_claude_skip_permissions:
+                    claude_args.append("--dangerously-skip-permissions")
 
                 state = await self._client.ensure_agent(
                     name,
@@ -404,7 +430,11 @@ class HerdrChatService:
             )
 
             # where this turn starts in the transcript of Claude, to count only its tokens
-            transcript = ClaudeTranscript(self._settings.herdr_claude_home, work_dir)
+            transcript = ClaudeTranscript(
+                self._settings.herdr_claude_home,
+                work_dir,
+                run_as=self._settings.herdr_run_as,
+            )
             transcript_marks = transcript.mark()
             reply_text = ""
             has_worked = True
@@ -427,6 +457,14 @@ class HerdrChatService:
                 except HerdrError as error:
                     # no work has been seen yet: the normal model can answer, and nothing is counted
                     has_worked = False
+
+                    # a Claude with no login takes no prompt: it only shows "Not logged in"
+                    if error.code == "agent_prompt_stalled":
+                        with contextlib.suppress(HerdrError):
+                            screen = await self._client.read_screen(name)
+                            if await self._has_no_login(name, screen):
+                                raise HerdrFallback(_LOGIN_REASON) from error
+
                     raise HerdrFallback(_reason_for(error), str(error)) from error
 
                 # Claude still works: the agent is kept, and the next message continues it
@@ -476,6 +514,10 @@ class HerdrChatService:
                 if not reply:
                     logger.warning("herdr_reply_from_screen", agent=name)
                     reply = await self._client.read_reply(name, after=prompt[-200:])
+
+                    if await self._has_no_login(name, reply):
+                        has_worked = False
+                        raise HerdrFallback(_LOGIN_REASON)
 
                 # the last line of the first answer names the conversation: it is not for the user
                 reply_lines = reply.rstrip().splitlines()
@@ -547,7 +589,8 @@ class HerdrChatService:
             return ""
 
         turn_dir = work_dir / _ATTACHMENTS_FOLDER / uuid.uuid4().hex[:_TURN_ID_CHARACTERS]
-        turn_dir.mkdir(mode=_FOLDER_MODE, parents=True)
+        turn_dir.mkdir(mode=self._folder_mode, parents=True)
+        turn_dir.chmod(self._folder_mode)
         max_megabytes = self._settings.herdr_max_attachment_megabytes
         limit = max_megabytes * _BYTES_PER_MEGABYTE
         total = 0
@@ -565,7 +608,7 @@ class HerdrChatService:
 
                 path = self._free_path(turn_dir, attachment["file_name"])
                 path.write_bytes(data)
-                path.chmod(_FILE_MODE)
+                path.chmod(self._file_mode)
                 description = self._describe(attachment, path, len(data))
                 lines.append(f"- {path.relative_to(work_dir)} ({description})\n")
         except HerdrFallback:
@@ -617,6 +660,22 @@ class HerdrChatService:
 
         return f"{kind}, {max(size // _BYTES_PER_KILOBYTE, 1)} KB"
 
+    async def _has_no_login(self, name: str, screen: str) -> bool:
+        """Whether the screen says Claude has no login, or an expired one.
+
+        If so, the agent is closed, so that the next message starts a new one after somebody has
+        logged in.
+        """
+        if not any(phrase in screen for phrase in _LOGIN_PHRASES):
+            return False
+
+        logger.error("herdr_login_needed", agent=name)
+        self._models.pop(name, None)
+        with contextlib.suppress(HerdrError):
+            await self._client.close(name)
+
+        return True
+
     def _write_agent_files(
         self,
         conversation_id: str,
@@ -654,7 +713,7 @@ class HerdrChatService:
             (work_dir / "CLAUDE.md", persona),
         ):
             path.write_text(content, encoding="utf-8")
-            path.chmod(_FILE_MODE)
+            path.chmod(self._file_mode)
 
         return mcp_config
 

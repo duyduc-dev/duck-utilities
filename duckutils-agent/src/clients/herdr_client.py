@@ -19,6 +19,8 @@ from src.core.logging import get_logger
 logger = get_logger(__name__)
 
 AGENT_NAME_PREFIX = "duck-chat-"
+# the workspace made for the chat agents when the Herdr server has none
+_WORKSPACE_LABEL = "duck-chat-workspace"
 
 # the most output of the herdr command, and of a reply, that is kept
 _MAX_OUTPUT_CHARACTERS = 100_000
@@ -48,6 +50,8 @@ _TRUST_PROMPT_PHRASES = (
 _TRUST_TIMEOUT_SECONDS = 30
 # a `claude --model` alias: letters, digits, dots and dashes only, because it is typed into a shell
 _ALIAS_PATTERN = re.compile(r"^[a-z0-9.-]{1,40}$")
+# a user name for HERDR_RUN_AS: it is an argument of sudo
+_USER_PATTERN = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
 
 
 class HerdrState(StrEnum):
@@ -132,17 +136,35 @@ class HerdrClient:
         if state is not None:
             return state
 
-        tab = await self._run(
-            [
-                "tab",
-                "create",
-                "--cwd",
-                str(work_dir),
-                "--label",
-                name,
-                "--no-focus",
-            ]
-        )
+        create_tab = [
+            "tab",
+            "create",
+            "--cwd",
+            str(work_dir),
+            "--label",
+            name,
+            "--no-focus",
+        ]
+        try:
+            tab = await self._run(create_tab)
+        except HerdrError as error:
+            # a Herdr server that was just started (the Docker image) has no workspace yet to put
+            # a tab in: make one, for the chat agents only, and try again
+            if error.code != "workspace_not_found":
+                raise
+
+            await self._run(
+                [
+                    "workspace",
+                    "create",
+                    "--cwd",
+                    str(work_dir),
+                    "--label",
+                    _WORKSPACE_LABEL,
+                    "--no-focus",
+                ]
+            )
+            tab = await self._run(create_tab)
         tab_id = tab["tab"]["tab_id"]
         pane_id = tab["root_pane"]["pane_id"]
         command = f"claude --model {model_alias}" if model_alias else "claude"
@@ -347,6 +369,13 @@ class HerdrClient:
     ) -> dict:
         """Run herdr and give its `.result`. as_text: the output as {"text": ...} (no JSON)."""
         command = ["herdr"]
+        run_as = self._settings.herdr_run_as.strip()
+        if run_as:
+            # the Herdr (and Claude) of another user: sudoers lets this user run only herdr as it
+            if not _USER_PATTERN.match(run_as):
+                raise HerdrError("herdr_unavailable", "HERDR_RUN_AS is not a user name")
+
+            command = ["sudo", "-n", "-u", run_as, "-H", *command]
         machine = self._settings.herdr_machine.strip()
         if machine:
             command += ["--machine", machine]

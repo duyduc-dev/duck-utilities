@@ -175,6 +175,8 @@ class ChatRunService:
                 events.put_nowait(("thinking", {"text": fields["text"]}))
             elif type_ == EventType.TITLE:
                 events.put_nowait(("title", {"title": fields["title"]}))
+            elif type_ == EventType.TITLE:
+                events.put_nowait(("title", {"title": fields["title"]}))
             elif type_ == EventType.TOOL_CALL:
                 events.put_nowait(
                     (
