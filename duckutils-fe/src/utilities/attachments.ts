@@ -29,11 +29,12 @@ export function attachmentProblem(file: File): Message {
 export function formatSize(bytes: number, language: string): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  const megabytes = (bytes / (1024 * 1024)).toLocaleString(language, {
+  const isGigabytes = bytes >= 1024 * 1024 * 1024;
+  const amount = (bytes / (isGigabytes ? 1024 * 1024 * 1024 : 1024 * 1024)).toLocaleString(language, {
     minimumFractionDigits: 1,
     maximumFractionDigits: 1,
   });
-  return `${megabytes} MB`;
+  return `${amount} ${isGigabytes ? "GB" : "MB"}`;
 }
 
 export const attachmentUrl = (id: string) =>

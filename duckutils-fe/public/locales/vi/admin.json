@@ -7,7 +7,8 @@
     "IMPERSONATION_END": "Rời tài khoản người dùng",
     "ADMIN_LIST_CONVERSATIONS": "Xem danh sách đoạn chat của người dùng",
     "ADMIN_VIEW_CONVERSATION": "Đọc một đoạn chat",
-    "FEATURE_FLAG_CHANGED": "Đổi cờ tính năng"
+    "FEATURE_FLAG_CHANGED": "Đổi cờ tính năng",
+    "CLAUDE_AGENT_CLOSED": "Dừng một agent Claude"
   },
   "never": "Chưa bao giờ",
   "loading": "Đang tải",
@@ -167,5 +168,43 @@
     "chosenUsers": "Người dùng đã chọn",
     "removeUser": "Bỏ {{email}}",
     "save": "Lưu"
+  },
+  "server": {
+    "title": "Máy chủ",
+    "hint": "Bộ nhớ, ổ đĩa và container của máy chủ, cập nhật mỗi 10 giây",
+    "loading": "Đang tải tình trạng máy chủ",
+    "failed": "Không tải được tình trạng máy chủ.",
+    "unavailable": "Hiện chưa xem được tình trạng máy chủ.",
+    "cpus_other": "{{count}} CPU",
+    "ram": "RAM",
+    "swap": "Swap",
+    "disk": "Ổ đĩa",
+    "used": "Đã dùng {{used}} trên {{total}}",
+    "container": "Container",
+    "state": "Trạng thái",
+    "memory": "Bộ nhớ",
+    "cpu": "CPU",
+    "noContainers": "Không có container nào."
+  },
+  "claudeAgents": {
+    "title": "Agent Claude",
+    "hint": "Các agent đang chạy cho đoạn chat Claude, cập nhật mỗi 10 giây",
+    "loading": "Đang tải agent Claude",
+    "failed": "Không tải được danh sách agent Claude.",
+    "disabled": "Agent Claude đang tắt.",
+    "summary": "Đang chạy {{running}}/{{max}} · tự dừng sau {{minutes}} phút không hoạt động",
+    "name": "Agent",
+    "chat": "Đoạn chat",
+    "state": "Trạng thái",
+    "busy": "Đang bận",
+    "model": "Mô hình",
+    "idle": "Không hoạt động",
+    "idleMinutes_other": "{{count}} phút",
+    "idleSeconds_other": "{{count}} giây",
+    "empty": "Không có agent nào đang chạy.",
+    "stop": "Dừng",
+    "stopNamed": "Dừng {{name}}",
+    "stopTitle": "Dừng {{name}}?",
+    "stopDescription": "Agent sẽ bị đóng. Đoạn chat vẫn được giữ."
   }
 }

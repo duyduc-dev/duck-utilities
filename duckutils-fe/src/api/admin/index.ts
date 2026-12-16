@@ -7,9 +7,11 @@ import type {
   AdminUserDetail,
   AuditFilter,
   AuditLog,
+  ClaudeAgents,
   Impersonation,
   NewResets,
   Page,
+  ServerHealth,
   TokenLimits,
   UsageUserFilter,
   UsageUserPage,
@@ -100,3 +102,10 @@ export const giveResets = ({ id, resets }: { id: string; resets: NewResets }) =>
 
 export const removeReset = (id: string) =>
   apiFetch<void>(`/v1/admin/usage/resets/${encodeURIComponent(id)}`, { method: "DELETE" });
+
+export const getServerHealth = () => apiFetch<ServerHealth>("/v1/admin/server-health");
+
+export const listClaudeAgents = () => apiFetch<ClaudeAgents>("/v1/admin/claude-agents");
+
+export const stopClaudeAgent = (name: string) =>
+  apiFetch<void>(`/v1/admin/claude-agents/${encodeURIComponent(name)}`, { method: "DELETE" });

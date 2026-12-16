@@ -99,6 +99,44 @@ export interface UsageUserPage {
   total: number;
 }
 
+export interface ServerContainer {
+  name: string;
+  /** What Docker calls it, such as "running" or "exited". */
+  state: string;
+  memoryBytes: number;
+  /** 0 when the container has no limit. */
+  memoryLimitBytes: number;
+  cpuPercent: number;
+}
+
+export interface ServerHealth {
+  memory: {
+    totalBytes: number;
+    availableBytes: number;
+    swapTotalBytes: number;
+    swapUsedBytes: number;
+  };
+  cpus: number;
+  disk: { totalBytes: number; usedBytes: number };
+  containers: ServerContainer[];
+}
+
+export interface ClaudeAgent {
+  name: string;
+  conversationId: string | null;
+  state: string;
+  busy: boolean;
+  model: string | null;
+  idleSeconds: number;
+}
+
+export interface ClaudeAgents {
+  enabled: boolean;
+  maxAgents: number;
+  idleMinutes: number;
+  agents: ClaudeAgent[];
+}
+
 export interface NewResets {
   scope: ResetScope;
   expiresAt: string;

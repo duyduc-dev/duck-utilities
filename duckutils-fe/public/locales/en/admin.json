@@ -7,7 +7,8 @@
     "IMPERSONATION_END": "Left a user's account",
     "ADMIN_LIST_CONVERSATIONS": "Listed a user's chats",
     "ADMIN_VIEW_CONVERSATION": "Read a chat",
-    "FEATURE_FLAG_CHANGED": "Changed a feature flag"
+    "FEATURE_FLAG_CHANGED": "Changed a feature flag",
+    "CLAUDE_AGENT_CLOSED": "Stopped a Claude agent"
   },
   "never": "Never",
   "loading": "Loading",
@@ -170,5 +171,46 @@
     "chosenUsers": "Selected users",
     "removeUser": "Remove {{email}}",
     "save": "Save"
+  },
+  "server": {
+    "title": "Server",
+    "hint": "Memory, disk and containers of the server, read every 10 seconds",
+    "loading": "Loading server health",
+    "failed": "Could not load server health.",
+    "unavailable": "Server health is not available right now.",
+    "cpus_one": "{{count}} CPU",
+    "cpus_other": "{{count}} CPUs",
+    "ram": "RAM",
+    "swap": "Swap",
+    "disk": "Disk",
+    "used": "{{used}} of {{total}} used",
+    "container": "Container",
+    "state": "State",
+    "memory": "Memory",
+    "cpu": "CPU",
+    "noContainers": "No containers."
+  },
+  "claudeAgents": {
+    "title": "Claude agents",
+    "hint": "Agents running for Claude chats, read every 10 seconds",
+    "loading": "Loading Claude agents",
+    "failed": "Could not load Claude agents.",
+    "disabled": "Claude agents are turned off.",
+    "summary": "{{running}} of {{max}} running · stopped after {{minutes}} min idle",
+    "name": "Agent",
+    "chat": "Chat",
+    "state": "State",
+    "busy": "Busy",
+    "model": "Model",
+    "idle": "Idle",
+    "idleMinutes_one": "{{count}} minute",
+    "idleMinutes_other": "{{count}} minutes",
+    "idleSeconds_one": "{{count}} second",
+    "idleSeconds_other": "{{count}} seconds",
+    "empty": "No agents are running.",
+    "stop": "Stop",
+    "stopNamed": "Stop {{name}}",
+    "stopTitle": "Stop {{name}}?",
+    "stopDescription": "The agent is closed. Its chat stays."
   }
 }
