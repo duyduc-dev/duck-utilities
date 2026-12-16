@@ -18,6 +18,7 @@ import { Route as MainAdminRouteImport } from './routes/_main/admin'
 import { Route as MainChatRouteImport } from './routes/_main/chat'
 import { Route as MainAdminIndexRouteImport } from './routes/_main/admin/index'
 import { Route as MainAdminAuditLogsRouteImport } from './routes/_main/admin/audit-logs'
+import { Route as MainAdminFeatureFlagsRouteImport } from './routes/_main/admin/feature-flags'
 import { Route as MainAdminUsageRouteImport } from './routes/_main/admin/usage'
 import { Route as MainArtifactsIndexRouteImport } from './routes/_main/artifacts/index'
 import { Route as MainArtifactsIdRouteImport } from './routes/_main/artifacts/$id'
@@ -69,6 +70,11 @@ const MainAdminIndexRoute = MainAdminIndexRouteImport.update({
 const MainAdminAuditLogsRoute = MainAdminAuditLogsRouteImport.update({
   id: '/audit-logs',
   path: '/audit-logs',
+  getParentRoute: () => MainAdminRoute,
+} as any)
+const MainAdminFeatureFlagsRoute = MainAdminFeatureFlagsRouteImport.update({
+  id: '/feature-flags',
+  path: '/feature-flags',
   getParentRoute: () => MainAdminRoute,
 } as any)
 const MainAdminUsageRoute = MainAdminUsageRouteImport.update({
@@ -125,6 +131,7 @@ export interface FileRoutesByFullPath {
   '/admin': typeof MainAdminRouteWithChildren
   '/chat': typeof MainChatRoute
   '/admin/audit-logs': typeof MainAdminAuditLogsRoute
+  '/admin/feature-flags': typeof MainAdminFeatureFlagsRoute
   '/admin/usage': typeof MainAdminUsageRoute
   '/artifacts/$id': typeof MainArtifactsIdRoute
   '/tools/pdf-to-word': typeof MainToolsPdfToWordRoute
@@ -142,6 +149,7 @@ export interface FileRoutesByTo {
   '/register': typeof AuthRegisterRoute
   '/chat': typeof MainChatRoute
   '/admin/audit-logs': typeof MainAdminAuditLogsRoute
+  '/admin/feature-flags': typeof MainAdminFeatureFlagsRoute
   '/admin/usage': typeof MainAdminUsageRoute
   '/artifacts/$id': typeof MainArtifactsIdRoute
   '/tools/pdf-to-word': typeof MainToolsPdfToWordRoute
@@ -163,6 +171,7 @@ export interface FileRoutesById {
   '/_main/chat': typeof MainChatRoute
   '/_main/': typeof MainIndexRoute
   '/_main/admin/audit-logs': typeof MainAdminAuditLogsRoute
+  '/_main/admin/feature-flags': typeof MainAdminFeatureFlagsRoute
   '/_main/admin/usage': typeof MainAdminUsageRoute
   '/_main/artifacts/$id': typeof MainArtifactsIdRoute
   '/_main/tools/pdf-to-word': typeof MainToolsPdfToWordRoute
@@ -183,6 +192,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/chat'
     | '/admin/audit-logs'
+    | '/admin/feature-flags'
     | '/admin/usage'
     | '/artifacts/$id'
     | '/tools/pdf-to-word'
@@ -200,6 +210,7 @@ export interface FileRouteTypes {
     | '/register'
     | '/chat'
     | '/admin/audit-logs'
+    | '/admin/feature-flags'
     | '/admin/usage'
     | '/artifacts/$id'
     | '/tools/pdf-to-word'
@@ -220,6 +231,7 @@ export interface FileRouteTypes {
     | '/_main/chat'
     | '/_main/'
     | '/_main/admin/audit-logs'
+    | '/_main/admin/feature-flags'
     | '/_main/admin/usage'
     | '/_main/artifacts/$id'
     | '/_main/tools/pdf-to-word'
@@ -302,6 +314,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MainAdminAuditLogsRouteImport
       parentRoute: typeof MainAdminRoute
     }
+    '/_main/admin/feature-flags': {
+      id: '/_main/admin/feature-flags'
+      path: '/feature-flags'
+      fullPath: '/admin/feature-flags'
+      preLoaderRoute: typeof MainAdminFeatureFlagsRouteImport
+      parentRoute: typeof MainAdminRoute
+    }
     '/_main/admin/usage': {
       id: '/_main/admin/usage'
       path: '/usage'
@@ -382,6 +401,7 @@ const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
 
 interface MainAdminRouteChildren {
   MainAdminAuditLogsRoute: typeof MainAdminAuditLogsRoute
+  MainAdminFeatureFlagsRoute: typeof MainAdminFeatureFlagsRoute
   MainAdminUsageRoute: typeof MainAdminUsageRoute
   MainAdminIndexRoute: typeof MainAdminIndexRoute
   MainAdminConversationsIdRoute: typeof MainAdminConversationsIdRoute
@@ -391,6 +411,7 @@ interface MainAdminRouteChildren {
 
 const MainAdminRouteChildren: MainAdminRouteChildren = {
   MainAdminAuditLogsRoute: MainAdminAuditLogsRoute,
+  MainAdminFeatureFlagsRoute: MainAdminFeatureFlagsRoute,
   MainAdminUsageRoute: MainAdminUsageRoute,
   MainAdminIndexRoute: MainAdminIndexRoute,
   MainAdminConversationsIdRoute: MainAdminConversationsIdRoute,

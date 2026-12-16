@@ -6,7 +6,8 @@
     "IMPERSONATION_START": "Đăng nhập thay người dùng",
     "IMPERSONATION_END": "Rời tài khoản người dùng",
     "ADMIN_LIST_CONVERSATIONS": "Xem danh sách đoạn chat của người dùng",
-    "ADMIN_VIEW_CONVERSATION": "Đọc một đoạn chat"
+    "ADMIN_VIEW_CONVERSATION": "Đọc một đoạn chat",
+    "FEATURE_FLAG_CHANGED": "Đổi cờ tính năng"
   },
   "never": "Chưa bao giờ",
   "loading": "Đang tải",
@@ -136,5 +137,15 @@
     "expiryDate": "Ngày hết hạn",
     "expiryTime": "Giờ hết hạn",
     "pastExpiry": "Thời điểm này đã qua. Hãy chọn một thời điểm sắp tới."
+  },
+  "flags": {
+    "title": "Cờ tính năng",
+    "hint": "Bật hoặc tắt một tính năng cho mọi người, không cần triển khai lại",
+    "none": "Chưa có cờ tính năng nào.",
+    "updated": "Đổi lúc {{when}} bởi {{by}}",
+    "database": "cơ sở dữ liệu",
+    "search": "Tìm cờ tính năng",
+    "searchHint": "Tìm theo khóa hoặc mô tả",
+    "noMatch": "Không có cờ tính năng nào khớp."
   }
 }

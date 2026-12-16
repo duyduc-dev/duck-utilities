@@ -5,6 +5,7 @@ const TABS = [
   { to: "/admin/users", label: "admin:users.title" },
   { to: "/admin/usage", label: "admin:limits.title" },
   { to: "/admin/audit-logs", label: "admin:audit.title" },
+  { to: "/admin/feature-flags", label: "admin:flags.title" },
 ] as const;
 
 export function AdminTabs() {

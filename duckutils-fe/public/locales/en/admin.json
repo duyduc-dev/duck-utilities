@@ -6,7 +6,8 @@
     "IMPERSONATION_START": "Signed in as a user",
     "IMPERSONATION_END": "Left a user's account",
     "ADMIN_LIST_CONVERSATIONS": "Listed a user's chats",
-    "ADMIN_VIEW_CONVERSATION": "Read a chat"
+    "ADMIN_VIEW_CONVERSATION": "Read a chat",
+    "FEATURE_FLAG_CHANGED": "Changed a feature flag"
   },
   "never": "Never",
   "loading": "Loading",
@@ -137,5 +138,15 @@
     "expiryDate": "Expiry date",
     "expiryTime": "Expiry time",
     "pastExpiry": "That time has passed. Pick one still to come."
+  },
+  "flags": {
+    "title": "Feature flags",
+    "hint": "Turn a feature on or off for everyone, without a deploy",
+    "none": "There are no feature flags.",
+    "updated": "Changed {{when}} by {{by}}",
+    "database": "the database",
+    "search": "Search feature flags",
+    "searchHint": "Search by key or description",
+    "noMatch": "No feature flags match."
   }
 }
