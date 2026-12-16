@@ -103,10 +103,49 @@ class AgentConversationClientTest {
 
     @Test
     void aModelIsSerializedWithTheIsDefaultProperty() throws Exception {
-        String written = json.writeValueAsString(new ModelResponse("a", "Alpha", "x", true));
+        String written = json.writeValueAsString(new ModelResponse("a", "Alpha", "x", true, "claude"));
 
-        assertThat(json.readTree(written))
-                .isEqualTo(json.readTree("{\"id\":\"a\",\"name\":\"Alpha\",\"note\":\"x\",\"isDefault\":true}"));
+        assertThat(json.readTree(written)).isEqualTo(json.readTree(
+                "{\"id\":\"a\",\"name\":\"Alpha\",\"note\":\"x\",\"isDefault\":true,\"provider\":\"claude\"}"));
+    }
+
+    @Test
+    void theModelListIsAskedForTheUserWithAUserIdQueryParameter() {
+        client(HttpStatus.OK, MediaType.APPLICATION_JSON, MODELS).listModels(userId);
+
+        assertThat(requests).hasSize(1);
+        assertThat(requests.get(0).url().toString())
+                .isEqualTo("http://agent/api/v1/chat/models?user_id=" + userId);
+        assertThat(requests.get(0).headers().getFirst("X-User-Id")).isEqualTo(userId.toString());
+    }
+
+    @Test
+    void theProviderOfAModelIsKeptAndIsEmptyWhenTheAgentSendsNone() throws Exception {
+        var body = json.readTree("""
+                {"models":[
+                  {"id":"claude/claude-opus","display_name":"Claude Opus","provider":"claude"},
+                  {"id":"plain","display_name":"Plain","provider":""},
+                  {"id":"none","display_name":"None"}]}
+                """);
+
+        assertThat(AgentConversationClient.toModels(body))
+                .extracting(ModelResponse::id, ModelResponse::provider)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("claude/claude-opus", "claude"),
+                        org.assertj.core.groups.Tuple.tuple("plain", ""),
+                        org.assertj.core.groups.Tuple.tuple("none", ""));
+    }
+
+    @Test
+    void theConversationIdGoesToTheAgentAsTextOnlyWhenKnown() {
+        UUID conversationId = UUID.randomUUID();
+        var request = new AgentReplyRequest(userId, UUID.randomUUID(), "claude/claude-opus",
+                List.of(new AgentChatMessage(MessageRole.USER, "hi", List.of())), com.duckutils.agent.dto.ReplyArtifacts.NONE,
+                List.of(), null, false, conversationId);
+
+        assertThat(AgentConversationClient.replyBody(request).get("conversation_id")).isEqualTo(conversationId.toString());
+        assertThat(AgentConversationClient.replyBody(request).get("model_id")).isEqualTo("claude/claude-opus");
+        assertThat(AgentConversationClient.replyBody(reply(null))).doesNotContainKey("conversation_id");
     }
 
     @Test
@@ -296,6 +335,37 @@ class AgentConversationClientTest {
     }
 
     // title
+
+    private List<java.util.Map<String, Object>> titlesOf(String body) {
+        List<java.util.Map<String, Object>> titles = new ArrayList<>();
+        client(HttpStatus.OK, MediaType.TEXT_EVENT_STREAM, body).streamReply(reply("claude/claude-opus"), text -> {
+        }, (name, data) -> {
+            if ("title".equals(name)) {
+                titles.add(data);
+            }
+        });
+        return titles;
+    }
+
+    @Test
+    void aTitleEventIsPassedOnWithItsTrimmedTitle() {
+        String body = event("delta", "{\"text\":\"hi\"}")
+                + event("title", "{\"title\":\"  Trip to Rome \"}")
+                + event("completed", "{}");
+
+        assertThat(titlesOf(body)).containsExactly(java.util.Map.of("title", "Trip to Rome"));
+    }
+
+    @Test
+    void aMalformedOrEmptyTitleEventIsIgnoredAndTheReplyStillCompletes() {
+        String body = event("title", "not json at all")
+                + event("title", "{\"title\":\"\"}")
+                + event("title", "{\"other\":\"x\"}")
+                + event("title", "{\"title\":null}")
+                + event("completed", "{}");
+
+        assertThat(titlesOf(body)).isEmpty();
+    }
 
     @Test
     void readsATitle() {

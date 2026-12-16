@@ -104,7 +104,13 @@ export function AssistantMessage({
           <BrowserApproval key={approval.id} approval={approval} />
         ))}
         <ReviewStatus reviewing={reviewing} adjusted={!!message.revised} />
-        {message.question && !streaming ? (
+        {message.question && message.question.options.length === 0 && !streaming ? (
+          // a question without options (a Claude agent asking in the terminal): the text, and the user types the answer
+          <p className="max-h-64 overflow-auto rounded-xl border bg-muted/40 px-3 py-2 break-words whitespace-pre-wrap">
+            {message.question.question}
+          </p>
+        ) : null}
+        {message.question && message.question.options.length > 0 && !streaming ? (
           <QuestionCard
             options={message.question.options}
             answer={answer}

@@ -1,9 +1,10 @@
 """Chat of the Chat screen and the CLI: one reply per call, from the history the caller sends."""
 
 import uuid
+from typing import Annotated
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response, StreamingResponse
 
 from src.api.deps import get_chat_reply_service, get_chat_run_service, get_user_id
@@ -22,9 +23,15 @@ router = APIRouter(tags=["conversations"])
 
 
 @router.get("/chat/models")
-async def list_models(service: ChatReplyService = Depends(get_chat_reply_service)):
-    """The models the agent offers; `default_id` is the one used when a request names none."""
-    return await service.models()
+async def list_models(
+    user_id: Annotated[str | None, Query(max_length=255)] = None,
+    service: ChatReplyService = Depends(get_chat_reply_service),
+):
+    """The models the agent offers; `default_id` is the one used when a request names none.
+
+    `user_id` is the user the list is for: some models are offered only to some users.
+    """
+    return await service.models(user_id)
 
 
 @router.post("/chat/conversations/stream")

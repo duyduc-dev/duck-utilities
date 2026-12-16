@@ -74,7 +74,6 @@ class CodeReplyService(ChatReplyService):
             for name in broker.tool_names
         ]
 
-
         if "ask_user" in self.tool_names:
 
             def on_question(question: str, options: list[str]) -> None:
@@ -86,8 +85,8 @@ class CodeReplyService(ChatReplyService):
         memory_tools = []
         if memory is not None:
             session = MemorySession(memory.get("documents") or [])
-            memory_tools = self._memory_tools(session, (ChatReadMemoryTool,))
-            tools += memory_tools + self._search_tools(memory, run_id)
+            memory_tools = self.tool_builder.memory_tools(session, (ChatReadMemoryTool,))
+            tools += memory_tools + self.tool_builder.search_tools(memory, run_id)
 
         # the date goes last: the fixed part comes first, so it can be cached
         today = datetime.now(timezone.utc).strftime("%A, %d %B %Y")
@@ -95,9 +94,7 @@ class CodeReplyService(ChatReplyService):
         if memory_tools:
             system_prompt = f"{system_prompt}\n\n{MEMORY_READ_RULES}"
         system_prompt = with_memory(system_prompt, memory)
-        messages = to_langchain_messages(
-            await self._messages(turns, system_prompt=system_prompt)
-        )
+        messages = to_langchain_messages(await self._messages(turns, system_prompt=system_prompt))
 
         async def run(thinking: bool) -> str:
             return await run_tool_loop(

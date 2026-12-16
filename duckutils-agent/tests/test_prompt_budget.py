@@ -21,6 +21,7 @@ from src.agents.chat.prompts.system import (
 from src.core.config import Settings
 from src.core.feature_flags import FeatureFlag
 from src.llm.catalog import ModelCatalog
+from src.services.chat import chat_tools as tools_module
 from src.services.chat import reply_service as reply_module
 from src.services.chat.attachment_reader import ChatAttachmentReader
 from src.services.chat.browser_requests import BrowserRequests
@@ -87,6 +88,7 @@ def run(monkeypatch, *, turns=None, files=None, **options):
     """What the model is given in its first call: (tool names, system prompt)."""
     model = FakeModel(AIMessageChunk(content="ok"))
     monkeypatch.setattr(reply_module, "get_llm", lambda *args, **kwargs: model)
+    monkeypatch.setattr(tools_module, "get_llm", lambda *args, **kwargs: model)
 
     class LLM:
         catalog = ModelCatalog(additional_models=[catalog_model(True)])

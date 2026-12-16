@@ -10,6 +10,8 @@ export interface ChatModel {
   note: string;
   /** The one to use until the user picks another; the list is ordered by strength, not by this. */
   isDefault: boolean;
+  /** Empty for the normal models; "claude" for a Claude agent that answers through Herdr. Older servers send none. */
+  provider?: string;
 }
 
 export interface ChatSummary {

@@ -136,13 +136,17 @@ class BackendClient:
             self._check(response)
             return response.json().get("data") or []
 
-    async def get_feature_flags(self) -> dict[str, bool]:
-        """The feature flags the backend keeps in its database, by key."""
+    async def get_feature_flags(self, user_id: str | None = None) -> dict[str, bool]:
+        """The feature flags the backend keeps in its database, by key, as they are for `user_id`.
+
+        Without a user id the answer is the one for a user who is in no list.
+        """
         async with self._client(
             base_url=self._settings.file_storage_api_url,
             timeout=_FLAGS_TIMEOUT_SECONDS,
         ) as client:
-            response = await client.get("/api/v1/internal/feature-flags")
+            params = {"userId": user_id} if user_id else {}
+            response = await client.get("/api/v1/internal/feature-flags", params=params)
             return self._data(response)["flags"]
 
     async def send_webhook(self, event_type: WebhookEventType, payload: dict) -> None:

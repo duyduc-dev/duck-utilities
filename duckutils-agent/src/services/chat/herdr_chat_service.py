@@ -1,0 +1,725 @@
+"""Answers a chat message with a Claude agent that runs in a Herdr tab.
+
+One agent for each conversation, named `duck-chat-<8 characters of the conversation id>`, working in
+its own folder. Claude keeps its context between the messages because its session stays open. The
+answer is not scraped from the screen: the message tells Claude to write its final answer to a file
+in the work folder, and that file is read (the screen is only the fallback).
+
+The agent has the tools of the chat through an MCP server (herdr_mcp_server.py): while a message is
+being answered, its run is registered here, and a tool call of the agent is served for that run.
+
+The files attached to the new message are saved in the work folder, and the message lists them for
+Claude's Read tool. Not in this version: the files of earlier messages, token streaming.
+"""
+
+import asyncio
+import json
+import re
+import shutil
+import time
+import uuid
+from collections.abc import Callable
+from pathlib import Path
+
+from src.clients.herdr_client import AGENT_NAME_PREFIX, HerdrClient, HerdrError, HerdrState
+from src.core.config import Settings
+from src.core.events import EventType
+from src.core.logging import get_logger
+from src.llm.usage import record_usage
+from src.services.chat.chat_tools import MCP_SERVER_NAME, ActiveRun
+from src.services.chat.claude_transcript import ClaudeTranscript
+from src.services.chat.mcp_token import make_token
+from src.services.file_content_service import APP_ROOT, FileContentService
+
+logger = get_logger(__name__)
+
+_NAME_ID_CHARACTERS = 8
+_TOOL_NAME = "claude_agent"
+# Options and environment for the Claude of a chat agent only (not the developer's own Claude)
+# that cut the tokens of a turn. Measured on a real agent (haiku, MCP bridge, 2 turns: a greeting,
+# then a question that calls the calculator), model calls and tokens read from the cache or written:
+#   Claude's default:             turn 1: 1 call, 43k    turn 2: 3 calls, 133k  (ToolSearch first)
+#   ENABLE_TOOL_SEARCH=false:     turn 1: 1 call, 79k    turn 2: 2 calls, 159k  (all tools loaded)
+#   + --tools Read:               turn 1: 1 call, 19k    turn 2: 2 calls, 39k
+#   + the lean options below:     turn 1: 1 call, 18k    turn 2: 2 calls, 37k   <- used
+#   + --setting-sources project,local: the same (18k, 37k), so it is left out
+# --tools Read: the agent needs no shell or editor (the tools of the chat come from the MCP server)
+# ENABLE_TOOL_SEARCH=false: the MCP tools are in the context from the start: no ToolSearch call
+_CLAUDE_FLAGS = [
+    "--tools",
+    "Read",
+    "--disable-slash-commands",
+    "--exclude-dynamic-system-prompt-sections",
+]
+_CLAUDE_ENV = {
+    "ENABLE_TOOL_SEARCH": "false",
+    "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
+    "CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS": "1",
+}
+_SECONDS_PER_MINUTE = 60
+# the longest question shown to the user when the agent is blocked
+_QUESTION_MAX_CHARACTERS = 1500
+# the longest part of the reply that is put in the tool result event
+_RESULT_MAX_CHARACTERS = 500
+# how long the answer of the health check is kept
+_AVAILABLE_CACHE_SECONDS = 30
+# the work folders can be read by the owner only
+_FOLDER_MODE = 0o700
+_FILE_MODE = 0o600
+# the length of a token, for the estimate when the transcript cannot be read
+_CHARACTERS_PER_TOKEN = 4
+# the last line of the first answer names the conversation ("TITLE: ..."); the longest name kept
+_TITLE_LINE = re.compile(r"^\s*TITLE:\s*(.*?)\s*$", re.IGNORECASE)
+_TITLE_MAX_CHARACTERS = 60
+# Markdown marks and quotes that do not belong in a title
+_TITLE_MARKS = re.compile(r"[*`#]")
+_TITLE_QUOTES = "\"'“”‘’ "
+_BYTES_PER_MEGABYTE = 1024 * 1024
+_BYTES_PER_KILOBYTE = 1024
+# the folder of the files attached to a message, and how long it is kept
+_ATTACHMENTS_FOLDER = "attachments"
+_ATTACHMENT_MAX_AGE_SECONDS = 24 * 60 * 60
+_TURN_ID_CHARACTERS = 8
+_FILE_NAME_MAX_CHARACTERS = 100
+# what Claude's Read tool can read as text, besides images and PDFs
+_TEXT_EXTENSIONS = {
+    "txt",
+    "md",
+    "markdown",
+    "csv",
+    "json",
+    "xml",
+    "html",
+    "css",
+    "js",
+    "ts",
+    "py",
+    "java",
+    "sql",
+    "yaml",
+    "yml",
+    "log",
+}
+_UNSAFE_REASON = "the Claude agents are not set up safely"
+_BUSY_MESSAGE = "Claude is still working on your previous message. Please wait for it to finish."
+_STILL_WORKING_MESSAGE = (
+    "Claude is still working on this and it takes longer than expected. "
+    "Send another message in a while to continue."
+)
+_PROMPT_TEMPLATE = (
+    # the prompt starts with our own words: a message that begins with "/" or "!" must not be taken
+    # for a command of Claude Code, which could change the settings of the developer
+    "You are answering a message from a user of the DuckUtils chat (see CLAUDE.md). Work only "
+    "inside {work_dir}: do not read, change or run anything outside it, and never change any "
+    "settings.\n\n"
+    "{recap}"
+    "The message of the user:\n{text}\n\n"
+    "{attachments}"
+    "---\n"
+    "Your final message is the answer the user reads.{title}"
+)
+# the message of the first turn repeats it: a model follows the message more surely than the file
+_TITLE_REMINDER = (
+    " This is the first message of the conversation: end your final message with a last line "
+    "`TITLE: <title>` of at most 6 words, written in the language the text of the user's message "
+    "is written in (an English message gets an English title), whatever language you answer in "
+    "(see CLAUDE.md)."
+)
+# what CLAUDE.md adds in the first turn of a conversation. The wording of the title prompt of the
+# normal model (prompts/title.py) is for a call that answers with the title only, so it is not
+# used as it is; its rule (at most 6 words, the language of the message) is kept
+_CLAUDE_MD_TITLE = """
+# The title of this conversation
+
+This is the first message of the conversation. End your final message with one last line,
+`TITLE: <title>`, where the title names the conversation: at most 6 words (and {max_characters}
+characters), with no quotes, no markdown and no dot at the end. Do it in this turn only; the line
+is cut off before the user sees your answer.
+
+The title is written in the language the text of the user's message is written in, and nothing
+else decides it: not the memory about the user, not the language of the app, not the language of
+this file. An English message gets an English title, a Vietnamese message a Vietnamese one. For a
+mixed message, use the language of most of its words.
+
+- Message: "How do I read a large CSV file without running out of memory?"
+  Last line: `TITLE: Reading large CSV files in Python`
+- Message: "Làm sao để đọc file CSV lớn mà không hết bộ nhớ?"
+  Last line: `TITLE: Đọc file CSV lớn tiết kiệm bộ nhớ`
+"""
+# what CLAUDE.md says after the persona: how the agent answers and uses the chat's tools
+_CLAUDE_MD_ANSWERING = """
+# How you answer here
+
+- Your final message of a turn is the answer the user reads, as markdown. Do not write a file for
+  the answer, and do not call a tool only to hand it over.
+- The tools of the chat are the tools of the MCP server "{server}" (named mcp__{server}__<tool>).
+  They are already allowed: use them whenever the persona above says a tool fits.
+- Files the user attaches are saved in the folder "attachments" next to this file, and the message
+  lists them. Read them with your Read tool (it reads images and PDFs too). The user sees only your
+  final message, not the files you read.
+- When you call mcp__{server}__ask_user, the question is shown to the user and their answer comes in
+  the next message. End your turn right after it: do not answer yourself.
+"""
+# a new session does not know the earlier turns: this many are given to it as a short recap
+_RECAP_TURNS = 6
+_RECAP_TURN_MAX_CHARACTERS = 600
+
+
+class HerdrFallback(Exception):
+    """Herdr could not take this message: the caller answers it with the normal model instead.
+
+    `reason` is short and safe to show to the user; `detail` is for the log only.
+    """
+
+    def __init__(self, reason: str, detail: str = ""):
+        super().__init__(detail or reason)
+        self.reason = reason
+
+
+def _reason_for(error: Exception) -> str:
+    """A short reason for the user from an error of herdr: never a path or the raw message."""
+    codes_of_a_herdr_that_is_not_there = ("herdr_unavailable", "herdr_error", "timeout")
+    if isinstance(error, HerdrError) and error.code in codes_of_a_herdr_that_is_not_there:
+        return "it could not be reached"
+
+    if isinstance(error, HerdrError) and error.code == "agent_prompt_stalled":
+        return "it did not take the message"
+
+    return "it could not be started"
+
+
+class HerdrChatService:
+    """Call from outside: answer, close_idle_agents. Remembers its agents in this object."""
+
+    def __init__(
+        self,
+        settings: Settings,
+        client: HerdrClient | None = None,
+        clock: Callable[[], float] = time.monotonic,
+        files: FileContentService | None = None,
+    ):
+        self._settings = settings
+        self._client = client or HerdrClient(settings)
+        self._files = files or FileContentService(settings)
+        self._clock = clock
+
+        # agent name -> when it was last used
+        self._last_used: dict[str, float] = {}
+
+        # the agents that are answering a message now
+        self._busy: set[str] = set()
+
+        # the agents whose last turn ended with a question to the user
+        self._questions: set[str] = set()
+
+        # agent name -> the model alias its Claude session runs
+        self._models: dict[str, str] = {}
+
+        # conversation id -> the run being answered, which its agent's tool calls are served for
+        self._runs: dict[str, ActiveRun] = {}
+
+        # the last health check of herdr, and when it was made
+        self._available: bool | None = None
+        self._checked_at: float | None = None
+
+    async def is_available(self) -> bool:
+        """Whether herdr can be used now. Kept for 30 seconds. Never raises.
+
+        A change of state is logged once (a warning when herdr goes away), not for each request.
+        """
+        now = self._clock()
+        is_fresh = (
+            self._checked_at is not None and now - self._checked_at < _AVAILABLE_CACHE_SECONDS
+        )
+        if is_fresh:
+            return bool(self._available)
+
+        try:
+            self._work_root()
+            available = await self._client.is_available()
+        except Exception:
+            available = False
+
+        if available != self._available:
+            if available:
+                logger.info("herdr_available")
+            else:
+                logger.warning("herdr_unavailable", machine=self._settings.herdr_machine or "local")
+
+        self._available = available
+        self._checked_at = now
+        return available
+
+    def active_run(self, conversation_id: str) -> ActiveRun | None:
+        """The run of the message being answered for this conversation, or None."""
+        return self._runs.get(conversation_id)
+
+    async def answer(
+        self,
+        conversation_id: str,
+        text: str,
+        model_alias: str,
+        emit: Callable[..., None],
+        step_id: str,
+        run: ActiveRun,
+        history: list[dict] | None = None,
+        attachments: list[dict] | None = None,
+    ) -> str:
+        """The text for the user, from the Claude model `model_alias` (opus, sonnet, haiku).
+
+        `run` is what the tools of the agent need (see ActiveRun); it is registered while the agent
+        works and removed afterwards. `history` is the turns before this message: a session that
+        starts now gets the last few. `attachments` are the files of this message only.
+
+        Raises HerdrFallback when Herdr could not take the message.
+
+        An empty text means the agent asked a question: a `question` event has been sent.
+        """
+        # other characters than letters, digits, - and _ could make a path outside the folder
+        is_plain_id = conversation_id.replace("-", "").replace("_", "").isalnum()
+        if not is_plain_id:
+            raise HerdrFallback("this conversation has no usable id")
+
+        name = AGENT_NAME_PREFIX + conversation_id[:_NAME_ID_CHARACTERS]
+        work_root = self._work_root()
+        work_dir = work_root / conversation_id
+        timeout = self._settings.herdr_chat_timeout_seconds
+
+        await self.close_idle_agents()
+
+        # a second message while the agent works is not queued
+        if name in self._busy:
+            return _BUSY_MESSAGE
+
+        self._busy.add(name)
+        self._runs[conversation_id] = run
+        try:
+            # start the agent if there is none, as long as the cap allows
+            try:
+                names = await self._client.list_agent_names()
+                if name not in names and len(names) >= self._settings.herdr_max_agents:
+                    raise HerdrFallback("all the Claude agents are in use")
+
+                # a folder made now is one Claude Code has not seen: its trust question is answered
+                is_new_folder = not work_dir.exists()
+
+                # the folders are for the owner only: nobody else on the machine reads the chats
+                for folder in (work_root, work_dir):
+                    folder.mkdir(mode=_FOLDER_MODE, parents=True, exist_ok=True)
+
+                # the settings of Claude (the tools, the persona) are read when it starts: the files
+                # are there before it does, and the persona is made again for each message
+                # the files of this message, in the folder of the conversation
+                attachment_lines = await self._save_attachments(work_dir, attachments or [])
+
+                # the first message of the conversation: Claude also names it
+                is_first_turn = not history
+                mcp_config = self._write_agent_files(
+                    conversation_id,
+                    work_dir,
+                    run,
+                    asks_title=is_first_turn,
+                )
+                claude_args = [
+                    "--strict-mcp-config",
+                    "--mcp-config",
+                    str(mcp_config),
+                    "--allowedTools",
+                    f"mcp__{MCP_SERVER_NAME}",
+                    *_CLAUDE_FLAGS,
+                ]
+
+                state = await self._client.ensure_agent(
+                    name,
+                    work_dir,
+                    model_alias,
+                    accept_trust_prompt=is_new_folder,
+                    claude_args=claude_args,
+                    claude_env=_CLAUDE_ENV,
+                )
+                is_new_session = name not in names
+
+                # another model needs another Claude session: /model would change the settings of
+                # the developer, so the agent is closed and started again in the same folder
+                has_other_model = self._models.get(name) != model_alias
+                if (
+                    not is_new_session
+                    and has_other_model
+                    and state in (HerdrState.IDLE, HerdrState.DONE)
+                ):
+                    await self._client.close(name)
+                    state = await self._client.ensure_agent(
+                        name,
+                        work_dir,
+                        model_alias,
+                        claude_args=claude_args,
+                        claude_env=_CLAUDE_ENV,
+                    )
+                    is_new_session = True
+            except (HerdrError, OSError) as error:
+                raise HerdrFallback(_reason_for(error), str(error)) from error
+
+            if state == HerdrState.WORKING:
+                return _BUSY_MESSAGE
+
+            if is_new_session:
+                self._models[name] = model_alias
+                self._questions.discard(name)
+
+            # when the agent asked a question, the message of the user is its answer
+            is_answer = state == HerdrState.BLOCKED and name in self._questions
+            self._questions.discard(name)
+
+            # a session that starts in a conversation that has gone on already gets a short recap
+            recap = ""
+            earlier_turns = (history or [])[-_RECAP_TURNS:]
+            if is_new_session and earlier_turns:
+                lines = [
+                    f"{'User' if turn['role'] == 'user' else 'Assistant'}: "
+                    f"{str(turn['content'])[:_RECAP_TURN_MAX_CHARACTERS]}"
+                    for turn in earlier_turns
+                ]
+                if any(turn.get("attachments") for turn in history):
+                    lines.append("(Earlier messages had attachments that you cannot see.)")
+
+                recap = (
+                    "The conversation so far, for context only (do not answer it again):\n"
+                    + "\n".join(lines)
+                    + "\n\n"
+                )
+
+            prompt = _PROMPT_TEMPLATE.format(
+                work_dir=work_dir,
+                recap=recap,
+                text=text,
+                attachments=attachment_lines,
+                title=_TITLE_REMINDER if is_first_turn else "",
+            )
+
+            emit(
+                EventType.TOOL_CALL,
+                step_id=step_id,
+                tool=_TOOL_NAME,
+                args={"agent": name},
+            )
+
+            # where this turn starts in the transcript of Claude, to count only its tokens
+            transcript = ClaudeTranscript(self._settings.herdr_claude_home, work_dir)
+            transcript_marks = transcript.mark()
+            reply_text = ""
+            has_worked = True
+            try:
+                try:
+                    if is_answer:
+                        await self._client.answer(name, text)
+                        final_state = await self._client.wait(name, timeout)
+                    else:
+                        try:
+                            final_state = await self._client.send(name, prompt, timeout)
+                        except HerdrError as error:
+                            # a Claude that has just started sometimes takes no prompt in the
+                            # first seconds (seen in real runs): nothing was typed, so try once more
+                            if error.code != "agent_prompt_stalled":
+                                raise
+
+                            logger.warning("herdr_prompt_stalled_retry", agent=name)
+                            final_state = await self._client.send(name, prompt, timeout)
+                except HerdrError as error:
+                    # no work has been seen yet: the normal model can answer, and nothing is counted
+                    has_worked = False
+                    raise HerdrFallback(_reason_for(error), str(error)) from error
+
+                # Claude still works: the agent is kept, and the next message continues it
+                if final_state == HerdrState.TIMEOUT:
+                    emit(
+                        EventType.TOOL_RESULT,
+                        step_id=step_id,
+                        tool=_TOOL_NAME,
+                        result="still working",
+                        ok=False,
+                    )
+                    return _STILL_WORKING_MESSAGE
+
+                # Claude asks something: show the screen, and the next message answers it
+                if final_state == HerdrState.BLOCKED:
+                    screen = await self._client.read_screen(name)
+                    self._questions.add(name)
+                    emit(
+                        EventType.TOOL_RESULT,
+                        step_id=step_id,
+                        tool=_TOOL_NAME,
+                        result="waiting for the user",
+                        ok=True,
+                    )
+                    emit(
+                        EventType.QUESTION,
+                        step_id=step_id,
+                        question=screen.strip()[-_QUESTION_MAX_CHARACTERS:],
+                        options=[],
+                    )
+                    return ""
+
+                # the agent asked the user with ask_user: the question is shown, there is no reply
+                if run.ended_turn:
+                    emit(
+                        EventType.TOOL_RESULT,
+                        step_id=step_id,
+                        tool=_TOOL_NAME,
+                        result="waiting for the user",
+                        ok=True,
+                    )
+                    return ""
+
+                # the answer is the text of Claude's last message, from its transcript. Without
+                # one (no transcript, or the last message has no text) it is read off the screen
+                reply = transcript.read_since(transcript_marks).text
+                if not reply:
+                    logger.warning("herdr_reply_from_screen", agent=name)
+                    reply = await self._client.read_reply(name, after=prompt[-200:])
+
+                # the last line of the first answer names the conversation: it is not for the user
+                reply_lines = reply.rstrip().splitlines()
+                title_match = _TITLE_LINE.match(reply_lines[-1]) if reply_lines else None
+                if title_match:
+                    reply = "\n".join(reply_lines[:-1]).rstrip()
+                    title = _TITLE_MARKS.sub("", title_match.group(1)).strip(_TITLE_QUOTES)
+                    title = title.rstrip(".")[:_TITLE_MAX_CHARACTERS].strip(_TITLE_QUOTES)
+                    if is_first_turn and title:
+                        emit(EventType.TITLE, step_id=step_id, title=title)
+
+                reply_text = reply
+                emit(
+                    EventType.TOOL_RESULT,
+                    step_id=step_id,
+                    tool=_TOOL_NAME,
+                    result=reply[:_RESULT_MAX_CHARACTERS],
+                    ok=True,
+                )
+                return reply
+            except asyncio.CancelledError:
+                # the user stopped the run: stop the agent of this conversation, and only that one
+                try:
+                    await asyncio.shield(self._client.interrupt(name))
+                except HerdrError as error:
+                    logger.warning("herdr_interrupt_failed", agent=name, error=str(error)[:200])
+                raise
+            finally:
+                # whatever way the turn ended, what Claude used is counted: the usage events
+                # take it to the chat and to the usage limits as for any other model
+                if has_worked:
+                    used = transcript.read_since(transcript_marks).usage
+                    if used is not None:
+                        input_tokens, output_tokens = used.input_tokens, used.output_tokens
+                        logger.info(
+                            "herdr_usage",
+                            agent=name,
+                            messages=used.messages,
+                            input_tokens=input_tokens,
+                            output_tokens=output_tokens,
+                        )
+                    else:
+                        # no transcript to read (another claude home, a Docker container): estimate
+                        persona = work_dir / "CLAUDE.md"
+                        persona_characters = len(persona.read_text()) if persona.is_file() else 0
+                        input_tokens = (len(prompt) + persona_characters) // _CHARACTERS_PER_TOKEN
+                        output_tokens = len(reply_text) // _CHARACTERS_PER_TOKEN
+                        logger.warning(
+                            "herdr_usage_estimated",
+                            agent=name,
+                            input_tokens=input_tokens,
+                            output_tokens=output_tokens,
+                        )
+
+                    record_usage(input_tokens, output_tokens)
+
+        finally:
+            self._busy.discard(name)
+            self._runs.pop(conversation_id, None)
+            self._last_used[name] = self._clock()
+
+    async def _save_attachments(self, work_dir: Path, attachments: list[dict]) -> str:
+        """Save the files of the message under `attachments/<turn id>/`; the lines that list them.
+
+        Returns "" for a message with no file. Raises HerdrFallback when the files are over the
+        size limit or cannot be downloaded: the folder of this message is removed again.
+        """
+        if not attachments:
+            return ""
+
+        turn_dir = work_dir / _ATTACHMENTS_FOLDER / uuid.uuid4().hex[:_TURN_ID_CHARACTERS]
+        turn_dir.mkdir(mode=_FOLDER_MODE, parents=True)
+        max_megabytes = self._settings.herdr_max_attachment_megabytes
+        limit = max_megabytes * _BYTES_PER_MEGABYTE
+        total = 0
+        lines = []
+        try:
+            for attachment in attachments:
+                # the same download as for the normal model
+                data = await self._files.read_bytes(
+                    attachment["path"],
+                    bucket=attachment["bucket"],
+                )
+                total += len(data)
+                if total > limit:
+                    raise HerdrFallback(f"the files are larger than {max_megabytes} MB")
+
+                path = self._free_path(turn_dir, attachment["file_name"])
+                path.write_bytes(data)
+                path.chmod(_FILE_MODE)
+                description = self._describe(attachment, path, len(data))
+                lines.append(f"- {path.relative_to(work_dir)} ({description})\n")
+        except HerdrFallback:
+            shutil.rmtree(turn_dir, ignore_errors=True)
+            raise
+        except Exception as error:
+            shutil.rmtree(turn_dir, ignore_errors=True)
+            raise HerdrFallback("the files could not be downloaded", str(error)) from error
+
+        return (
+            "The user attached these files (read them with your Read tool):\n"
+            + "".join(lines)
+            + "\n"
+        )
+
+    @staticmethod
+    def _free_path(turn_dir: Path, file_name: str) -> Path:
+        """A path in `turn_dir` for the file: its base name, with odd characters replaced."""
+        base_name = Path(file_name.replace("\\", "/")).name
+        stem, dot, extension = base_name.rpartition(".")
+        if not dot:
+            stem, extension = base_name, ""
+
+        # letters (of any language), digits, "_", "-" and "." only: no spaces or shell characters
+        stem = re.sub(r"[^\w-]", "_", stem).strip("_.")[:_FILE_NAME_MAX_CHARACTERS] or "file"
+        extension = re.sub(r"[^A-Za-z0-9]", "", extension)[:10]
+        suffix = f".{extension}" if extension else ""
+
+        path = turn_dir / f"{stem}{suffix}"
+        number = 2
+        while path.exists():
+            path = turn_dir / f"{stem}-{number}{suffix}"
+            number += 1
+
+        return path
+
+    @staticmethod
+    def _describe(attachment: dict, path: Path, size: int) -> str:
+        """What the file is, for the list: Claude reads images, PDFs and text, not binaries."""
+        extension = path.suffix.lstrip(".").lower()
+        if attachment.get("kind") == "image":
+            kind = "image"
+        elif extension == "pdf":
+            kind = "PDF"
+        elif extension in _TEXT_EXTENSIONS:
+            kind = "text"
+        else:
+            kind = "binary file, you cannot read it directly"
+
+        return f"{kind}, {max(size // _BYTES_PER_KILOBYTE, 1)} KB"
+
+    def _write_agent_files(
+        self,
+        conversation_id: str,
+        work_dir: Path,
+        run: ActiveRun,
+        asks_title: bool = False,
+    ) -> Path:
+        """Write `.mcp.json` (how Claude reaches the tools) and `CLAUDE.md` (who it is).
+
+        Returns the path of `.mcp.json`.
+
+        Claude Code also loads the CLAUDE.md of the user's own folder (~/.claude/CLAUDE.md) on a
+        developer machine; in the Docker container there is none. Both files are for the owner only:
+        the first holds the token of the conversation.
+        """
+        secret = self._settings.herdr_mcp_secret
+        if not secret:
+            raise HerdrFallback(_UNSAFE_REASON, "HERDR_MCP_SECRET is empty")
+
+        mcp_config = work_dir / ".mcp.json"
+        config = {
+            "mcpServers": {
+                MCP_SERVER_NAME: {
+                    "type": "http",
+                    "url": self._settings.herdr_mcp_url,
+                    "headers": {"Authorization": f"Bearer {make_token(secret, conversation_id)}"},
+                },
+            },
+        }
+        persona = run.system_prompt + _CLAUDE_MD_ANSWERING.format(server=MCP_SERVER_NAME)
+        if asks_title:
+            persona += _CLAUDE_MD_TITLE.format(max_characters=_TITLE_MAX_CHARACTERS)
+        for path, content in (
+            (mcp_config, json.dumps(config, indent=2)),
+            (work_dir / "CLAUDE.md", persona),
+        ):
+            path.write_text(content, encoding="utf-8")
+            path.chmod(_FILE_MODE)
+
+        return mcp_config
+
+    def _work_root(self) -> Path:
+        """The folder of the working folders. Raises HerdrFallback for one the route must not use.
+
+        It must be an absolute path (after "~") outside the repository and the agent's folder, and
+        it must not hold them, so that Claude cannot see or change the code of the developer.
+        """
+        work_root = Path(self._settings.herdr_work_dir).expanduser()
+        if not work_root.is_absolute():
+            raise HerdrFallback(_UNSAFE_REASON, "HERDR_WORK_DIR must be an absolute path")
+
+        work_root = work_root.resolve()
+        repo_root = next(
+            (folder for folder in (APP_ROOT, *APP_ROOT.parents) if (folder / ".git").exists()),
+            APP_ROOT,
+        )
+        if work_root.is_relative_to(repo_root) or repo_root.is_relative_to(work_root):
+            raise HerdrFallback(
+                _UNSAFE_REASON, f"HERDR_WORK_DIR {work_root} is in or around the repo"
+            )
+
+        return work_root
+
+    async def close_idle_agents(self) -> None:
+        """Close the chat agents with no message for HERDR_IDLE_MINUTES. Never any other agent.
+
+        It also removes the files attached to messages that are over a day old.
+        """
+        self._remove_old_attachments()
+
+        try:
+            names = await self._client.list_agent_names()
+        except HerdrError as error:
+            logger.warning("herdr_idle_cleanup_failed", error=str(error)[:200])
+            return
+
+        now = self._clock()
+        idle_seconds = self._settings.herdr_idle_minutes * _SECONDS_PER_MINUTE
+        for name in names:
+            # an agent from before this process started is counted from now
+            last_used = self._last_used.setdefault(name, now)
+            is_idle = now - last_used > idle_seconds
+            if name in self._busy or not is_idle:
+                continue
+
+            try:
+                await self._client.close(name)
+            except HerdrError as error:
+                logger.warning("herdr_idle_close_failed", agent=name, error=str(error)[:200])
+                continue
+
+            self._last_used.pop(name, None)
+            self._questions.discard(name)
+            self._models.pop(name, None)
+
+    def _remove_old_attachments(self) -> None:
+        """Remove the folders of attached files older than a day, in the work folders only."""
+        try:
+            work_root = self._work_root()
+        except HerdrFallback:
+            return
+
+        limit = time.time() - _ATTACHMENT_MAX_AGE_SECONDS
+        for turn_dir in work_root.glob(f"*/{_ATTACHMENTS_FOLDER}/*"):
+            if turn_dir.is_dir() and not turn_dir.is_symlink() and turn_dir.stat().st_mtime < limit:
+                shutil.rmtree(turn_dir, ignore_errors=True)

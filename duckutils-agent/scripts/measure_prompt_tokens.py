@@ -24,6 +24,7 @@ from pydantic import SecretStr  # noqa: E402
 from src.core.config import Settings  # noqa: E402
 from src.llm.catalog import ModelCatalog, ModelInfo  # noqa: E402
 from src.services.chat import reply_service as reply_module  # noqa: E402
+from src.services.chat import chat_tools as tools_module  # noqa: E402
 from src.services.chat.browser_requests import BrowserRequests  # noqa: E402
 from src.services.chat.reply_service import ChatReplyService  # noqa: E402
 
@@ -148,6 +149,7 @@ CASES = {
 async def build(case: dict, settings: Settings) -> dict:
     model = CapturingModel()
     reply_module.get_llm = lambda *args, **kwargs: model
+    tools_module.get_llm = reply_module.get_llm
 
     class LLM:
         catalog = ModelCatalog(

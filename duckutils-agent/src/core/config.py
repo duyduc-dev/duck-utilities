@@ -189,6 +189,41 @@ class Settings(BaseSettings):
         ge=1,
     )
 
+    # The Herdr chat route (the backend flag herdr_chat switches it on). These are server settings
+    # The saved Herdr machine label to run the chat agents on; empty = the Herdr on this machine
+    herdr_machine: str = ""
+    # How long the chat waits for the Herdr agent to answer one message
+    herdr_chat_timeout_seconds: int = Field(
+        default=600,
+        ge=1,
+    )
+    # How many chat agents may run at once; over this the chat uses the normal model
+    herdr_max_agents: int = Field(
+        default=5,
+        ge=1,
+    )
+    # The folder with one working folder per conversation. It must be OUTSIDE the repository and the
+    # agent's folder, so that Claude cannot see or change the code; "~" is the home folder
+    herdr_work_dir: str = "~/duck-herdr-work"
+    # Where the Claude agents reach the chat's tools (the MCP server of this agent, mounted at /mcp)
+    herdr_mcp_url: str = "http://localhost:8002/mcp"
+    # Signs the token that lets a Claude agent call the tools of its own conversation. Must be set
+    # (a long random text) for the Herdr route to run
+    herdr_mcp_secret: str = ""
+    # Where Claude Code keeps its sessions (the folder with `projects/`): the usage of a Claude
+    # agent is read from there. Empty = CLAUDE_CONFIG_DIR, else ~/.claude. In Docker it is elsewhere
+    herdr_claude_home: str = ""
+    # The most the files attached to one message may weigh in total; over it the normal model answers
+    herdr_max_attachment_megabytes: int = Field(
+        default=20,
+        ge=1,
+    )
+    # A chat agent that nobody has written to for this long is closed
+    herdr_idle_minutes: int = Field(
+        default=30,
+        ge=1,
+    )
+
     # What the chat tells a user who has no browser extension; set a store link here per deployment
     browser_extension_install_guide: str = "Install the DuckUtils browser extension, then reload this page."
 

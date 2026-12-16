@@ -14,11 +14,13 @@ export async function failureOf(task: () => Promise<void>): Promise<Message> {
   }
 }
 
-/** The model to use: the one the user picked, else the default, else the first. */
+/** The model to use: the one the user picked, else the default, else the first normal one. */
 export function pickModel(models: ChatModel[], storedId: string | null) {
+  // a stored id that is not in the list any more (a Claude agent while its flag is off) is not found here
   return (
     models.find((model) => model.id === storedId) ??
     models.find((model) => model.isDefault) ??
+    models.find((model) => !model.provider) ??
     models[0]
   );
 }

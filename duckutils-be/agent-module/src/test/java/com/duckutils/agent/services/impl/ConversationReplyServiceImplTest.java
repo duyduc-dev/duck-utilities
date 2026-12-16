@@ -523,6 +523,180 @@ class ConversationReplyServiceImplTest {
         assertThat(sink.events).containsExactly("message_started", "completed");
     }
 
+    // a Claude model names the conversation
+
+    /** The agent sends these title events while the reply runs, then the answer. */
+    private void agentSendsTitleEvents(Map<String, Object>... titleEvents) {
+        org.mockito.Mockito.doAnswer(call -> {
+            java.util.function.Consumer<String> onDelta = call.getArgument(1);
+            java.util.function.BiConsumer<String, Map<String, Object>> onEvent = call.getArgument(2);
+            onDelta.accept("answer");
+            for (Map<String, Object> titleEvent : titleEvents) {
+                onEvent.accept("title", titleEvent);
+            }
+            return null;
+        }).when(agent).streamReply(any(), any(), any());
+    }
+
+    @Test
+    void aClaudeModelNamesTheConversationWithTheTitleEvent() {
+        ownConversationWith(List.of());
+        finishReturnsTheRow();
+        when(conversations.setTitleIfDefault(any(), anyString(), anyString(), any())).thenReturn(1);
+        agentSendsTitleEvents(Map.of("title", "\"Greeting\""));
+        PreparedReply reply = service.prepare(userId, conversationId, "hello there", "claude/claude-opus");
+        RecordingSink sink = new RecordingSink();
+
+        service.start(reply, sink);
+
+        // the start of the first message first, then the model's title over it; no call to the title endpoint
+        verify(agent, never()).suggestTitle(any(), anyString(), any());
+        var order = org.mockito.Mockito.inOrder(conversations);
+        order.verify(conversations).setTitleIfDefault(eq(conversationId), eq("hello there"),
+                eq(AgentConversation.DEFAULT_TITLE), any());
+        order.verify(conversations).setTitleIfDefault(eq(conversationId), eq("Greeting"), eq("hello there"), any());
+        assertThat(sink.events).containsExactly("message_started", "title", "delta", "title", "completed");
+        assertThat(sink.data.get(0)).isNotNull();
+        assertThat(sink.data.get(1)).isEqualTo(Map.of("title", "hello there"));
+        assertThat(sink.data.get(3)).isEqualTo(Map.of("title", "Greeting"));
+        // the other windows hear of the new message, and of each of the two titles
+        verify(events, org.mockito.Mockito.times(3)).changed(userId, conversationId);
+    }
+
+    @Test
+    void aRenameByTheUserMeanwhileIsNeverOverwritten() {
+        ownConversationWith(List.of());
+        finishReturnsTheRow();
+        // the stored title is compared in the update itself: it no longer is the temporary one
+        when(conversations.setTitleIfDefault(eq(conversationId), eq("hello there"), eq(AgentConversation.DEFAULT_TITLE), any()))
+                .thenReturn(1);
+        when(conversations.setTitleIfDefault(eq(conversationId), eq("Greeting"), eq("hello there"), any())).thenReturn(0);
+        agentSendsTitleEvents(Map.of("title", "Greeting"));
+        PreparedReply reply = service.prepare(userId, conversationId, "hello there", "claude/claude-sonnet");
+        RecordingSink sink = new RecordingSink();
+
+        service.start(reply, sink);
+
+        // the browser is not told of a title that was not stored, and the title endpoint is not asked either
+        assertThat(sink.events).containsExactly("message_started", "title", "delta", "completed");
+        verify(conversations, org.mockito.Mockito.times(2)).setTitleIfDefault(any(), anyString(), anyString(), any());
+        verify(agent, never()).suggestTitle(any(), anyString(), any());
+    }
+
+    @Test
+    void onlyTheFirstTitleEventCounts() {
+        ownConversationWith(List.of());
+        finishReturnsTheRow();
+        when(conversations.setTitleIfDefault(any(), anyString(), anyString(), any())).thenReturn(1);
+        agentSendsTitleEvents(Map.of("title", "First"), Map.of("title", "Second"));
+        PreparedReply reply = service.prepare(userId, conversationId, "hello there", "claude/claude-haiku");
+
+        service.start(reply, new RecordingSink());
+
+        verify(conversations).setTitleIfDefault(eq(conversationId), eq("First"), eq("hello there"), any());
+        verify(conversations, never()).setTitleIfDefault(any(), eq("Second"), anyString(), any());
+    }
+
+    @Test
+    void theModelsTitleHasTheLongestAllowedLength() {
+        ownConversationWith(List.of());
+        finishReturnsTheRow();
+        when(conversations.setTitleIfDefault(any(), anyString(), anyString(), any())).thenReturn(1);
+        properties.setMaxTitleLength(10);
+        agentSendsTitleEvents(Map.of("title", "A title that is much too long"));
+        PreparedReply reply = service.prepare(userId, conversationId, "hi", "claude/claude-opus");
+
+        service.start(reply, new RecordingSink());
+
+        verify(conversations).setTitleIfDefault(eq(conversationId), eq("A title t…"), eq("hi"), any());
+    }
+
+    @Test
+    void withoutATitleEventTheTitleEndpointIsAskedOnceAfterTheAnswer() {
+        ownConversationWith(List.of());
+        finishReturnsTheRow();
+        when(conversations.setTitleIfDefault(any(), anyString(), anyString(), any())).thenReturn(1);
+        when(agent.suggestTitle(userId, "hello there", "claude/claude-opus")).thenReturn(Optional.of("Greeting"));
+        agentSendsTitleEvents();
+        PreparedReply reply = service.prepare(userId, conversationId, "hello there", "claude/claude-opus");
+        RecordingSink sink = new RecordingSink();
+
+        service.start(reply, sink);
+
+        verify(agent, org.mockito.Mockito.times(1)).suggestTitle(any(), anyString(), any());
+        verify(conversations).setTitleIfDefault(eq(conversationId), eq("Greeting"), eq("hello there"), any());
+        // after the answer, so a slow title call never holds it back
+        assertThat(sink.events).containsExactly("message_started", "title", "delta", "completed", "title");
+        assertThat(sink.data.get(4)).isEqualTo(Map.of("title", "Greeting"));
+    }
+
+    @Test
+    void anEmptyOrOddTitleEventCountsAsNone() {
+        ownConversationWith(List.of());
+        finishReturnsTheRow();
+        when(conversations.setTitleIfDefault(any(), anyString(), anyString(), any())).thenReturn(1);
+        when(agent.suggestTitle(any(), anyString(), any())).thenReturn(Optional.of("Greeting"));
+        agentSendsTitleEvents(Map.of("title", "   "), Map.of("title", 5), Map.of());
+        PreparedReply reply = service.prepare(userId, conversationId, "hello there", "claude/claude-opus");
+
+        service.start(reply, new RecordingSink());
+
+        verify(conversations, never()).setTitleIfDefault(any(), eq("5"), anyString(), any());
+        verify(agent, org.mockito.Mockito.times(1)).suggestTitle(any(), anyString(), any());
+        verify(conversations).setTitleIfDefault(eq(conversationId), eq("Greeting"), eq("hello there"), any());
+    }
+
+    @Test
+    void whenTheLastTitleCallFailsTheTemporaryTitleStays() {
+        ownConversationWith(List.of());
+        finishReturnsTheRow();
+        when(conversations.setTitleIfDefault(any(), anyString(), anyString(), any())).thenReturn(1);
+        when(agent.suggestTitle(any(), anyString(), any())).thenThrow(new AgentCallException("down", false, null));
+        agentSendsTitleEvents();
+        PreparedReply reply = service.prepare(userId, conversationId, "hello there", "claude/claude-opus");
+        RecordingSink sink = new RecordingSink();
+
+        service.start(reply, sink);
+
+        verify(conversations, org.mockito.Mockito.times(1)).setTitleIfDefault(any(), anyString(), anyString(), any());
+        assertThat(sink.events).containsExactly("message_started", "title", "delta", "completed");
+    }
+
+    @Test
+    void aClaudeReplyAfterTheFirstMessageDoesNotRetitle() {
+        ownConversationWith(List.of(message(MessageRole.USER, MessageStatus.COMPLETED, "q"),
+                message(MessageRole.ASSISTANT, MessageStatus.COMPLETED, "a")));
+        finishReturnsTheRow();
+        agentSendsTitleEvents(Map.of("title", "Surprise"));
+        PreparedReply reply = service.prepare(userId, conversationId, "again", "claude/claude-opus");
+        RecordingSink sink = new RecordingSink();
+
+        service.start(reply, sink);
+
+        assertThat(sink.events).containsExactly("message_started", "delta", "completed");
+        verify(conversations, never()).setTitleIfDefault(any(), anyString(), anyString(), any());
+        verify(agent, never()).suggestTitle(any(), anyString(), any());
+    }
+
+    @Test
+    void aNormalModelKeepsTodaysFlowAndIgnoresATitleEvent() {
+        ownConversationWith(List.of());
+        finishReturnsTheRow();
+        when(conversations.setTitleIfDefault(any(), anyString(), anyString(), any())).thenReturn(1);
+        when(agent.suggestTitle(userId, "hello there", "gpt")).thenReturn(Optional.of("Greeting"));
+        agentSendsTitleEvents(Map.of("title", "Not for you"));
+        PreparedReply reply = service.prepare(userId, conversationId, "hello there", "gpt");
+        RecordingSink sink = new RecordingSink();
+
+        service.start(reply, sink);
+
+        // titled before the reply by the title endpoint, once, and nothing after it
+        assertThat(sink.events).containsExactly("message_started", "title", "delta", "completed");
+        assertThat(sink.data.get(1)).isEqualTo(Map.of("title", "Greeting"));
+        verify(agent, org.mockito.Mockito.times(1)).suggestTitle(any(), anyString(), any());
+        verify(conversations, org.mockito.Mockito.times(1)).setTitleIfDefault(any(), anyString(), anyString(), any());
+    }
+
     @Test
     void noTitleEventAfterTheFirstMessage() {
         ownConversationWith(List.of(message(MessageRole.USER, MessageStatus.COMPLETED, "q"),
@@ -727,6 +901,19 @@ class ConversationReplyServiceImplTest {
         assertThatThrownBy(() -> service.submitToolResult(userId, conversationId, finished.getId(), result))
                 .isInstanceOf(ApiException.class);
         verify(agent, never()).submitToolResult(any(), any(), any());
+    }
+
+    @Test
+    void theConversationIdAndAModelIdWithASlashGoToTheAgentAndAreStored() {
+        ownConversationWith(List.of());
+
+        PreparedReply reply = service.prepare(userId, conversationId, "hi", "claude/claude-opus");
+
+        assertThat(reply.request().conversationId()).isEqualTo(conversationId);
+        assertThat(reply.request().modelId()).isEqualTo("claude/claude-opus");
+        var saved = org.mockito.ArgumentCaptor.forClass(AgentConversationMessage.class);
+        verify(messages, org.mockito.Mockito.times(2)).saveAndFlush(saved.capture());
+        assertThat(saved.getAllValues().get(1).getModelId()).isEqualTo("claude/claude-opus");
     }
 
     @Test

@@ -58,7 +58,8 @@
     "disclaimer": "Answers can be wrong. Check anything important.",
     "stop": "Stop generating",
     "send": "Send message",
-    "model": "Model"
+    "model": "Model",
+    "agentGroup": "Claude agent"
   },
   "attachment": {
     "uploadFailed": "Upload failed.",

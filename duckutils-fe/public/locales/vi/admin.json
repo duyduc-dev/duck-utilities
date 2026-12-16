@@ -146,6 +146,26 @@
     "database": "cơ sở dữ liệu",
     "search": "Tìm cờ tính năng",
     "searchHint": "Tìm theo khóa hoặc mô tả",
-    "noMatch": "Không có cờ tính năng nào khớp."
+    "noMatch": "Không có cờ tính năng nào khớp.",
+    "audienceLabel": "Ai được dùng",
+    "audienceFor": "Ai được dùng {{key}}",
+    "audience": {
+      "ALL": "Mọi người",
+      "ONLY_LISTED": "Chỉ người dùng được chọn",
+      "ALL_EXCEPT_LISTED": "Mọi người trừ người dùng được chọn"
+    },
+    "summary": {
+      "all": "Mọi người",
+      "only_other": "{{count}} người dùng",
+      "except_other": "Mọi người trừ {{count}} người dùng"
+    },
+    "nobody": "Không ai dùng được: chưa chọn người dùng nào.",
+    "offForEveryone": "Đang tắt với mọi người, dù đối tượng là ai.",
+    "findUser": "Tìm người dùng",
+    "findUserHint": "Tìm theo email hoặc tên",
+    "userResults": "Người dùng tìm thấy",
+    "chosenUsers": "Người dùng đã chọn",
+    "removeUser": "Bỏ {{email}}",
+    "save": "Lưu"
   }
 }

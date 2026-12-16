@@ -13,6 +13,7 @@ class ChatState(TypedDict, total=False):
     model_id: str | None
     artifacts: dict | None  # the documents of the conversation, see ChatArtifacts
     memory: dict | None  # the user's instructions and memory documents, see ChatMemory
+    conversation_id: str | None  # the conversation this message belongs to, when the caller says
     browser_connected: bool  # the caller can run browser requests on the user's own browser
 
     # Output

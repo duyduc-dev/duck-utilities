@@ -39,6 +39,7 @@ public interface ConversationAgent {
      * the fields of each event. A reply with client tools also gets {@code client_tool_call}, a tool to run on the
      * user's machine. Every reply gets {@code keepalive}, with no fields, while the agent is silent.
      * {@code usage} counts the tokens of the request so far.
+     * {@code title} carries in {@code title} the name a Claude model gives the conversation; at most once, never empty.
      * {@code revised} carries in {@code text} the whole new answer, which replaces every piece given so far.
      */
     void streamReply(AgentReplyRequest request, Consumer<String> onDelta, BiConsumer<String, Map<String, Object>> onToolEvent);

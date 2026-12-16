@@ -12,7 +12,7 @@ from src.agents.common.retry import invoke_model, stream_model
 from src.llm.providers.free_claude_code import FreeClaudeCodeProvider
 from src.llm.types import ChatCompletionRequest, ChatMessage, ModelConfig, ModelProvider
 from src.llm.usage import metered
-from src.services.chat import reply_service, review_service
+from src.services.chat import chat_tools, reply_service, review_service
 from tests.test_code_mode import Model, call, drive, make_service, payload
 
 
@@ -113,6 +113,7 @@ def test_the_total_has_the_subagents_and_the_reviewer(monkeypatch):
         chat_review_timeout_seconds=30,
     )
     monkeypatch.setattr(reply_service, "get_llm", lambda *args, **kwargs: model)
+    monkeypatch.setattr(chat_tools, "get_llm", lambda *args, **kwargs: model)
     monkeypatch.setattr(review_service, "get_llm", lambda *args, **kwargs: model)
 
     events = asyncio.run(drive(service, no_cli, tools=[]))

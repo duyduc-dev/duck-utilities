@@ -7,16 +7,22 @@ export function createFeatureFlagClient(fetchFlags: () => Promise<FeatureFlags>)
 
   function flags() {
     if (!pending) {
-      pending = fetchFlags().then(
+      const request: Promise<FeatureFlags["flags"]> = fetchFlags().then(
         (answer) => answer.flags,
         (error: unknown) => {
-          // a failure is not kept: the next call asks again
-          pending = null;
+          // a failure is not kept: the next call asks again (unless a reset already made a newer request)
+          if (pending === request) pending = null;
           throw error;
         },
       );
+      pending = request;
     }
     return pending;
+  }
+
+  /** Forgets the answer: the flags depend on the user, so the next call asks again. */
+  function reset() {
+    pending = null;
   }
 
   /** True only when the flag is on. A request that fails counts as off. */
@@ -28,5 +34,5 @@ export function createFeatureFlagClient(fetchFlags: () => Promise<FeatureFlags>)
     }
   }
 
-  return { isEnabled };
+  return { isEnabled, reset };
 }

@@ -7,6 +7,7 @@ import { queryClient } from "@/lib/queryClient";
 import { useAuthStore } from "@/hooks/useAuthStore";
 import { routeTree } from "@/routeTree.gen";
 import { i18nReady } from "@/i18n";
+import { resetFeatureFlags } from "@/utilities/featureFlags";
 import "@/styles/globals.css";
 
 const router = createRouter({ routeTree });
@@ -19,6 +20,12 @@ declare module "@tanstack/react-router" {
 
 // A session starts or ends: login, logout, failed refresh, or the same in another tab.
 useAuthStore.subscribe((state, previous) => {
+  // the feature flags are the ones of the user: a login, a logout, or an admin signing in as a user or leaving
+  const userChanged =
+    Boolean(state.tokens) !== Boolean(previous.tokens) ||
+    Boolean(state.impersonation) !== Boolean(previous.impersonation);
+  if (userChanged) resetFeatureFlags();
+
   if (Boolean(state.tokens) === Boolean(previous.tokens)) return;
   if (!state.tokens) queryClient.clear();
   void router.invalidate(); // re-runs the route guards

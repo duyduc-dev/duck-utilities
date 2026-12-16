@@ -38,6 +38,7 @@ class EventType(StrEnum):
     MEMORY = "memory"  # action (add | update | delete), id, category, title, description, content (none of the last four for delete), needs_confirmation: a change to a memory document; the backend saves it
     QUESTION = "question"  # step_id, question, options: the assistant asks the user to pick one; the reply ends after it
     THINKING = "thinking"  # step_id, text: a piece of the model's reasoning, shown while the reply is written; not saved
+    TITLE = "title"  # title: a short name for the conversation, made by the Claude agent in its first turn (sent as {title}); the backend renames the conversation with it
     TOOL_STEP = "tool_step"  # tool, kind (steps_planned | a step_* event), and that event's fields: the progress of a tool that runs steps
     RUN_COMPLETED = "run_completed"  # workflow, outcome, results (compact)
     RUN_FAILED = "run_failed"  # error, error_type

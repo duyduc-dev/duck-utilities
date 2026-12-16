@@ -1,6 +1,7 @@
 package com.duckutils.core.config;
 
 import com.duckutils.featureflag.entities.FeatureFlag;
+import com.duckutils.featureflag.enums.FeatureFlagAudience;
 import com.duckutils.featureflag.enums.FeatureFlagKey;
 import com.duckutils.featureflag.repositories.FeatureFlagRepository;
 import org.junit.jupiter.api.Test;
@@ -19,7 +20,10 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -82,12 +86,48 @@ class FeatureFlagMigrationTest {
     }
 
     @Test
-    void v21IsTheLastMigrationAndSeedsBothFlags() {
+    void v22IsTheLastMigrationAndBothFlagsAreSeeded() {
         Integer lastVersion = jdbc.queryForObject(
                 "SELECT max(version::int) FROM flyway_schema_history WHERE success", Integer.class);
 
-        assertThat(lastVersion).isEqualTo(21);
+        assertThat(lastVersion).isEqualTo(22);
         assertThat(flags.count()).isEqualTo(2);
+    }
+
+    @Test
+    void seededFlagsAreForAllWithNoUsers() {
+        assertThat(flags.findAll()).allSatisfy(flag -> {
+            assertThat(flag.getAudience()).isEqualTo(FeatureFlagAudience.ALL);
+            assertThat(flag.getUserIds()).isEmpty();
+        });
+    }
+
+    @Test
+    void theUsersOfAFlagAreStoredAndLeaveWithTheUserOrTheFlag() {
+        UUID bob = UUID.randomUUID();
+        UUID cat = UUID.randomUUID();
+        jdbc.update("INSERT INTO users (id, email, password_hash) VALUES (?, ?, 'unused')", bob, bob + "@example.invalid");
+        jdbc.update("INSERT INTO users (id, email, password_hash) VALUES (?, ?, 'unused')", cat, cat + "@example.invalid");
+        FeatureFlag herdr = flags.findByKey("herdr_chat").orElseThrow();
+        herdr.setAudience(FeatureFlagAudience.ONLY_LISTED);
+        herdr.setUserIds(new HashSet<>(Set.of(bob, cat)));
+        flags.saveAndFlush(herdr);
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM feature_flag_users", Integer.class)).isEqualTo(2);
+        assertThat(jdbc.queryForObject(
+                "SELECT audience FROM feature_flags WHERE flag_key = 'herdr_chat'", String.class)).isEqualTo("ONLY_LISTED");
+
+        // a deleted user leaves the list; a deleted flag takes its list with it
+        jdbc.update("DELETE FROM users WHERE id = ?", bob);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM feature_flag_users", Integer.class)).isEqualTo(1);
+        jdbc.update("DELETE FROM feature_flags WHERE flag_key = 'herdr_chat'");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM feature_flag_users", Integer.class)).isZero();
+    }
+
+    @Test
+    void anAudienceOutsideTheThreeIsRefused() {
+        assertThatThrownBy(() -> jdbc.update("UPDATE feature_flags SET audience = 'NOBODY'"))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
     }
 
     @Test

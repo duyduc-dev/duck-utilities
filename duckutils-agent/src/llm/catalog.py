@@ -15,6 +15,7 @@ from typing import Awaitable, Callable, Dict, List, Optional
 from pydantic import SecretStr
 
 from ..core.config import get_settings
+from .claude_agent_models import CLAUDE_AGENT_PREFIX
 from .fcc_admin import FccAdminClient
 from .providers import PROVIDER_BUILDERS
 
@@ -248,6 +249,11 @@ class ModelCatalog:
     @staticmethod
     def _current_id(model_id: Optional[str], offered: set[str]) -> Optional[str]:
         """`model_id`, or None (the default) for a stored id that is not offered now."""
+        # a Claude agent model is not in this catalog: the reply service routes it, else it is the default
+        if model_id and model_id.startswith(CLAUDE_AGENT_PREFIX):
+            logger.warning("%s is a Claude agent model: using the default model", model_id)
+            return None
+
         if model_id in _STORED_IDS and model_id not in offered and _DEFAULT_FCC_ID in offered:
             return None
         return model_id

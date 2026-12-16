@@ -103,6 +103,12 @@ class ChatPayload(BaseModel):
         description="CLI coding mode: the tools the caller runs on the user's machine",
     )
 
+    conversation_id: str | None = Field(
+        default=None,
+        pattern=r"^[A-Za-z0-9_-]{1,64}$",
+        description="The id of the conversation; the Herdr chat route keeps one agent for it. Only letters, digits, - and _",
+    )
+
     browser_connected: bool = Field(
         default=False,
         description="The frontend that sends this has the Duck browser extension: only then the model gets the browser tools",

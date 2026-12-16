@@ -23,6 +23,7 @@ def _chat_input(state: WorkflowState) -> dict:
         "artifacts": payload.get("artifacts"),
         "memory": payload.get("memory"),
         "browser_connected": bool(payload.get("browser_connected")),
+        "conversation_id": payload.get("conversation_id"),
     }
 
 

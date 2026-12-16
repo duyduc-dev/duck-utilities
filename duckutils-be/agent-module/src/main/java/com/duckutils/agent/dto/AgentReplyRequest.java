@@ -8,7 +8,8 @@ import java.util.UUID;
  * null for the agent's default; {@code messages} ends with the new user message; {@code artifacts} are the
  * documents of the conversation; {@code clientTools} are the tools a command line client runs, empty for the web;
  * {@code memory} is null when none is to be used; {@code browserConnected} is true when the user's Duck extension
- * can run browser actions for this reply.
+ * can run browser actions for this reply; {@code conversationId} is the conversation this reply belongs to, the same
+ * on every message of it (the agent keeps one Claude agent per conversation), or null.
  */
 public record AgentReplyRequest(
         UUID userId,
@@ -18,8 +19,22 @@ public record AgentReplyRequest(
         ReplyArtifacts artifacts,
         List<String> clientTools,
         AgentMemory memory,
-        boolean browserConnected
+        boolean browserConnected,
+        UUID conversationId
 ) {
+
+    public AgentReplyRequest(
+            UUID userId,
+            UUID runId,
+            String modelId,
+            List<AgentChatMessage> messages,
+            ReplyArtifacts artifacts,
+            List<String> clientTools,
+            AgentMemory memory,
+            boolean browserConnected
+    ) {
+        this(userId, runId, modelId, messages, artifacts, clientTools, memory, browserConnected, null);
+    }
 
     public AgentReplyRequest(
             UUID userId,

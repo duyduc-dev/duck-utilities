@@ -1,3 +1,4 @@
+import re
 from datetime import datetime, timezone
 
 # What the model is told in every chat reply. The rules of a tool are in TOOL_RULES and LEADING_RULES:
@@ -129,7 +130,9 @@ TOOL_RULES = (
 )
 _TOOLS_INTRO = "Use the tools you have when they make the answer better; do not describe a tool, just use it. Do not look up or search for stable knowledge, definitions or things you know well. Subagents, pictures and widgets are not lookups: see leading."
 
-_LEADING_INTRO = "You lead the reply. A widget costs no extra call, so be proactive with it: the user never has to ask. A subagent (ask_expert, ask_illustrator) is a whole extra model call, so use one only for a complex question (a topic that needs a specialist's depth, several kinds of expertise, or a subject that really needs a picture) or when the user asks for one. Greetings, small talk, short facts, follow-ups and anything one answer can cover never trigger one. When you do use them, call everything you need in the same turn so they run at the same time:"
+_LEADING_INTRO_WIDGET = "You lead the reply. A widget costs no extra call, so be proactive with it: the user never has to ask."
+_LEADING_INTRO_SUBAGENTS = " A subagent (ask_expert, ask_illustrator) is a whole extra model call, so use one only for a complex question (a topic that needs a specialist's depth, several kinds of expertise, or a subject that really needs a picture) or when the user asks for one. Greetings, small talk, short facts, follow-ups and anything one answer can cover never trigger one. When you do use them, call everything you need in the same turn so they run at the same time:"
+_LEADING_INTRO = _LEADING_INTRO_WIDGET + _LEADING_INTRO_SUBAGENTS
 LEADING_RULES = (
     (
         None,
@@ -144,7 +147,20 @@ LEADING_RULES = (
         "ask_expert: a complex topic that needs a specialist's depth, or has parts that need different expertise. You decide how many (usually one to three, never several for the same thing) and give each a role and its own focused question with the context: it sees nothing else.",
     ),
 )
-_LEADING_OUTRO = "Stay plain for greetings, small talk, simple facts and short follow-ups: no widget or picture either; respect a request for a short or text-only answer. What a subagent returns is material, not your answer: check it, combine it with what you know and write it in your own voice. The length guidance still holds (a widget or picture replaces text rather than repeating it). Never mention subagents to the user."
+_LEADING_OUTRO_PLAIN = "Stay plain for greetings, small talk, simple facts and short follow-ups: no widget or picture either; respect a request for a short or text-only answer."
+_LEADING_OUTRO_SUBAGENTS = " What a subagent returns is material, not your answer: check it, combine it with what you know and write it in your own voice."
+_LEADING_OUTRO_LENGTH = " The length guidance still holds (a widget or picture replaces text rather than repeating it)."
+_LEADING_OUTRO_HIDE = " Never mention subagents to the user."
+_LEADING_OUTRO = _LEADING_OUTRO_PLAIN + _LEADING_OUTRO_SUBAGENTS + _LEADING_OUTRO_LENGTH + _LEADING_OUTRO_HIDE
+# sentences of the base text that name one tool: `only_given_tools` leaves one out when the run lacks the tool
+_TOOL_MENTIONS = (
+    (
+        "create_artifact",
+        "; inside a document you create with create_artifact, inline math is $ ... $ and block math $$ ... $$",
+    ),
+    ("create_artifact", " Widgets go only in the chat reply, never in a create_artifact document."),
+    ("ask_user", ", when your reply is an ask_user question"),
+)
 
 _BOUNDARIES = """<boundaries>
 - Decline clearly harmful or illegal requests briefly, without lecturing, and offer a safe alternative where possible.
@@ -160,30 +176,43 @@ def _tools_block(tool_names: list[str] | None) -> str:
     return f"<tools>\n{_TOOLS_INTRO}\n{bullets}\n</tools>"
 
 
-def _leading_block(tool_names: list[str] | None) -> str:
+def _leading_block(tool_names: list[str] | None, only_given_tools: bool = False) -> str:
     rules = [text for tool, text in LEADING_RULES if tool is None or tool_names is None or tool in tool_names]
     bullets = "\n".join(f"- {rule}" for rule in rules)
-    return f"<leading>\n{_LEADING_INTRO}\n{bullets}\n{_LEADING_OUTRO}\n</leading>"
+    intro, outro = _LEADING_INTRO, _LEADING_OUTRO
+    has_subagents = tool_names is None or any(name in tool_names for name in ("ask_expert", "ask_illustrator"))
+    if only_given_tools and not has_subagents:
+        intro = _LEADING_INTRO_WIDGET
+        outro = _LEADING_OUTRO_PLAIN + _LEADING_OUTRO_LENGTH
+    return f"<leading>\n{intro}\n{bullets}\n{outro}\n</leading>"
 
 
-def build_system_prompt(tool_names: list[str] | None = None) -> str:
+def build_system_prompt(tool_names: list[str] | None = None, *, only_given_tools: bool = False) -> str:
     """The fixed prompt. `tool_names` are the tools of this run: the rules of the others are left out.
 
-    None means every tool, which is also the text of SYSTEM_PROMPT.
+    None means every tool, which is also the text of SYSTEM_PROMPT. `only_given_tools` also leaves out
+    the sentences that name a tool of the chat that the list does not have (for a model that cannot
+    be told about a tool it cannot call, such as a Claude agent); the default text is not changed.
     """
-    blocks = [_BASE.strip(), _tools_block(tool_names), _leading_block(tool_names), _BOUNDARIES]
+    base = _BASE.strip()
+    if only_given_tools and tool_names is not None:
+        for tool, sentence in _TOOL_MENTIONS:
+            if tool not in tool_names:
+                base = base.replace(sentence, "")
+
+    blocks = [base, _tools_block(tool_names), _leading_block(tool_names, only_given_tools), _BOUNDARIES]
     return "\n\n".join(block for block in blocks if block) + "\n"
 
 
 SYSTEM_PROMPT = build_system_prompt()
 
 
-def current_system_prompt(tool_names: list[str] | None = None) -> str:
+def current_system_prompt(tool_names: list[str] | None = None, *, only_given_tools: bool = False) -> str:
     """The prompt with today's date at the end: the fixed part comes first, so it can be cached."""
     today = datetime.now(timezone.utc).strftime("%A, %d %B %Y")
     use_clock = tool_names is None or "current_time" in tool_names
     clock = " Use the current_time tool when the exact date or time matters." if use_clock else ""
-    return f"{build_system_prompt(tool_names)}Today is {today} (UTC).{clock}"
+    return f"{build_system_prompt(tool_names, only_given_tools=only_given_tools)}Today is {today} (UTC).{clock}"
 
 
 # added to the prompt only for a run whose caller has the browser extension
@@ -203,3 +232,18 @@ The user connected their own browser: browser_tabs, browser_open, browser_read, 
 BROWSER_MISSING_RULES = r"""<browser_not_connected>
 Duck can use the user's own browser, but it is not connected now (the DuckUtils extension is not installed or not reachable). This matters only when the user asks to screenshot, see, read or act on a web page: then say in one or two short sentences that Duck can use their browser once the extension is installed, with these steps: {guide} In the same reply still try screenshot_url (picture) or fetch_url (text) for a public page. If you already explained this earlier in the conversation, do not repeat it: just use them.
 </browser_not_connected>"""
+
+
+def prefix_tool_names(text: str, tool_names: list[str], prefix: str) -> str:
+    """The text with each name of `tool_names` written as `prefix + name`.
+
+    For a model that reaches the tools through another name (a Claude agent calls `mcp__duck__web_search`).
+    """
+    if not tool_names:
+        return text
+
+    # the longest first, so a name that holds another is not cut
+    names = sorted(set(tool_names), key=len, reverse=True)
+    pattern = re.compile(r"(?<![\w])(" + "|".join(re.escape(name) for name in names) + r")(?![\w])")
+
+    return pattern.sub(lambda match: prefix + match.group(1), text)

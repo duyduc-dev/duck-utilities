@@ -16,8 +16,14 @@ from src.db.checkpointer import open_checkpointer
 from src.db.session import close_db
 from src.orchestrator.graph import build_orchestrator
 from src.llm import LLMFactory
+from src.services.chat.attachment_reader import ChatAttachmentReader
+from src.services.chat.chat_tools import ChatToolBuilder
+from src.services.chat.herdr_chat_service import HerdrChatService
+from src.services.chat.herdr_mcp_server import HerdrMcpServer
 from src.services.chat.reply_service import ChatReplyService
+from src.services.feature_flag_service import FeatureFlagService
 from src.services.chat.run_service import ChatRunService
+from src.services.file_content_service import FileContentService
 from src.services.chat_service import ChatService
 from src.agents.common.deps import AppDeps
 
@@ -37,7 +43,10 @@ async def lifespan(app: FastAPI):
             timeout_seconds=settings.llm_timeout_seconds,
             max_retries=settings.llm_client_max_retries,
         )
-        deps = AppDeps(settings=settings, llm=llm)
+        # one for the chat agent, the model list and the MCP server: the run being answered is kept here
+        herdr = app.state.herdr
+        mcp_server = app.state.mcp_server
+        deps = AppDeps(settings=settings, llm=llm, herdr=herdr)
         graph = build_orchestrator(deps=deps, checkpointer=checkpointer)
 
         # Create chat service
@@ -45,11 +54,17 @@ async def lifespan(app: FastAPI):
         app.state.settings = settings
         app.state.chat_service = chat_service
         app.state.chat_run_service = ChatRunService(deps, settings)
-        app.state.chat_reply_service = ChatReplyService(llm)
+        # no settings: it lists models and makes titles; the flags and herdr are for the model list
+        app.state.chat_reply_service = ChatReplyService(
+            llm,
+            flags=FeatureFlagService(settings),
+            herdr=herdr,
+        )
 
         logger.info("service_ready", env=settings.app_env)
         try:
-            yield
+            async with mcp_server.session_manager.run():
+                yield
         finally:
             await chat_service.shutdown()
             await app.state.chat_run_service.shutdown()
@@ -65,6 +80,17 @@ def create_app() -> FastAPI:
         version="0.1.0",
         lifespan=lifespan,
     )
+
+    # the Claude agents reach the tools of the chat here; the token of each request is checked there
+    herdr = HerdrChatService(settings)
+    tool_builder = ChatToolBuilder(
+        settings,
+        settings.chat_tool_names,
+        ChatAttachmentReader(FileContentService(settings)),
+    )
+    app.state.herdr = herdr
+    app.state.mcp_server = HerdrMcpServer(settings, herdr, tool_builder)
+    app.mount("/mcp", app.state.mcp_server.app)
 
     # CORS
     origins = settings.cors_origins_list

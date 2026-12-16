@@ -69,7 +69,7 @@ public class AgentConversationClient implements ConversationAgent {
     public List<ModelResponse> listModels(UUID userId) {
         try {
             JsonNode body = agentWebClient.get()
-                    .uri("/chat/models")
+                    .uri(uri -> uri.path("/chat/models").queryParam("user_id", userId.toString()).build())
                     .header(USER_HEADER, userId.toString())
                     .retrieve()
                     .bodyToMono(JsonNode.class)
@@ -101,7 +101,7 @@ public class AgentConversationClient implements ConversationAgent {
             String description = text(model, "description");
             String detail = description.isEmpty() ? provider : description;
             String note = isDefault ? ("Default" + (detail.isEmpty() ? "" : " · " + detail)) : detail;
-            models.add(new ModelResponse(id, name.isEmpty() ? id : name, note, isDefault));
+            models.add(new ModelResponse(id, name.isEmpty() ? id : name, note, isDefault, provider));
         }
         return models;
     }
@@ -243,6 +243,18 @@ public class AgentConversationClient implements ConversationAgent {
             case "tool_call", "browser_request", "tool_result", "tool_step", "file", "artifact", "question", "thinking", "usage", "memory" -> onToolEvent.accept(
                     name, json.convertValue(parse(event.data()), new TypeReference<Map<String, Object>>() {
                     }));
+            case "title" -> {
+                // a Claude model names the conversation; an unreadable or empty title is ignored, it never fails the reply
+                String title = "";
+                try {
+                    title = text(parse(event.data()), "title").trim();
+                } catch (AgentCallException e) {
+                    log.warn("A title event of the agent was ignored: {}", e.getMessage());
+                }
+                if (!title.isEmpty()) {
+                    onToolEvent.accept(ReplyEventSink.TITLE, Map.of("title", title));
+                }
+            }
             case "client_tool_call" -> {
                 Map<String, Object> call = json.convertValue(
                         parse(event.data()), new TypeReference<Map<String, Object>>() {
@@ -293,6 +305,9 @@ public class AgentConversationClient implements ConversationAgent {
         body.put("messages", messages);
         if (request.modelId() != null) {
             body.put("model_id", request.modelId()); // the agent rejects unknown fields, so omit when absent
+        }
+        if (request.conversationId() != null) {
+            body.put("conversation_id", request.conversationId().toString()); // only when known, the agent rejects unknown fields
         }
         if (request.artifacts() != null && !request.artifacts().items().isEmpty()) {
             body.put("artifacts", artifactsBody(request.artifacts()));

@@ -3,6 +3,7 @@ package com.duckutils.featureflag.services.impl;
 import com.duckutils.common.dto.response.ResponseStatus;
 import com.duckutils.common.exceptions.ApiException;
 import com.duckutils.featureflag.entities.FeatureFlag;
+import com.duckutils.featureflag.enums.FeatureFlagAudience;
 import com.duckutils.featureflag.enums.FeatureFlagKey;
 import com.duckutils.featureflag.repositories.FeatureFlagRepository;
 import com.duckutils.featureflag.services.FeatureFlagService;
@@ -15,7 +16,9 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -34,7 +37,11 @@ public class FeatureFlagServiceImpl implements FeatureFlagService {
     // keys of rows that are not in the enum, so each is logged once
     private final Set<String> warnedKeys = ConcurrentHashMap.newKeySet();
 
-    private volatile Map<FeatureFlagKey, Boolean> cachedFlags;
+    /** A flag as the cache keeps it: the answer for a user is worked out from it on each call. */
+    private record CachedFlag(FeatureFlagKey key, boolean enabled, FeatureFlagAudience audience, Set<UUID> userIds) {
+    }
+
+    private volatile List<CachedFlag> cachedFlags;
     private volatile long cachedAtMillis;
 
     @Autowired
@@ -48,22 +55,36 @@ public class FeatureFlagServiceImpl implements FeatureFlagService {
     }
 
     @Override
-    public Map<FeatureFlagKey, Boolean> enabledFlags() {
+    public Map<FeatureFlagKey, Boolean> enabledFlags(UUID userId) {
         // the copy is used while it is younger than 5 seconds
-        Map<FeatureFlagKey, Boolean> current = cachedFlags;
+        List<CachedFlag> current = cachedFlags;
         boolean isFresh = current != null && clock.millis() - cachedAtMillis < CACHE_MILLIS;
-        if (isFresh) {
-            return current;
+        if (!isFresh) {
+            List<CachedFlag> loaded = new ArrayList<>();
+            for (FeatureFlag flag : knownFlags(flags.findAll())) {
+                loaded.add(new CachedFlag(
+                        FeatureFlagKey.fromText(flag.getKey()).orElseThrow(),
+                        flag.isEnabled(),
+                        flag.getAudience(),
+                        Set.copyOf(flag.getUserIds())));
+            }
+            current = List.copyOf(loaded);
+            cachedAtMillis = clock.millis();
+            cachedFlags = current;
         }
 
-        Map<FeatureFlagKey, Boolean> loaded = new EnumMap<>(FeatureFlagKey.class);
-        for (FeatureFlag flag : knownFlags(flags.findAll())) {
-            loaded.put(FeatureFlagKey.fromText(flag.getKey()).orElseThrow(), flag.isEnabled());
+        // off when disabled, then by the audience; a missing user is in no list
+        Map<FeatureFlagKey, Boolean> values = new EnumMap<>(FeatureFlagKey.class);
+        for (CachedFlag flag : current) {
+            boolean isListed = userId != null && flag.userIds().contains(userId);
+            boolean reachesUser = switch (flag.audience()) {
+                case ALL -> true;
+                case ONLY_LISTED -> isListed;
+                case ALL_EXCEPT_LISTED -> !isListed;
+            };
+            values.put(flag.key(), flag.enabled() && reachesUser);
         }
-        Map<FeatureFlagKey, Boolean> copy = Map.copyOf(loaded);
-        cachedAtMillis = clock.millis();
-        cachedFlags = copy;
-        return copy;
+        return Map.copyOf(values);
     }
 
     @Override
@@ -81,10 +102,18 @@ public class FeatureFlagServiceImpl implements FeatureFlagService {
 
     @Override
     @Transactional
-    public FeatureFlag setEnabled(FeatureFlagKey key, boolean enabled, UUID adminId) {
+    public FeatureFlag update(
+            FeatureFlagKey key,
+            boolean enabled,
+            FeatureFlagAudience audience,
+            Set<UUID> userIds,
+            UUID adminId
+    ) {
         FeatureFlag flag = flags.findByKey(key.getText())
                 .orElseThrow(() -> new ApiException(ResponseStatus.NOT_FOUND, "Feature flag not found: " + key.getText()));
         flag.setEnabled(enabled);
+        flag.setAudience(audience);
+        flag.setUserIds(audience == FeatureFlagAudience.ALL ? new HashSet<>() : new HashSet<>(userIds));
         flag.setUpdatedBy(adminId);
         FeatureFlag saved = flags.saveAndFlush(flag);
 

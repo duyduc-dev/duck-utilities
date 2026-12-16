@@ -147,6 +147,28 @@
     "database": "the database",
     "search": "Search feature flags",
     "searchHint": "Search by key or description",
-    "noMatch": "No feature flags match."
+    "noMatch": "No feature flags match.",
+    "audienceLabel": "Who gets it",
+    "audienceFor": "Who gets {{key}}",
+    "audience": {
+      "ALL": "Everyone",
+      "ONLY_LISTED": "Only selected users",
+      "ALL_EXCEPT_LISTED": "Everyone except selected users"
+    },
+    "summary": {
+      "all": "Everyone",
+      "only_one": "{{count}} user",
+      "only_other": "{{count}} users",
+      "except_one": "Everyone except {{count}} user",
+      "except_other": "Everyone except {{count}} users"
+    },
+    "nobody": "Nobody can use it: no user is selected.",
+    "offForEveryone": "It is off for everyone, whatever the audience.",
+    "findUser": "Find a user",
+    "findUserHint": "Search by email or name",
+    "userResults": "Users found",
+    "chosenUsers": "Selected users",
+    "removeUser": "Remove {{email}}",
+    "save": "Save"
   }
 }

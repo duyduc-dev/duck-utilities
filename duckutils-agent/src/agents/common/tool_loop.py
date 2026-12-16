@@ -21,7 +21,7 @@ logger = get_logger(__name__)
 _RESULT_PREVIEW = 500
 
 
-async def _call_tool(
+async def call_tool(
     tool: BaseTool | None,
     name: str,
     args: dict,
@@ -56,12 +56,12 @@ async def _call_tool(
         error = str(exc) or type(exc).__name__  # a timeout has no message
         # a private tool's error can quote its arguments: only its kind is logged
         logger.warning(
-            "tool_failed", tool=name, error=type(exc).__name__ if _private(tool) else error
+            "tool_failed", tool=name, error=type(exc).__name__ if is_private(tool) else error
         )
         return f"Error while running tool {name}: {error}", False, []
 
 
-def _private(tool: BaseTool | None) -> bool:
+def is_private(tool: BaseTool | None) -> bool:
     """A tool whose arguments and result are the user's own: no tool events, and nothing logged."""
     return bool(tool and (tool.metadata or {}).get("private"))
 
@@ -174,7 +174,7 @@ async def run_tool_loop(
         seen_images: list[dict] = []
         for batch in _batches(calls, tool_map):
             for call in batch:
-                if _private(tool_map.get(call["name"])):
+                if is_private(tool_map.get(call["name"])):
                     continue
                 emit(
                     EventType.TOOL_CALL,
@@ -184,7 +184,7 @@ async def run_tool_loop(
                 )
             results = await asyncio.gather(
                 *(
-                    _call_tool(tool_map.get(call["name"]), call["name"], call["args"], timeout)
+                    call_tool(tool_map.get(call["name"]), call["name"], call["args"], timeout)
                     for call in batch
                 )
             )
@@ -197,7 +197,7 @@ async def run_tool_loop(
                     )
                     images = []
 
-                if not _private(tool_map.get(call["name"])):
+                if not is_private(tool_map.get(call["name"])):
                     emit(
                         EventType.TOOL_RESULT,
                         step_id=step_id,

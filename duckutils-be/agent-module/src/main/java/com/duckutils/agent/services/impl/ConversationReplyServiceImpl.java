@@ -187,7 +187,7 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
                 ConversationMessageResponse.from(user, linked.stream().map(AttachmentView::info).toList()),
                 reply.getId(),
                 new AgentReplyRequest(userId, reply.getId(), modelId, history, replyArtifacts, clientTools, memory,
-                        browserConnected),
+                        browserConnected, conversationId),
                 earlier.isEmpty());
     }
 
@@ -288,9 +288,16 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
             emitter.send(ReplyEventSink.MESSAGE_STARTED,
                     Map.of("userMessage", reply.userMessage(), "assistantMessageId", id));
 
-            // Title new conversations from the first user message
-            if (reply.firstMessage()) {
-                addTitle(reply, emitter);
+            // A Claude model names the conversation itself: until it does, the start of the first message is the title
+            boolean isClaudeModel = reply.request().modelId() != null && reply.request().modelId().startsWith("claude/");
+            String[] temporaryTitle = {null}; // what the title is until the model names it
+            boolean[] named = {false};
+            if (reply.firstMessage() && isClaudeModel) {
+                temporaryTitle[0] = fitTitle(oneLine(reply.userMessage().content()));
+                applyTitle(reply, emitter, temporaryTitle[0], AgentConversation.DEFAULT_TITLE);
+            } else if (reply.firstMessage()) {
+                // other models: titled from the first user message, before the reply
+                applyTitle(reply, emitter, getTitle(reply), AgentConversation.DEFAULT_TITLE);
             }
 
             // the agent counts the tokens of the whole request, so the last count is the one that matters
@@ -317,6 +324,20 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
                             emitter.requireClient();
                         }
                         return;
+                    }
+                    if (ReplyEventSink.TITLE.equals(event)) {
+                        // the first title names the conversation, unless the user renamed it meanwhile
+                        boolean isWanted = temporaryTitle[0] != null && !named[0];
+                        String title = fitTitle(oneLine(data.get("title") instanceof String eventTitle ? eventTitle : ""));
+                        if (isWanted && !title.equals(AgentConversation.DEFAULT_TITLE)) {
+                            named[0] = true;
+                            try {
+                                applyTitle(reply, emitter, title, temporaryTitle[0]);
+                            } catch (RuntimeException e) {
+                                log.warn("The title of the reply {} was not saved: {}", id, e.getMessage());
+                            }
+                        }
+                        return; // the browser is told by applyTitle, and only when the title changed
                     }
                     if ("usage".equals(event)) {
                         if (data.get("total_tokens") instanceof Number total) {
@@ -409,6 +430,18 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
                         memories.suggestionsOfMessages(reply.userId(), List.of(id)).getOrDefault(id, List.of()));
             }
             emitter.send(ReplyEventSink.COMPLETED, Map.of("assistantMessage", message));
+
+            // The model sent no title: ask once, after the answer so it is never held back; a failure keeps the temporary one
+            if (temporaryTitle[0] != null && !named[0]) {
+                try {
+                    String suggested = getTitle(reply);
+                    if (!suggested.equals(temporaryTitle[0])) {
+                        applyTitle(reply, emitter, suggested, temporaryTitle[0]);
+                    }
+                } catch (RuntimeException e) {
+                    log.warn("The title of the reply {} was not suggested: {}", id, e.getMessage());
+                }
+            }
         } catch (RuntimeException e) {
             log.error("The reply {} broke", id, e);
             finish(id, text.toString(), MessageStatus.FAILED, FAILED_MESSAGE, counted[0], null);
@@ -442,10 +475,13 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
         return Map.of("code", status.getCode(), "message", FAILED_MESSAGE);
     }
 
-    private void addTitle(PreparedReply reply, Emitter emitter) {
-        final String title = getTitle(reply);
+    /**
+     * Gives the conversation {@code title} only while the stored title is still {@code mustBe}, so a title the user
+     * typed meanwhile stays. The browser is told only when it changed.
+     */
+    private void applyTitle(PreparedReply reply, Emitter emitter, String title, String mustBe) {
         Integer changed = transaction.execute(s -> conversations.setTitleIfDefault(
-                reply.conversationId(), title, AgentConversation.DEFAULT_TITLE, Instant.now()));
+                reply.conversationId(), title, mustBe, Instant.now()));
         if (changed != null && changed > 0) {
             events.changed(reply.userId(), reply.conversationId());
             emitter.send(ReplyEventSink.TITLE, Map.of("title", title));
@@ -464,6 +500,11 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
         String title = suggested.map(ConversationReplyServiceImpl::oneLine)
                 .filter(t -> !t.isEmpty() && !AgentConversation.DEFAULT_TITLE.equalsIgnoreCase(t))
                 .orElseGet(() -> oneLine(firstMessage));
+        return fitTitle(title);
+    }
+
+    /** The title cut to the longest allowed one; the default title when it is empty. */
+    private String fitTitle(String title) {
         int max = properties.getMaxTitleLength();
         if (title.length() > max) {
             title = title.substring(0, max - 1).stripTrailing() + "…";

@@ -4,6 +4,7 @@ Services own storage/provider I/O; agents receive the services they need here.
 """
 
 from dataclasses import dataclass
+from typing import Any
 
 from src.core.config import Settings
 from src.llm import LLMFactory
@@ -13,3 +14,4 @@ from src.llm import LLMFactory
 class AppDeps:
     settings: Settings
     llm: LLMFactory | None = None  # only the chat agent uses it
+    herdr: Any = None  # the HerdrChatService shared with the MCP server; the chat agent only

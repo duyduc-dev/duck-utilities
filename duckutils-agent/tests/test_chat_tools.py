@@ -15,6 +15,7 @@ from src.agents.chat.prompts.artifacts import build_artifact_context
 from src.agents.common.deps import AppDeps
 from src.core.config import Settings
 from src.llm.catalog import ModelCatalog, ModelInfo
+from src.services.chat import chat_tools as tools_module
 from src.services.chat import reply_service as reply_module
 from src.services.chat import run_service as run_module
 from src.services.chat.run_service import ChatRunService
@@ -178,6 +179,8 @@ def make_service(monkeypatch, fake_model, supports_tools=True, settings=SETTINGS
 
     monkeypatch.setattr(run_module.JobRecorder, "start", start)
     monkeypatch.setattr(reply_module, "get_llm", lambda settings, model=None, thinking=False: fake_model)
+    # the subagents get their model where the tools are made
+    monkeypatch.setattr(tools_module, "get_llm", lambda settings, model=None, thinking=False: fake_model)
     return ChatRunService(AppDeps(settings=settings, llm=LLM()), settings)
 
 
@@ -689,7 +692,7 @@ def test_create_artifact_tells_the_model_why_and_reports_nothing(status, message
 
 def test_the_model_makes_a_document_and_the_client_gets_an_artifact_event(monkeypatch):
     client, requests = fake_backend()
-    monkeypatch.setattr(reply_module, "BackendClient", lambda settings: client)
+    monkeypatch.setattr(tools_module, "BackendClient", lambda settings: client)
     model = FakeModel(
         AIMessageChunk(
             content="",
@@ -995,7 +998,7 @@ def test_the_prompt_lists_documents_without_opening_any_when_none_is_open():
 
 def test_the_model_changes_the_open_document_and_the_client_gets_an_updated_event(monkeypatch):
     documents = FakeDocuments(NOTES)
-    monkeypatch.setattr(reply_module, "BackendClient", lambda settings: documents.client)
+    monkeypatch.setattr(tools_module, "BackendClient", lambda settings: documents.client)
     model = FakeModel(
         AIMessageChunk(
             content="",

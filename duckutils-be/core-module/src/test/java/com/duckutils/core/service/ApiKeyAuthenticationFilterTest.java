@@ -67,6 +67,43 @@ class ApiKeyAuthenticationFilterTest {
     }
 
     @Test
+    void theAgentKeyMayReadTheFeatureFlagsAsTheServiceRole() throws Exception {
+        assertThat(authenticated("GET", "/api/v1/internal/feature-flags", KEY)).isTrue();
+        assertThat(SecurityContextHolder.getContext().getAuthentication().getAuthorities())
+                .extracting(Object::toString)
+                .containsExactly("ROLE_SERVICE");
+    }
+
+    @Test
+    void theFeatureFlagsAreForReadingOnlyAndNeedTheRightKey() throws Exception {
+        assertThat(authenticated("POST", "/api/v1/internal/feature-flags", KEY)).isFalse();
+        assertThat(authenticated("PUT", "/api/v1/internal/feature-flags", KEY)).isFalse();
+        assertThat(authenticated("GET", "/api/v1/internal/feature-flags", "wrong")).isFalse();
+        assertThat(authenticated("GET", "/api/v1/internal/feature-flags", null)).isFalse();
+
+        // only that exact path, not the user's or the admin's flags
+        assertThat(authenticated("GET", "/api/v1/internal/feature-flags/herdr_chat", KEY)).isFalse();
+        assertThat(authenticated("GET", "/api/v1/feature-flags", KEY)).isFalse();
+        assertThat(authenticated("GET", "/api/v1/admin/feature-flags", KEY)).isFalse();
+    }
+
+    @Test
+    void aQueryStringDoesNotBreakTheFeatureFlagsPath() throws Exception {
+        SecurityContextHolder.clearContext();
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/internal/feature-flags");
+        request.setServletPath("/api/v1/internal/feature-flags");
+        request.setQueryString("userId=7d1c6a3e-0000-0000-0000-000000000001");
+        request.addParameter("userId", "7d1c6a3e-0000-0000-0000-000000000001");
+        request.addHeader("X-API-Key", KEY);
+
+        filter.doFilter(request, new MockHttpServletResponse(), mock(FilterChain.class));
+
+        assertThat(SecurityContextHolder.getContext().getAuthentication().getAuthorities())
+                .extracting(Object::toString)
+                .containsExactly("ROLE_SERVICE");
+    }
+
+    @Test
     void theEarlierAgentCallsStillWork() throws Exception {
         assertThat(authenticated("GET", "/api/v1/storage/buckets", KEY)).isTrue();
         assertThat(authenticated("POST", "/api/v1/storage/objects", KEY)).isTrue();

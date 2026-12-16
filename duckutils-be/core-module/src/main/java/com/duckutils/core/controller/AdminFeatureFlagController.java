@@ -21,7 +21,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /** Only for ROLE_ADMIN (see SecurityConfig). */
 @RestController
@@ -38,7 +40,7 @@ public class AdminFeatureFlagController {
     }
 
     @PutMapping("/{key}")
-    public ResponseDto<FeatureFlagResponse> setEnabled(
+    public ResponseDto<FeatureFlagResponse> update(
             @AuthenticationPrincipal AuthenticatedUser admin,
             HttpServletRequest http,
             @PathVariable String key,
@@ -48,6 +50,11 @@ public class AdminFeatureFlagController {
                 .orElseThrow(() -> new ApiException(ResponseStatus.NOT_FOUND, "Feature flag not found: " + key));
 
         AdminActor actor = new AdminActor(admin.getId(), http.getRemoteAddr(), http.getHeader("User-Agent"));
-        return ResponseDto.success(featureFlagFacade.setEnabled(actor, flagKey, request.enabled()));
+        return ResponseDto.success(featureFlagFacade.update(
+                actor,
+                flagKey,
+                request.enabled(),
+                request.audience(),
+                request.userIds() == null ? Set.of() : new HashSet<>(request.userIds())));
     }
 }

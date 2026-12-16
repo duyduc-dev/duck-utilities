@@ -9,9 +9,8 @@ from typing import AsyncGenerator
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 
-from src.agents.chat.prompts.artifacts import build_artifact_context
-from src.agents.chat.prompts.memory import build_memory_context, build_memory_rules
-from src.agents.chat.prompts.system import BROWSER_MISSING_RULES, BROWSER_RULES, current_system_prompt
+from src.agents.chat.prompts.memory import build_memory_context
+from src.agents.chat.prompts.system import current_system_prompt, prefix_tool_names
 from src.agents.chat.prompts.title import TITLE_PROMPT
 from src.agents.common.llm import get_llm
 from src.agents.common.progress import get_emit
@@ -20,39 +19,18 @@ from src.core.config import Settings
 from src.core.events import EventType
 from src.core.feature_flags import FeatureFlag
 from src.llm import LLMFactory
+from src.llm.claude_agent_models import CLAUDE_AGENT_MODELS, claude_agent_model
 from src.llm.types import ChatCompletionRequest, ChatMessage, ImagePart
 from src.core.logging import get_logger
 from src.services.chat.attachment_reader import ChatAttachmentReader
+from src.services.chat.browser_requests import BrowserRequests
+from src.services.chat.chat_tools import MCP_TOOL_PREFIX, ActiveRun, ChatRunContext, ChatToolBuilder
 from src.services.chat.easter_egg import girlfriend_answer
 from src.services.chat.reply_draft import ReplyDraft
 from src.services.chat.review_service import ChatReviewService
+from src.services.chat.herdr_chat_service import HerdrChatService, HerdrFallback
 from src.services.feature_flag_service import FeatureFlagService
 from src.services.file_content_service import APP_ROOT, FileContentService
-from src.clients.backend_client import BackendClient
-from src.services.chat.browser_requests import BrowserRequests, BrowserSession
-from src.tools.browser.chat_browser import (
-    BrowserClickTool,
-    BrowserListTool,
-    BrowserOpenTool,
-    BrowserReadTool,
-    BrowserScreenshotTool,
-    BrowserTabsTool,
-    BrowserTypeTool,
-)
-from src.tools.artifact.chat_create_artifact import ChatCreateArtifactTool
-from src.tools.artifact.chat_read_artifact import ChatReadArtifactTool
-from src.tools.artifact.chat_update_artifact import ChatUpdateArtifactTool
-from src.tools.user.chat_ask_user import ChatAskUserTool
-from src.tools.file.chat_create_file import ChatCreateFileTool
-from src.tools.file.chat_read_attachment import ChatReadAttachmentTool
-from src.tools.image.chat_generate_image import ChatGenerateImageTool
-from src.tools.chat_search.chat_search_chats import ChatSearchChatsTool
-from src.tools.memory.chat_memory import MEMORY_TOOLS, MemorySession
-from src.tools.pdf.chat_translate_pdf import ChatTranslatePdfTool
-from src.tools.registry import get_tools
-from src.tools.subagent.chat_ask_expert import ChatAskExpertTool
-from src.tools.subagent.chat_ask_illustrator import ChatAskIllustratorTool
-from src.tools.web.chat_screenshot_url import ChatScreenshotUrlTool
 
 logger = get_logger(__name__)
 
@@ -65,33 +43,6 @@ _REVIEW_LONG_CHARACTERS = 1500
 _MATHS_OR_CODE = re.compile(r"\\\(|\\\[|\$\$|```")
 # room for a reasoning model to think before it writes the few words of the title
 _TITLE_MAX_TOKENS = 1000
-# tools built for each run, so they are not in the registry
-_PER_RUN_TOOLS = (
-    "translate_pdf",
-    "generate_image",
-    "screenshot_url",
-    "create_file",
-    "read_attachment",
-    "create_artifact",
-    "read_artifact",
-    "update_artifact",
-    "ask_user",
-    "ask_expert",
-    "ask_illustrator",
-    "read_memory",
-    "save_memory",
-    "delete_memory",
-    "search_chats",
-    "browser_tabs",
-    "browser_screenshot",
-    "browser_read",
-    "browser_list",
-    "browser_click",
-    "browser_type",
-    "browser_open",
-)
-# the only tools the expert subagent may have, each only when the chat has it too
-_EXPERT_TOOLS = ("web_search", "fetch_url")
 
 
 def with_memory(system_prompt: str, memory: dict | None) -> str:
@@ -135,12 +86,17 @@ class ChatReplyService:
         attachments: ChatAttachmentReader | None = None,
         settings: Settings | None = None,
         flags: FeatureFlagService | None = None,
+        herdr: HerdrChatService | None = None,
     ):
         self.llm = llm
         self.attachments = attachments
         self.settings = settings
         self.flags = flags or (FeatureFlagService(settings) if settings else None)
+        self.herdr = herdr or (HerdrChatService(settings) if settings else None)
         self.tool_names = settings.chat_tool_names if settings else []
+        self.tool_builder = (
+            ChatToolBuilder(settings, self.tool_names, attachments) if settings else None
+        )
 
     async def answer_easter_egg(
         self,
@@ -200,6 +156,7 @@ class ChatReplyService:
         memory: dict | None = None,
         browser: BrowserRequests | None = None,
         user_id: str | None = None,
+        conversation_id: str | None = None,
     ) -> str | None:
         """Let the model call tools while it answers; returns the final text.
 
@@ -207,191 +164,97 @@ class ChatReplyService:
         when this model or this request has no tools: the caller then uses `stream`.
         `artifacts` are the documents of the conversation: the model may read and edit them.
         `memory` is what is remembered about the user; with it the model may read and change the documents.
+        `conversation_id` is the id the caller gives the conversation; the Herdr route needs it.
         `browser` is given only when the caller has the browser extension: the model may then control
         a tab of the user's own browser, for the user `user_id`.
         """
-        if await self.flags.is_enabled(FeatureFlag.HERDR_CHAT):
-            logger.info("herdr chat route requested, not built yet")
+        # the Herdr route: a Claude agent answers, when the user picked a Claude agent model.
+        # When it cannot, the default model answers, and the reply starts with a note saying so
+        agent_model = claude_agent_model(model_id)
+        if agent_model is not None:
+            emit = get_emit(config)
+            if not await self.flags.is_enabled(FeatureFlag.HERDR_CHAT, user_id):
+                reason = "the Claude agents are switched off"
+            elif not conversation_id:
+                reason = "this conversation has no id yet"
+            else:
+                try:
+                    # the Claude agent has the tools of the chat, through the MCP server
+                    info = await self.llm.catalog.resolve(model_id)
+                    built = self.tool_builder.build(
+                        ChatRunContext(
+                            config=config,
+                            step_id=step_id,
+                            turns=turns,
+                            run_id=run_id,
+                            user_id=user_id,
+                            artifacts=artifacts,
+                            memory=memory,
+                            browser=browser,
+                            browser_on=await self.flags.is_enabled(
+                                FeatureFlag.BROWSER_TOOLS, user_id
+                            ),
+                            model_name=info.name,
+                        )
+                    )
+                    run = ActiveRun(
+                        built=built,
+                        step_id=step_id,
+                        system_prompt=self._system_prompt(
+                            built.tools,
+                            built.extra_prompts,
+                            memory,
+                            tool_prefix=MCP_TOOL_PREFIX,
+                        ),
+                    )
+                    text = await self.herdr.answer(
+                        conversation_id,
+                        turns[-1]["content"],
+                        agent_model.alias,
+                        emit,
+                        step_id,
+                        run,
+                        history=turns[:-1],
+                        # only the new message's files: the agent cannot see the older ones
+                        attachments=turns[-1].get("attachments") or [],
+                    )
+                except HerdrFallback as error:
+                    logger.warning("herdr_chat_fallback", error=str(error)[:200])
+                    reason = error.reason
+                else:
+                    if text:
+                        emit(EventType.TOKEN, step_id=step_id, text=text)
+
+                    return text
+
+            logger.warning("claude_agent_model_not_used", model=model_id, reason=reason)
+            note = (
+                f"The Claude agent is not available right now ({reason}), "
+                "so the default model answered."
+            )
+            emit(EventType.TOKEN, step_id=step_id, text=f"{note}\n\n")
 
         info = await self.llm.catalog.resolve(model_id)
         can_call_tools = info.provider == "free_claude_code" and info.supports_tools
 
-        # PDFs the user attached to the conversation: the only files translate_pdf may read
-        pdfs = {
-            attachment["file_name"]: attachment
-            for turn in turns
-            for attachment in turn.get("attachments") or []
-            if attachment["file_name"].lower().endswith(".pdf")
-        }
-        # the files (not the pictures) of the conversation: what read_attachment may read
-        documents = {
-            attachment["file_name"]: attachment
-            for turn in turns
-            for attachment in turn.get("attachments") or []
-            if attachment.get("kind") != "image"
-        }
-        tools = get_tools([name for name in self.tool_names if name not in _PER_RUN_TOOLS])
-
-        # tools made for each run, because they deliver a file to this reply
-        emit = get_emit(config)
-
-        def on_file(file: dict) -> None:
-            emit(EventType.FILE_READY, step_id=step_id, **file)
-
-        if pdfs and "translate_pdf" in self.tool_names:
-            tools.append(
-                ChatTranslatePdfTool(
-                    settings=self.settings,
-                    pdfs=pdfs,
-                    on_file=on_file,
-                    on_progress=lambda kind, fields: emit(
-                        EventType.TOOL_STEP,
-                        tool="translate_pdf",
-                        kind=kind,
-                        **fields,
-                    ),
-                )
-            )
-        if documents and self.attachments and "read_attachment" in self.tool_names:
-            tools.append(
-                ChatReadAttachmentTool(
-                    files=self.attachments.files,
-                    ocr_languages=self.settings.chat_ocr_languages,
-                    attachments=documents,
-                )
-            )
-        if run_id and "create_artifact" in self.tool_names:
-            tools.append(
-                ChatCreateArtifactTool(
-                    client=BackendClient(self.settings),
-                    run_id=run_id,
-                    on_artifact=lambda artifact: emit(
-                        EventType.ARTIFACT,
-                        step_id=step_id,
-                        **artifact,
-                    ),
-                )
-            )
-
-        # the documents of the conversation: the model may read and edit only these
-        # what follows the fixed prompt (documents, browser, memory rules), in this order
-        extra_prompts: list[str] = []
-        if run_id and artifacts and artifacts["items"]:
-            allowed_ids = {item["id"] for item in artifacts["items"]}
-            if "read_artifact" in self.tool_names:
-                tools.append(
-                    ChatReadArtifactTool(
-                        client=BackendClient(self.settings),
-                        run_id=run_id,
-                        allowed_ids=allowed_ids,
-                    )
-                )
-            if "update_artifact" in self.tool_names:
-                tools.append(
-                    ChatUpdateArtifactTool(
-                        client=BackendClient(self.settings),
-                        run_id=run_id,
-                        allowed_ids=allowed_ids,
-                        on_artifact=lambda artifact: emit(
-                            EventType.ARTIFACT,
-                            step_id=step_id,
-                            **artifact,
-                        ),
-                    )
-                )
-            extra_prompts.append(build_artifact_context(artifacts))
-        if "ask_user" in self.tool_names:
-
-            def on_question(question: str, options: list[str]) -> None:
-                # the question is also the text of the reply, so the conversation history keeps it
-                emit(EventType.TOKEN, step_id=step_id, text=question)
-                emit(EventType.QUESTION, step_id=step_id, question=question, options=options)
-
-            tools.append(ChatAskUserTool(on_question=on_question))
-        if "create_file" in self.tool_names:
-            tools.append(
-                ChatCreateFileTool(
-                    files=FileContentService(self.settings),
-                    on_file=on_file,
-                )
-            )
-        if "screenshot_url" in self.tool_names:
-            tools.append(
-                ChatScreenshotUrlTool(
-                    settings=self.settings,
-                    files=FileContentService(self.settings),
-                    on_file=on_file,
-                )
-            )
-        browser_on = await self.flags.is_enabled(FeatureFlag.BROWSER_TOOLS)
-        if browser_on and browser is not None and run_id and user_id and can_call_tools:
-            session = BrowserSession(browser, run_id, user_id, emit)
-            browser_tools: list = [
-                BrowserTabsTool(session=session),
-                BrowserReadTool(session=session),
-                BrowserListTool(session=session),
-                BrowserClickTool(session=session),
-                BrowserTypeTool(session=session),
-                BrowserOpenTool(session=session),
-                BrowserScreenshotTool(
-                    session=session,
-                    files=FileContentService(self.settings),
-                    on_file=on_file,
-                ),
-            ]
-            tools += [tool for tool in browser_tools if tool.name in self.tool_names]
-            if any(tool.name in self.tool_names for tool in browser_tools):
-                extra_prompts.append(BROWSER_RULES)
-        elif browser_on and can_call_tools and any(name in self.tool_names for name in ("screenshot_url", "fetch_url")):
-            # no extension: the model explains how to get it, and still uses the public fallback
-            guide = self.settings.browser_extension_install_guide
-            extra_prompts.append(BROWSER_MISSING_RULES.format(guide=guide))
-        if "generate_image" in self.tool_names:
-            image_tool = ChatGenerateImageTool(
-                settings=self.settings,
-                files=FileContentService(self.settings),
-                on_file=on_file,
-            )
-            tools.append(image_tool)
-            # it draws with generate_image, so switching that off switches this off too
-            if can_call_tools and "ask_illustrator" in self.tool_names:
-                tools.append(
-                    ChatAskIllustratorTool(
-                        llm=get_llm(self.settings, model=info.name),
-                        image_tool=image_tool,
-                    )
-                )
-        if can_call_tools and "ask_expert" in self.tool_names and self.settings.chat_max_specialists:
-            tools.append(
-                ChatAskExpertTool(
-                    llm=get_llm(self.settings, model=info.name),
-                    tools=get_tools([name for name in _EXPERT_TOOLS if name in self.tool_names]),
-                    tool_timeout=self.settings.tool_timeout_seconds,
-                    max_calls=self.settings.chat_max_specialists,
-                )
-            )
-
-        if can_call_tools and memory is not None:
-            # what is in front of the model before it calls anything
-            outside = any(turn.get("attachments") for turn in turns) or bool(
-                artifacts and any(item.get("content") for item in artifacts["items"])
-            )
-            session = MemorySession(
-                memory.get("documents") or [],
-                on_change=lambda change: emit(EventType.MEMORY, **change),
-                read_outside_content=outside,
-            )
-            memory_tools = self._memory_tools(session, MEMORY_TOOLS)
-            tools += memory_tools + self._search_tools(memory, run_id)
-            if memory_tools:
-                rules = build_memory_rules(
-                    memory.get("generate_memory", True), memory.get("include_sensitive", False)
-                )
-                extra_prompts.append(rules)
-                config = {
-                    **config,
-                    "configurable": {**(config.get("configurable") or {}), "emit": session.watch(emit)},
-                }
+        # the tools of this run, and what they add to the prompt (see chat_tools.py)
+        run_context = ChatRunContext(
+            config=config,
+            step_id=step_id,
+            turns=turns,
+            run_id=run_id,
+            user_id=user_id,
+            artifacts=artifacts,
+            memory=memory,
+            browser=browser,
+            browser_on=await self.flags.is_enabled(FeatureFlag.BROWSER_TOOLS, user_id),
+            can_call_tools=can_call_tools,
+            model_name=info.name,
+        )
+        built = self.tool_builder.build(run_context)
+        tools = built.tools
+        extra_prompts = built.extra_prompts
+        config = built.config
 
         logger.debug(
             "chat_run_tools",
@@ -403,15 +266,11 @@ class ChatReplyService:
         if not can_call_tools or not tools:
             return None
 
-        # the rules of a tool this run does not have are left out of the fixed prompt
-        fixed_prompt = current_system_prompt([tool.name for tool in tools])
-        system_prompt = with_memory("\n\n".join([fixed_prompt, *extra_prompts]), memory)
+        system_prompt = self._system_prompt(tools, extra_prompts, memory)
 
         # the same messages as `stream`, in the format of LangChain
         can_read_more = any(tool.name == "read_attachment" for tool in tools)
-        messages = to_langchain_messages(
-            await self._messages(turns, can_read_more, system_prompt)
-        )
+        messages = to_langchain_messages(await self._messages(turns, can_read_more, system_prompt))
 
         async def run(thinking: bool) -> str:
             return await run_tool_loop(
@@ -436,17 +295,25 @@ class ChatReplyService:
             logger.warning("thinking_refused", model=info.name, error=str(exc)[:200])
             return await run(thinking=False)
 
-    def _memory_tools(self, session: MemorySession, kinds: tuple) -> list:
-        return [
-            kind(session=session)
-            for kind in kinds
-            if kind.model_fields["name"].default in self.tool_names
-        ]
+    @staticmethod
+    def _system_prompt(
+        tools: list,
+        extra_prompts: list[str],
+        memory: dict | None,
+        tool_prefix: str = "",
+    ) -> str:
+        """The prompt of a run with tools: the rules of a tool the run does not have are left out.
 
-    def _search_tools(self, memory: dict, run_id: str | None) -> list:
-        if not (run_id and memory.get("search_chats", True) and "search_chats" in self.tool_names):
-            return []
-        return [ChatSearchChatsTool(client=BackendClient(self.settings), run_id=run_id)]
+        `tool_prefix` is for a model that calls the tools by another name (the Claude agent): its
+        prompt also names only the tools it has.
+        """
+        tool_names = [tool.name for tool in tools]
+        fixed_prompt = current_system_prompt(tool_names, only_given_tools=bool(tool_prefix))
+        prompt = "\n\n".join([fixed_prompt, *extra_prompts])
+        if tool_prefix:
+            prompt = prefix_tool_names(prompt, tool_names, tool_prefix)
+
+        return with_memory(prompt, memory)
 
     async def review(
         self,
@@ -460,6 +327,10 @@ class ChatReplyService:
     ) -> str:
         """The reply as it stands after the reviewer, when the settings and the model allow one."""
         if not (self.settings and self.settings.chat_review_enabled) or draft.asked:
+            return draft.text
+
+        # the answer of a Claude agent is not checked by another model
+        if claude_agent_model(model_id) is not None:
             return draft.text
         info = await self.llm.catalog.resolve(model_id)
         if info.provider != "free_claude_code":
@@ -547,10 +418,31 @@ class ChatReplyService:
         title = lines[0].strip().strip("\"'“”‘’`*#").strip().rstrip(".") if lines else ""
         return title[:_TITLE_MAX_CHARACTERS].strip()
 
-    async def models(self) -> dict:
-        """The models of the catalog, and which of them is the agent's default."""
+    async def models(self, user_id: str | None = None) -> dict:
+        """The models of the catalog, and which of them is the agent's default.
+
+        The Claude agent models are listed only when the flag is on for `user_id`.
+        """
         models = await self.llm.catalog.models()
         default_id = (await self.llm.catalog.resolve()).id if models else None
+
+        # the Claude agent models are offered only while the flag herdr_chat is on and herdr answers
+        is_flag_on = bool(self.flags) and await self.flags.is_enabled(
+            FeatureFlag.HERDR_CHAT, user_id
+        )
+        is_route_on = is_flag_on and bool(self.herdr) and await self.herdr.is_available()
+        agent_models = [
+            {
+                "id": model.id,
+                "name": model.id,
+                "display_name": model.display_name,
+                "description": model.description,
+                "provider": "claude",
+                "is_default": False,
+            }
+            for model in (CLAUDE_AGENT_MODELS if is_route_on else ())
+        ]
+
         return {
             "default_id": default_id,
             "models": [
@@ -564,5 +456,6 @@ class ChatReplyService:
                     "is_default": m.id == default_id,
                 }
                 for m in models
-            ],
+            ]
+            + agent_models,
         }

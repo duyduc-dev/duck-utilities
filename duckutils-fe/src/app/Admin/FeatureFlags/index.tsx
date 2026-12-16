@@ -2,17 +2,16 @@ import { useState } from "react";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { Input } from "@/components/Input";
 import { Skeleton } from "@/components/Skeleton";
-import { Switch } from "@/components/Switch";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useT } from "@/i18n";
 import { useAdminFeatureFlags } from "@/queries/admin/feature-flags";
 import { useSetFeatureFlag } from "@/queries/admin/feature-flag-change";
 import { messageText } from "@/utilities/message";
 import { sayError } from "@/utilities/errorText";
-import { dateTime } from "../service";
+import { FlagRow } from "./components/FlagRow";
 
 export function FeatureFlagsPage() {
-  const { t, language } = useT();
+  const { t } = useT();
   const flags = useAdminFeatureFlags();
   const change = useSetFeatureFlag();
   const failure = change.error ?? flags.error;
@@ -62,24 +61,12 @@ export function FeatureFlagsPage() {
 
       <ul className="flex flex-col gap-3">
         {shown?.map((flag) => (
-          <li key={flag.key} className="flex items-center justify-between gap-4 rounded-xl border p-4">
-            <div className="min-w-0">
-              <p className="font-mono font-semibold">{flag.key}</p>
-              <p className="text-muted-foreground">{flag.description}</p>
-              <p className="text-muted-foreground">
-                {t("admin:flags.updated", {
-                  when: dateTime(flag.updatedAt, t, language),
-                  by: flag.updatedBy ?? t("admin:flags.database"),
-                })}
-              </p>
-            </div>
-            <Switch
-              aria-label={flag.key}
-              checked={flag.enabled}
-              disabled={change.isPending}
-              onCheckedChange={(enabled) => change.mutate({ key: flag.key, enabled })}
-            />
-          </li>
+          <FlagRow
+            key={flag.key}
+            flag={flag}
+            saving={change.isPending}
+            onSave={(next) => change.mutate({ key: flag.key, ...next })}
+          />
         ))}
       </ul>
 

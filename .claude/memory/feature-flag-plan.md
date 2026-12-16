@@ -66,3 +66,12 @@ Open questions: frontend hook now or only the admin page; keep the 5 second cach
 
 **Why:** the user wants to flip the Herdr chat route from the database or an admin page without a deploy.
 **How to apply:** backend first, then py-agent and frontend in parallel; leader reads each diff, runs builds and tests, commits to main. Plans stay in this folder, never in `/tmp`: [[plans-in-local-memory]].
+
+## Update 2026-12-16: who can use a flag (audience)
+The user wants to control who gets a flag: only the user, everyone except some people, or everyone.
+- Model: `enabled` stays the master switch (off = nobody). New `audience` enum on the flag: `ALL`, `ONLY_LISTED`, `ALL_EXCEPT_LISTED`, plus a table `feature_flag_users(flag_id, user_id)` holding the list. Migration V22 (V21 is applied on dev databases, never edit it); existing rows get `ALL`, so nothing changes for them.
+- Effective value per user: enabled=false -> off; ALL -> on; ONLY_LISTED -> on if the user is in the list; ALL_EXCEPT_LISTED -> on if the user is not in the list.
+- `GET /api/v1/feature-flags` returns the effective value for the current user (same JSON shape). `GET /api/v1/internal/feature-flags?userId=<uuid>` returns it for that user; no userId = a user in no list (ONLY_LISTED off, ALL_EXCEPT_LISTED on).
+- Admin list items add `audience` and `users` ([{id, email, name}]); `PUT /api/v1/admin/feature-flags/{key}` takes `{"enabled": bool, "audience": "...", "userIds": [uuid]}` (a full replace), unknown user id = 400, audit entry with old and new values.
+- Agent: `FeatureFlagService.is_enabled(flag, user_id)`, cached per user (bounded); the model list is per user, so the backend passes the user id to the agent's models endpoint.
+- Frontend: admin editor per flag (mode picker, search users by email, chips); the flag cache must be reset on login and logout, because the answer now depends on the user.

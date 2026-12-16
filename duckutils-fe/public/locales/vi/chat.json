@@ -58,7 +58,8 @@
     "disclaimer": "Câu trả lời có thể sai. Hãy kiểm tra những điều quan trọng.",
     "stop": "Dừng tạo câu trả lời",
     "send": "Gửi tin nhắn",
-    "model": "Mô hình"
+    "model": "Mô hình",
+    "agentGroup": "Agent Claude"
   },
   "attachment": {
     "uploadFailed": "Tải lên không thành công.",

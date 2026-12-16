@@ -81,7 +81,10 @@ public interface AgentConversationRepository extends JpaRepository<AgentConversa
     @Query("update AgentConversation c set c.updatedAt = :now where c.id = :id")
     int touch(@Param("id") UUID id, @Param("now") Instant now);
 
-    /** Sets the title only while it is still the default, so a title never replaces another. */
+    /**
+     * Sets the title only while the stored title is still {@code defaultTitle} (the default one, or the temporary
+     * one a caller set), so a title never replaces another, such as one the user typed.
+     */
     @Modifying
     @Query("update AgentConversation c set c.title = :title, c.updatedAt = :now "
             + "where c.id = :id and c.title = :defaultTitle")

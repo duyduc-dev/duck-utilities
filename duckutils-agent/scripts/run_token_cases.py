@@ -231,7 +231,7 @@ async def main() -> None:
         use_before()
 
     # the browser case needs the browser tools, so the backend is made to say the flag is on
-    async def flags_on(_self):
+    async def flags_on(_self, _user_id=None):
         return {flag: flag == FeatureFlag.BROWSER_TOOLS for flag in FeatureFlag}
 
     BackendClient.get_feature_flags = flags_on

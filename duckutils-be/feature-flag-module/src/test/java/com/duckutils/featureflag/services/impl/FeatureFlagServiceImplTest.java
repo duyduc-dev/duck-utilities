@@ -6,6 +6,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.duckutils.featureflag.entities.FeatureFlag;
+import com.duckutils.featureflag.enums.FeatureFlagAudience;
 import com.duckutils.featureflag.enums.FeatureFlagKey;
 import com.duckutils.featureflag.repositories.FeatureFlagRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,6 +21,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -38,6 +40,8 @@ class FeatureFlagServiceImplTest {
     FeatureFlag herdr;
     FeatureFlag unknownRow;
     ListAppender<ILoggingEvent> logs;
+    final UUID listedUser = UUID.randomUUID();
+    final UUID otherUser = UUID.randomUUID();
 
     @BeforeEach
     void setUp() {
@@ -71,7 +75,7 @@ class FeatureFlagServiceImplTest {
 
     @Test
     void returnsEveryFlagWithItsValue() {
-        assertThat(service.enabledFlags()).isEqualTo(Map.of(FeatureFlagKey.HERDR_CHAT, false));
+        assertThat(service.enabledFlags(null)).isEqualTo(Map.of(FeatureFlagKey.HERDR_CHAT, false));
     }
 
     @Test
@@ -84,7 +88,7 @@ class FeatureFlagServiceImplTest {
                 .build();
         when(repository.findAll()).thenReturn(List.of(herdr, browserTools));
 
-        assertThat(service.enabledFlags()).isEqualTo(Map.of(
+        assertThat(service.enabledFlags(null)).isEqualTo(Map.of(
                 FeatureFlagKey.HERDR_CHAT, false,
                 FeatureFlagKey.BROWSER_TOOLS, true));
     }
@@ -99,10 +103,97 @@ class FeatureFlagServiceImplTest {
                 .build();
         when(repository.findByKey("browser_tools")).thenReturn(Optional.of(browserTools));
 
-        service.setEnabled(FeatureFlagKey.BROWSER_TOOLS, true, UUID.randomUUID());
+        service.update(FeatureFlagKey.BROWSER_TOOLS, true, FeatureFlagAudience.ALL, Set.of(), UUID.randomUUID());
 
         assertThat(browserTools.isEnabled()).isTrue();
         assertThat(herdr.isEnabled()).isFalse();
+    }
+
+    private void flagWith(boolean enabled, FeatureFlagAudience audience) {
+        herdr.setEnabled(enabled);
+        herdr.setAudience(audience);
+        herdr.setUserIds(new java.util.HashSet<>(Set.of(listedUser)));
+    }
+
+    @Test
+    void aDisabledFlagIsOffForEveryoneWhateverTheAudience() {
+        for (FeatureFlagAudience audience : FeatureFlagAudience.values()) {
+            flagWith(false, audience);
+            clock.advance(Duration.ofSeconds(10));
+
+            assertThat(service.enabledFlags(listedUser)).as("%s listed", audience).containsEntry(FeatureFlagKey.HERDR_CHAT, false);
+            assertThat(service.enabledFlags(otherUser)).as("%s other", audience).containsEntry(FeatureFlagKey.HERDR_CHAT, false);
+        }
+    }
+
+    @Test
+    void anEnabledFlagForAllIsOnForEveryone() {
+        flagWith(true, FeatureFlagAudience.ALL);
+
+        assertThat(service.enabledFlags(listedUser)).containsEntry(FeatureFlagKey.HERDR_CHAT, true);
+        assertThat(service.enabledFlags(otherUser)).containsEntry(FeatureFlagKey.HERDR_CHAT, true);
+        assertThat(service.enabledFlags(null)).containsEntry(FeatureFlagKey.HERDR_CHAT, true);
+    }
+
+    @Test
+    void anEnabledFlagOnlyForListedUsersIsOnOnlyForThem() {
+        flagWith(true, FeatureFlagAudience.ONLY_LISTED);
+
+        assertThat(service.enabledFlags(listedUser)).containsEntry(FeatureFlagKey.HERDR_CHAT, true);
+        assertThat(service.enabledFlags(otherUser)).containsEntry(FeatureFlagKey.HERDR_CHAT, false);
+        assertThat(service.enabledFlags(null)).containsEntry(FeatureFlagKey.HERDR_CHAT, false);
+    }
+
+    @Test
+    void anEnabledFlagForAllExceptListedUsersIsOffOnlyForThem() {
+        flagWith(true, FeatureFlagAudience.ALL_EXCEPT_LISTED);
+
+        assertThat(service.enabledFlags(listedUser)).containsEntry(FeatureFlagKey.HERDR_CHAT, false);
+        assertThat(service.enabledFlags(otherUser)).containsEntry(FeatureFlagKey.HERDR_CHAT, true);
+        assertThat(service.enabledFlags(null)).containsEntry(FeatureFlagKey.HERDR_CHAT, true);
+    }
+
+    @Test
+    void oneCachedReadServesEveryUser() {
+        flagWith(true, FeatureFlagAudience.ONLY_LISTED);
+
+        service.enabledFlags(listedUser);
+        service.enabledFlags(otherUser);
+        service.enabledFlags(null);
+
+        verify(repository, times(1)).findAll();
+    }
+
+    @Test
+    void anUpdateStoresTheAudienceAndTheUsers() {
+        UUID adminId = UUID.randomUUID();
+
+        FeatureFlag updated = service.update(
+                FeatureFlagKey.HERDR_CHAT, true, FeatureFlagAudience.ONLY_LISTED, Set.of(listedUser), adminId);
+
+        assertThat(updated.getAudience()).isEqualTo(FeatureFlagAudience.ONLY_LISTED);
+        assertThat(updated.getUserIds()).containsExactly(listedUser);
+    }
+
+    @Test
+    void anUpdateForAllStoresAnEmptyList() {
+        flagWith(true, FeatureFlagAudience.ONLY_LISTED);
+
+        FeatureFlag updated = service.update(
+                FeatureFlagKey.HERDR_CHAT, true, FeatureFlagAudience.ALL, Set.of(listedUser), UUID.randomUUID());
+
+        assertThat(updated.getUserIds()).isEmpty();
+    }
+
+    @Test
+    void anUpdateClearsTheCacheForTheAudienceToo() {
+        flagWith(true, FeatureFlagAudience.ALL);
+        assertThat(service.enabledFlags(otherUser)).containsEntry(FeatureFlagKey.HERDR_CHAT, true);
+
+        service.update(FeatureFlagKey.HERDR_CHAT, true, FeatureFlagAudience.ONLY_LISTED, Set.of(listedUser), UUID.randomUUID());
+
+        assertThat(service.enabledFlags(otherUser)).containsEntry(FeatureFlagKey.HERDR_CHAT, false);
+        assertThat(service.enabledFlags(listedUser)).containsEntry(FeatureFlagKey.HERDR_CHAT, true);
     }
 
     @Test
@@ -110,7 +201,7 @@ class FeatureFlagServiceImplTest {
         when(repository.findAll()).thenReturn(List.of(herdr, unknownRow));
         when(repository.findAll(any(org.springframework.data.domain.Sort.class))).thenReturn(List.of(herdr, unknownRow));
 
-        assertThat(service.enabledFlags()).containsOnlyKeys(FeatureFlagKey.HERDR_CHAT);
+        assertThat(service.enabledFlags(null)).containsOnlyKeys(FeatureFlagKey.HERDR_CHAT);
         assertThat(service.list()).containsExactly(herdr);
     }
 
@@ -119,9 +210,9 @@ class FeatureFlagServiceImplTest {
         when(repository.findAll()).thenReturn(List.of(herdr, unknownRow));
         when(repository.findAll(any(org.springframework.data.domain.Sort.class))).thenReturn(List.of(herdr, unknownRow));
 
-        service.enabledFlags();
+        service.enabledFlags(null);
         clock.advance(Duration.ofSeconds(10));
-        service.enabledFlags();
+        service.enabledFlags(null);
         service.list();
 
         assertThat(logs.list).hasSize(1);
@@ -131,31 +222,31 @@ class FeatureFlagServiceImplTest {
 
     @Test
     void readsTheDatabaseOnceWithinFiveSeconds() {
-        service.enabledFlags();
+        service.enabledFlags(null);
         clock.advance(Duration.ofSeconds(4));
-        service.enabledFlags();
+        service.enabledFlags(null);
 
         verify(repository, times(1)).findAll();
     }
 
     @Test
     void readsTheDatabaseAgainAfterFiveSeconds() {
-        service.enabledFlags();
+        service.enabledFlags(null);
         clock.advance(Duration.ofSeconds(5));
-        service.enabledFlags();
+        service.enabledFlags(null);
 
         verify(repository, times(2)).findAll();
     }
 
     @Test
     void anUpdateClearsTheCache() {
-        assertThat(service.enabledFlags()).containsEntry(FeatureFlagKey.HERDR_CHAT, false);
+        assertThat(service.enabledFlags(null)).containsEntry(FeatureFlagKey.HERDR_CHAT, false);
 
         UUID adminId = UUID.randomUUID();
-        service.setEnabled(FeatureFlagKey.HERDR_CHAT, true, adminId);
+        service.update(FeatureFlagKey.HERDR_CHAT, true, FeatureFlagAudience.ALL, Set.of(), adminId);
 
         // the repository now holds the new value; the cached false must not be served
-        assertThat(service.enabledFlags()).containsEntry(FeatureFlagKey.HERDR_CHAT, true);
+        assertThat(service.enabledFlags(null)).containsEntry(FeatureFlagKey.HERDR_CHAT, true);
         verify(repository, times(2)).findAll();
     }
 
@@ -163,7 +254,7 @@ class FeatureFlagServiceImplTest {
     void anUpdateStoresTheValueAndTheAdmin() {
         UUID adminId = UUID.randomUUID();
 
-        FeatureFlag updated = service.setEnabled(FeatureFlagKey.HERDR_CHAT, true, adminId);
+        FeatureFlag updated = service.update(FeatureFlagKey.HERDR_CHAT, true, FeatureFlagAudience.ALL, Set.of(), adminId);
 
         assertThat(updated.isEnabled()).isTrue();
         assertThat(updated.getUpdatedBy()).isEqualTo(adminId);
@@ -173,7 +264,7 @@ class FeatureFlagServiceImplTest {
     void aKeyWithoutARowIsNotFound() {
         when(repository.findByKey("herdr_chat")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.setEnabled(FeatureFlagKey.HERDR_CHAT, true, UUID.randomUUID()))
+        assertThatThrownBy(() -> service.update(FeatureFlagKey.HERDR_CHAT, true, FeatureFlagAudience.ALL, Set.of(), UUID.randomUUID()))
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("herdr_chat");
         assertThatThrownBy(() -> service.get(FeatureFlagKey.HERDR_CHAT)).isInstanceOf(ApiException.class);

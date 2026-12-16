@@ -60,6 +60,7 @@ def reply(replies: CodeReplyService):
             memory=state.get("memory"),
             browser=cfg.get("browser") if state.get("browser_connected") else None,
             user_id=state.get("user_id"),
+            conversation_id=state.get("conversation_id"),
         )
         if answer is None:
             async for item in replies.stream(
