@@ -37,6 +37,13 @@
             <version>0.0.1-SNAPSHOT</version>
         </dependency>
 
+        <!-- Feature Flag Module -->
+        <dependency>
+            <groupId>com.duckutils</groupId>
+            <artifactId>feature-flag-module</artifactId>
+            <version>0.0.1-SNAPSHOT</version>
+        </dependency>
+
         <!-- Agent Module -->
         <dependency>
             <groupId>com.duckutils</groupId>

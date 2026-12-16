@@ -23,6 +23,7 @@
         <module>db-module</module>
         <module>user-management-module</module>
         <module>storage-module</module>
+        <module>feature-flag-module</module>
         <module>agent-module</module>
         <module>core-module</module>
     </modules>

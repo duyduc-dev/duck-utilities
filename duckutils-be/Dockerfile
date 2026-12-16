@@ -12,6 +12,7 @@ COPY common-module/pom.xml common-module/
 COPY db-module/pom.xml db-module/
 COPY user-management-module/pom.xml user-management-module/
 COPY storage-module/pom.xml storage-module/
+COPY feature-flag-module/pom.xml feature-flag-module/
 COPY agent-module/pom.xml agent-module/
 COPY core-module/pom.xml core-module/
 # Packaging the empty modules downloads every dependency and plugin (the jar of the app itself is not built yet)
@@ -22,6 +23,7 @@ COPY common-module/src common-module/src
 COPY db-module/src db-module/src
 COPY user-management-module/src user-management-module/src
 COPY storage-module/src storage-module/src
+COPY feature-flag-module/src feature-flag-module/src
 COPY agent-module/src agent-module/src
 COPY core-module/src core-module/src
 RUN mvn -B -q clean package -DskipTests -pl core-module -am \
