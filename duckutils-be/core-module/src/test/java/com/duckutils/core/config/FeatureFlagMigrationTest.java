@@ -86,11 +86,11 @@ class FeatureFlagMigrationTest {
     }
 
     @Test
-    void v22IsTheLastMigrationAndBothFlagsAreSeeded() {
+    void allMigrationsRunAndBothFlagsAreSeeded() {
         Integer lastVersion = jdbc.queryForObject(
                 "SELECT max(version::int) FROM flyway_schema_history WHERE success", Integer.class);
 
-        assertThat(lastVersion).isEqualTo(22);
+        assertThat(lastVersion).isEqualTo(23);
         assertThat(flags.count()).isEqualTo(2);
     }
 

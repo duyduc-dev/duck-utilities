@@ -54,6 +54,11 @@ public interface AgentConversationMessageRepository extends JpaRepository<AgentC
             Limit limit
     );
 
+    /** Removes one message; the database removes what hangs on it. */
+    @Modifying
+    @Query("delete from AgentConversationMessage m where m.id = :id")
+    void remove(@Param("id") UUID id);
+
     /** Writes the text so far of a running reply. Returns 0 when it is no longer running. */
     @Modifying
     @Query("update AgentConversationMessage m set m.content = :content, m.updatedAt = :now "

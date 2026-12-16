@@ -47,6 +47,13 @@ public class AgentConversationMessage extends BaseEntity {
     @Column(name = "status", nullable = false, length = 20)
     private MessageStatus status;
 
+    /**
+     * The reply this one is being written in place of; set only while it is running. The database clears it when
+     * that reply is removed, so it is never written again.
+     */
+    @Column(name = "replaces_message_id", updatable = false)
+    private UUID replacesMessageId;
+
     /** Assistant messages only. */
     @Column(name = "model_id", length = 100)
     private String modelId;

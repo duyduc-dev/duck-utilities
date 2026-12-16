@@ -77,6 +77,20 @@ public interface ConversationReplyService {
     );
 
     /**
+     * Saves a running reply that is to take the place of {@code messageId}, the last reply of the conversation,
+     * and builds the request for the agent from the same user message. The old reply stays until the new one is
+     * saved; a new one that fails is removed. Fails like {@code prepare}, and with a conflict when
+     * {@code messageId} is not the last reply.
+     */
+    PreparedReply prepareRegeneration(
+            UUID userId,
+            UUID conversationId,
+            UUID messageId,
+            String modelId,
+            boolean browserConnected
+    );
+
+    /**
      * Passes the result of a client tool to the reply that waits for it. Fails with "not found" when the
      * conversation is not the user's or the message is not a reply of it, and with a conflict when the reply is no
      * longer running.

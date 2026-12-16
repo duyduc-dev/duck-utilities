@@ -95,6 +95,26 @@ class ConversationServiceImplTest {
     }
 
     @Test
+    void aReplyBeingReplacedIsNotShown() {
+        AgentConversation conversation = conversation("Hello");
+        AgentConversationMessage old = new AgentConversationMessage();
+        old.setId(UUID.randomUUID());
+        old.setRole(MessageRole.ASSISTANT);
+        old.setStatus(MessageStatus.COMPLETED);
+        AgentConversationMessage again = new AgentConversationMessage();
+        again.setId(UUID.randomUUID());
+        again.setRole(MessageRole.ASSISTANT);
+        again.setStatus(MessageStatus.RUNNING);
+        again.setReplacesMessageId(old.getId());
+        when(conversations.findByIdAndUserId(conversation.getId(), userId)).thenReturn(Optional.of(conversation));
+        when(messages.findByAgentConversationIdOrderBySeqAsc(conversation.getId())).thenReturn(List.of(old, again));
+
+        ConversationResponse response = service.get(userId, conversation.getId(), null);
+
+        assertThat(response.messages()).extracting(message -> message.id()).containsExactly(again.getId());
+    }
+
+    @Test
     void renamesOnlyTheUsersConversation() {
         AgentConversation conversation = conversation("New chat");
         when(conversations.findByIdAndUserId(conversation.getId(), userId)).thenReturn(Optional.of(conversation));

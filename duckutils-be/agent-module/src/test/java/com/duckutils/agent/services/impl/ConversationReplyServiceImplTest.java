@@ -1129,4 +1129,91 @@ class ConversationReplyServiceImplTest {
 
         verify(messages, never()).saveAndFlush(any());
     }
+
+    // writing the last reply again
+
+    /** A conversation of one exchange and an earlier one; returns the messages. */
+    private List<AgentConversationMessage> answered() {
+        List<AgentConversationMessage> saved = List.of(
+                message(MessageRole.USER, MessageStatus.COMPLETED, "first"),
+                message(MessageRole.ASSISTANT, MessageStatus.COMPLETED, "one"),
+                message(MessageRole.USER, MessageStatus.COMPLETED, "second"),
+                message(MessageRole.ASSISTANT, MessageStatus.COMPLETED, "two"));
+        when(conversations.findByIdAndUserId(conversationId, userId)).thenReturn(Optional.of(conversation()));
+        when(messages.findByAgentConversationIdOrderBySeqAsc(conversationId)).thenReturn(saved);
+        return saved;
+    }
+
+    @Test
+    void theSameUserMessageIsAnsweredAgainWithoutBeingSavedAgain() {
+        List<AgentConversationMessage> saved = answered();
+
+        PreparedReply reply =
+                service.prepareRegeneration(userId, conversationId, saved.get(3).getId(), null, false);
+
+        assertThat(reply.userMessage().id()).isEqualTo(saved.get(2).getId());
+        assertThat(reply.firstMessage()).isFalse();
+        assertThat(reply.request().messages()).extracting(m -> m.content()).containsExactly("first", "one", "second");
+        var captor = org.mockito.ArgumentCaptor.forClass(AgentConversationMessage.class);
+        verify(messages).saveAndFlush(captor.capture()); // the reply only
+        assertThat(captor.getValue().getStatus()).isEqualTo(MessageStatus.RUNNING);
+        assertThat(captor.getValue().getReplacesMessageId()).isEqualTo(saved.get(3).getId());
+        verify(usageLimits).requireAllowed(userId);
+        verify(messages, never()).remove(any());
+    }
+
+    @Test
+    void onlyTheLastReplyCanBeWrittenAgain() {
+        List<AgentConversationMessage> saved = answered();
+
+        for (int i : new int[] {1, 2}) {
+            assertThatThrownBy(() -> service.prepareRegeneration(
+                    userId, conversationId, saved.get(i).getId(), null, false))
+                    .isInstanceOf(ApiException.class).hasMessageContaining("last reply");
+        }
+        assertThatThrownBy(() -> service.prepareRegeneration(userId, conversationId, UUID.randomUUID(), null, false))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.prepareRegeneration(
+                UUID.randomUUID(), conversationId, saved.get(3).getId(), null, false))
+                .isInstanceOf(ResourceNotFoundException.class);
+        when(messages.existsByAgentConversationIdAndStatus(conversationId, MessageStatus.RUNNING)).thenReturn(true);
+        assertThatThrownBy(() -> service.prepareRegeneration(
+                userId, conversationId, saved.get(3).getId(), null, false))
+                .hasMessageContaining("already being written");
+        verify(messages, never()).saveAndFlush(any());
+    }
+
+    /** Runs a regeneration whose agent call is {@code answer}; returns the old and new reply ids. */
+    private UUID[] regenerate(boolean fails) {
+        List<AgentConversationMessage> saved = answered();
+        UUID old = saved.get(3).getId();
+        PreparedReply reply = service.prepareRegeneration(userId, conversationId, old, null, false);
+        AgentConversationMessage written = message(MessageRole.ASSISTANT, MessageStatus.COMPLETED, "again");
+        written.setId(reply.assistantMessageId());
+        written.setReplacesMessageId(old);
+        when(messages.finish(eq(written.getId()), anyString(), any(), any(), any(), any(), any())).thenReturn(1);
+        when(messages.findById(written.getId())).thenReturn(Optional.of(written));
+        if (fails) {
+            org.mockito.Mockito.doThrow(new AgentCallException("down", false, null))
+                    .when(agent).streamReply(any(), any(), any());
+        }
+        service.stream(reply, new RecordingSink());
+        return new UUID[] {old, written.getId()};
+    }
+
+    @Test
+    void theOldReplyIsRemovedOnceTheNewOneIsSaved() {
+        UUID[] ids = regenerate(false);
+
+        verify(messages).remove(ids[0]);
+        verify(messages, never()).remove(ids[1]);
+    }
+
+    @Test
+    void aFailedRegenerationKeepsTheOldReply() {
+        UUID[] ids = regenerate(true);
+
+        verify(messages).remove(ids[1]);
+        verify(messages, never()).remove(ids[0]);
+    }
 }

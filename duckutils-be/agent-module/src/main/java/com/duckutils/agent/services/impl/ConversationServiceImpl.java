@@ -35,6 +35,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.UUID;
 
 @Service
@@ -178,7 +181,15 @@ public class ConversationServiceImpl implements ConversationService {
     }
 
     /** With their files and documents, read in one query each. */
-    private List<ConversationMessageResponse> toResponses(List<AgentConversationMessage> saved) {
+    private List<ConversationMessageResponse> toResponses(List<AgentConversationMessage> all) {
+        // a reply being written again stands where the old one was; the old one is kept until it is saved
+        Set<UUID> replaced = all.stream()
+                .map(AgentConversationMessage::getReplacesMessageId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        List<AgentConversationMessage> saved = all.stream()
+                .filter(message -> !replaced.contains(message.getId()))
+                .toList();
         List<UUID> ids = saved.stream().map(AgentConversationMessage::getId).toList();
         Map<UUID, List<AttachmentView>> files = attachments.ofMessages(ids);
         Map<UUID, List<ArtifactRefResponse>> made = artifacts.ofMessages(ids);

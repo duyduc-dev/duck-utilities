@@ -211,6 +211,12 @@ public class ArtifactServiceImpl implements ArtifactService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public boolean isOwned(UUID userId, UUID artifactId) {
+        return artifacts.findByIdAndUserId(artifactId, userId).isPresent();
+    }
+
+    @Override
     @Transactional
     public ReplyArtifacts forReply(
             UUID userId, UUID conversationId, ArtifactContextRequest context, String messageText) {

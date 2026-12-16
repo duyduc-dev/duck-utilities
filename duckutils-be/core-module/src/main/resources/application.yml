@@ -27,6 +27,10 @@ spring:
 
 app:
   internal-api-key: ${INTERNAL_API_KEY:}
+  ops:
+    # Internal ops service (server health on the admin page). Empty: that endpoint answers 503.
+    base-url: ${OPS_BASE_URL:}
+    secret: ${OPS_SECRET:}
   auth:
     google:
       # OAuth Web client id (Google Cloud Console). Empty: POST /api/auth/google answers 503.

@@ -31,6 +31,7 @@ import com.duckutils.agent.services.MemoryService;
 import com.duckutils.common.dto.response.ResponseStatus;
 import com.duckutils.common.exceptions.ApiException;
 import com.duckutils.common.exceptions.ResourceNotFoundException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -129,6 +130,78 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
         }
     }
 
+    @Override
+    public PreparedReply prepareRegeneration(
+            UUID userId,
+            UUID conversationId,
+            UUID messageId,
+            String modelId,
+            boolean browserConnected
+    ) {
+        String model = modelId == null || modelId.isBlank() ? null : modelId.trim();
+        usageLimits.requireAllowed(userId);
+        try {
+            PreparedReply reply = transaction.execute(status ->
+                    saveRegeneration(userId, conversationId, messageId, model, browserConnected));
+            events.changed(userId, conversationId);
+            return reply;
+        } catch (DataIntegrityViolationException e) {
+            throw replyRunning();
+        }
+    }
+
+    private PreparedReply saveRegeneration(
+            UUID userId, UUID conversationId, UUID messageId, String modelId, boolean browserConnected) {
+        AgentConversation conversation = requireIdle(userId, conversationId);
+        List<AgentConversationMessage> saved = messages.findByAgentConversationIdOrderBySeqAsc(conversationId);
+        AgentConversationMessage old = saved.stream()
+                .filter(message -> message.getId().equals(messageId))
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Message not found"));
+        int asked = saved.size() - 1;
+        while (asked >= 0 && saved.get(asked).getRole() != MessageRole.USER) {
+            asked--;
+        }
+        if (old != saved.getLast() || old.getRole() != MessageRole.ASSISTANT || asked < 0) {
+            throw new ApiException(ResponseStatus.CONFLICT, "Only the last reply can be written again");
+        }
+        AgentConversationMessage user = saved.get(asked);
+        List<AttachmentView> files = attachments.ofMessages(List.of(user.getId()))
+                .getOrDefault(user.getId(), List.of());
+
+        AgentConversationMessage reply =
+                newMessage(conversationId, MessageRole.ASSISTANT, MessageStatus.RUNNING, modelId);
+        reply.setReplacesMessageId(old.getId());
+        return prepared(conversation, saved.subList(0, asked), user, files, reply,
+                storedContext(userId, user), List.of(), browserConnected, false);
+    }
+
+    /** What the user message was sent about; an artifact deleted since then is left out. */
+    private ArtifactContextRequest storedContext(UUID userId, AgentConversationMessage user) {
+        JsonNode stored = user.getArtifactContext();
+        if (stored == null) {
+            return null;
+        }
+        UUID artifactId = stored.hasNonNull("artifactId")
+                ? UUID.fromString(stored.get("artifactId").asText()) : null;
+        if (artifactId != null && !artifacts.isOwned(userId, artifactId)) {
+            artifactId = null;
+        }
+        List<UUID> mentioned = new ArrayList<>();
+        stored.path("mentionedIds").forEach(id -> mentioned.add(UUID.fromString(id.asText())));
+        return new ArtifactContextRequest(
+                artifactId, stored.hasNonNull("selection") ? stored.get("selection").asText() : null, mentioned);
+    }
+
+    private AgentConversation requireIdle(UUID userId, UUID conversationId) {
+        AgentConversation conversation = conversations.findByIdAndUserId(conversationId, userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Conversation not found"));
+        if (messages.existsByAgentConversationIdAndStatus(conversationId, MessageStatus.RUNNING)) {
+            throw replyRunning();
+        }
+        return conversation;
+    }
+
     private PreparedReply save(
             UUID userId,
             UUID conversationId,
@@ -139,15 +212,8 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
             List<String> clientTools,
             boolean browserConnected
     ) {
-        AgentConversation conversation = conversations.findByIdAndUserId(conversationId, userId)
-                .orElseThrow(() -> new ResourceNotFoundException("Conversation not found"));
-        if (messages.existsByAgentConversationIdAndStatus(conversationId, MessageStatus.RUNNING)) {
-            throw replyRunning();
-        }
+        AgentConversation conversation = requireIdle(userId, conversationId);
         List<AgentConversationMessage> earlier = messages.findByAgentConversationIdOrderBySeqAsc(conversationId);
-        AgentMemory memory = memories.forReply(userId);
-        int budget = Math.max(0,
-                properties.getContextBudgetTokens() - ContextWindow.tokens(content) - tokens(memory));
 
         AgentConversationMessage user = newMessage(conversationId, MessageRole.USER, MessageStatus.COMPLETED, null);
         user.setContent(content);
@@ -168,6 +234,29 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
         user = messages.saveAndFlush(user); // flushed first so its seq is lower than the reply's
         List<AttachmentView> linked = attachments.link(userId, user.getId(), attachmentIds);
         AgentConversationMessage reply = newMessage(conversationId, MessageRole.ASSISTANT, MessageStatus.RUNNING, modelId);
+        return prepared(conversation, earlier, user, linked, reply,
+                artifactContext, clientTools, browserConnected, earlier.isEmpty());
+    }
+
+    /** Saves the running reply to {@code user} and builds what the agent is asked. */
+    private PreparedReply prepared(
+            AgentConversation conversation,
+            List<AgentConversationMessage> earlier,
+            AgentConversationMessage user,
+            List<AttachmentView> linked,
+            AgentConversationMessage reply,
+            ArtifactContextRequest artifactContext,
+            List<String> clientTools,
+            boolean browserConnected,
+            boolean firstMessage
+    ) {
+        UUID userId = conversation.getUserId();
+        UUID conversationId = conversation.getId();
+        String content = user.getContent();
+        String modelId = reply.getModelId();
+        AgentMemory memory = memories.forReply(userId);
+        int budget = Math.max(0,
+                properties.getContextBudgetTokens() - ContextWindow.tokens(content) - tokens(memory));
         reply = messages.saveAndFlush(reply);
         conversations.touch(conversation.getId(), Instant.now());
 
@@ -188,7 +277,7 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
                 reply.getId(),
                 new AgentReplyRequest(userId, reply.getId(), modelId, history, replyArtifacts, clientTools, memory,
                         browserConnected, conversationId),
-                earlier.isEmpty());
+                firstMessage);
     }
 
     /**
@@ -529,6 +618,11 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
                 return Optional.<AgentConversationMessage>empty();
             }
             AgentConversationMessage message = messages.findById(id).orElseThrow();
+            UUID replaced = message.getReplacesMessageId();
+            if (replaced != null) {
+                // one of the two goes: the new one when it failed, else the one it takes the place of
+                messages.remove(status == MessageStatus.FAILED ? id : replaced);
+            }
             conversations.touch(message.getAgentConversationId(), Instant.now());
 
             // in this transaction, so a window that hears of the end reads the question too

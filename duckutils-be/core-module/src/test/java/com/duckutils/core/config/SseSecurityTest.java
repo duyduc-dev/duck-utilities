@@ -10,6 +10,8 @@ import com.duckutils.common.dto.response.ResponseStatus;
 import com.duckutils.common.exceptions.ApiException;
 import com.duckutils.common.exceptions.GlobalExceptionHandler;
 import com.duckutils.core.controller.AdminController;
+import com.duckutils.core.controller.AdminServerController;
+import com.duckutils.core.facade.AdminServerFacade;
 import com.duckutils.core.controller.ConversationController;
 import com.duckutils.core.facade.AdminFacade;
 import com.duckutils.agent.services.ConversationEventService;
@@ -76,7 +78,7 @@ class SseSecurityTest {
     @Import({SecurityConfig.class, AppConfig.class, JwtAuthenticationFilter.class, SecurityErrorHandler.class,
             GlobalExceptionHandler.class, ConversationController.class, ConversationFacadeImpl.class,
             EventController.class, EventFacadeImpl.class, ConversationEventServiceImpl.class,
-            AdminController.class})
+            AdminController.class, AdminServerController.class})
     static class App {
     }
 
@@ -100,6 +102,8 @@ class SseSecurityTest {
 
     @MockBean
     AdminFacade adminFacade;
+    @MockBean
+    AdminServerFacade adminServerFacade;
     @Autowired
     ConversationEventService events;
 
@@ -238,6 +242,21 @@ class SseSecurityTest {
     }
 
     @Test
+    void onlyAnAdminSeesTheServerAndItsAgents() throws Exception {
+        String admin = "http://localhost:" + port + "/api/v1/admin/";
+        for (HttpRequest.Builder request : List.of(
+                HttpRequest.newBuilder(URI.create(admin + "server-health")),
+                HttpRequest.newBuilder(URI.create(admin + "claude-agents")),
+                HttpRequest.newBuilder(URI.create(admin + "claude-agents/duck-chat-1")).DELETE())) {
+            HttpResponse<String> response = HttpClient.newHttpClient().send(
+                    request.header("Authorization", "Bearer good").build(), HttpResponse.BodyHandlers.ofString());
+
+            assertThat(response.statusCode()).isEqualTo(403);
+        }
+        verifyNoInteractions(adminServerFacade);
+    }
+
+    @Test
     void theEventStreamNeedsALogin() throws Exception {
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/events")).build();
 
@@ -253,4 +272,31 @@ class SseSecurityTest {
         assertThat(HttpClient.newHttpClient().send(error, HttpResponse.BodyHandlers.ofString()).statusCode())
                 .isEqualTo(401);
     }
+    @Test
+    void aReplyCanBeWrittenAgainWithOrWithoutABody() throws Exception {
+        UUID conversation = UUID.randomUUID();
+        UUID message = UUID.randomUUID();
+        when(replyService.prepareRegeneration(any(), any(), any(), any(), anyBoolean()))
+                .thenThrow(new ApiException(ResponseStatus.CONFLICT, "Only the last reply can be written again"));
+
+        for (String body : new String[] {"", "{\"modelId\":\"m\",\"browserConnected\":true}"}) {
+            HttpRequest.Builder request = HttpRequest
+                    .newBuilder(URI.create("http://localhost:" + port + "/api/v1/conversations/" + conversation
+                            + "/messages/" + message + "/regenerate"))
+                    .header("Authorization", "Bearer good")
+                    .header("Accept", "text/event-stream")
+                    .POST(HttpRequest.BodyPublishers.ofString(body));
+            if (!body.isEmpty()) {
+                request.header("Content-Type", "application/json");
+            }
+
+            HttpResponse<String> response =
+                    HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofString());
+
+            assertThat(response.statusCode()).isEqualTo(409);
+        }
+        org.mockito.Mockito.verify(replyService).prepareRegeneration(userId, conversation, message, null, false);
+        org.mockito.Mockito.verify(replyService).prepareRegeneration(userId, conversation, message, "m", true);
+    }
+
 }

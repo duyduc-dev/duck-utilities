@@ -10,6 +10,7 @@ import com.duckutils.agent.dto.ImportConversationsResponse;
 import com.duckutils.agent.dto.MessagePageResponse;
 import com.duckutils.agent.dto.ConversationSummaryResponse;
 import com.duckutils.agent.dto.ModelResponse;
+import com.duckutils.agent.dto.RegenerateRequest;
 import com.duckutils.agent.dto.SendMessageRequest;
 import com.duckutils.common.dto.response.ResponseDto;
 import com.duckutils.core.facade.ConversationFacade;
@@ -121,6 +122,17 @@ public class ConversationController {
             @PathVariable UUID id,
             @Valid @RequestBody SendMessageRequest request) {
         return conversationFacade.sendMessage(user.getId(), id, request);
+    }
+
+    /** Writes the last reply again in its place; the same events as sending. */
+    @PostMapping(value = "/conversations/{id}/messages/{messageId}/regenerate",
+            produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter regenerate(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @PathVariable UUID id,
+            @PathVariable UUID messageId,
+            @Valid @RequestBody(required = false) RegenerateRequest request) {
+        return conversationFacade.regenerate(user.getId(), id, messageId, request);
     }
 
     /** A command line client gives the result of a {@code client_tool_call} of the reply {@code messageId}. */

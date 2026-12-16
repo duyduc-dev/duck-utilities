@@ -110,6 +110,8 @@ public interface ArtifactService {
      *
      * @throws com.duckutils.common.exceptions.ResourceNotFoundException when the open artifact is not the user's
      */
+    boolean isOwned(UUID userId, UUID artifactId);
+
     ReplyArtifacts forReply(UUID userId, UUID conversationId, ArtifactContextRequest context, String messageText);
 
     /**

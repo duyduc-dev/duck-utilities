@@ -15,6 +15,7 @@ import com.duckutils.agent.dto.MessagePageResponse;
 import com.duckutils.agent.dto.ConversationSummaryResponse;
 import com.duckutils.agent.dto.ModelResponse;
 import com.duckutils.agent.dto.PreparedReply;
+import com.duckutils.agent.dto.RegenerateRequest;
 import com.duckutils.agent.dto.ReplyEventSink;
 import com.duckutils.agent.dto.SendMessageRequest;
 import com.duckutils.agent.services.ConversationAttachmentService;
@@ -109,6 +110,18 @@ public class ConversationFacadeImpl implements ConversationFacade {
                 userId, conversationId, request.content(), request.modelId(), request.attachmentIds(),
                 request.artifactContext(), request.clientTools(),
                 Boolean.TRUE.equals(request.browserConnected()));
+        return stream(reply);
+    }
+
+    @Override
+    public SseEmitter regenerate(UUID userId, UUID conversationId, UUID messageId, RegenerateRequest request) {
+        return stream(replyService.prepareRegeneration(
+                userId, conversationId, messageId,
+                request == null ? null : request.modelId(),
+                request != null && Boolean.TRUE.equals(request.browserConnected())));
+    }
+
+    private SseEmitter stream(PreparedReply reply) {
         boolean isCommandLine = !reply.request().clientTools().isEmpty();
         SseEmitter emitter = new SseEmitter(isCommandLine ? COMMAND_LINE_STREAM_TIMEOUT_MS : streamTimeout.toMillis());
         // the stream just ends; without this a timeout is an error, answered with an error body

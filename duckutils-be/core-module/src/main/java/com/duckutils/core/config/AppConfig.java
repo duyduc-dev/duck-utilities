@@ -1,6 +1,7 @@
 package com.duckutils.core.config;
 
 import lombok.Data;
+import lombok.ToString;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
 
@@ -16,6 +17,16 @@ public class AppConfig {
     private String internalApiKey = "";
 
     private AuthConfig auth = new AuthConfig();
+
+    private OpsConfig ops = new OpsConfig();
+
+    /** The internal ops service that reports the server's health. */
+    @Data
+    public static class OpsConfig {
+        private String baseUrl = "";
+        @ToString.Exclude
+        private String secret = "";
+    }
 
     @Data
     public static class AuthConfig {

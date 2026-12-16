@@ -40,6 +40,6 @@ class FeatureFlagAudienceUpgradeTest {
         assertThat(jdbc.queryForObject("SELECT enabled FROM feature_flags WHERE flag_key = 'browser_tools'", Boolean.class)).isFalse();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM feature_flag_users", Integer.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT max(version::int) FROM flyway_schema_history WHERE success", Integer.class))
-                .isEqualTo(22);
+                .isEqualTo(23);
     }
 }

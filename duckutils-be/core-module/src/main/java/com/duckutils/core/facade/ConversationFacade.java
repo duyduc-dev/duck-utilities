@@ -11,6 +11,7 @@ import com.duckutils.agent.dto.ConversationResponse;
 import com.duckutils.agent.dto.MessagePageResponse;
 import com.duckutils.agent.dto.ConversationSummaryResponse;
 import com.duckutils.agent.dto.ModelResponse;
+import com.duckutils.agent.dto.RegenerateRequest;
 import com.duckutils.agent.dto.SendMessageRequest;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -39,6 +40,9 @@ public interface ConversationFacade {
 
     /** Saves the message, then streams the reply as server-sent events. */
     SseEmitter sendMessage(UUID userId, UUID conversationId, SendMessageRequest request);
+
+    /** Writes the last reply again, streamed like {@link #sendMessage}; {@code request} may be null. */
+    SseEmitter regenerate(UUID userId, UUID conversationId, UUID messageId, RegenerateRequest request);
 
     /** The result of a tool that a command line client ran for the running reply {@code messageId}. */
     void submitToolResult(
