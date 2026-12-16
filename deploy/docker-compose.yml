@@ -171,6 +171,8 @@ services:
       JWT_REFRESH_EXPIRATION: "604800000"
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?set INTERNAL_API_KEY in .env}
       AGENT_URL: http://agent:8002/api/v1
+      OPS_BASE_URL: http://ops:8090
+      OPS_SECRET: ${OPS_SECRET:?set OPS_SECRET in .env}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       CORS_ALLOWED_ORIGINS: https://duckutils.wcvmjs.com
       STORAGE_ROOT_PATH: /data/storage
@@ -179,7 +181,33 @@ services:
       - storage_data:/data/storage
     ports:
       - "127.0.0.1:8180:8080"
+    # the default network, and the one it shares with ops
+    networks:
+      - default
+      - ops
     mem_limit: 700m
+
+  # Server health for the admin page, read only. The Docker socket is root on the server, so this
+  # service has no published port, its own network with the backend only, and nothing else to do.
+  ops:
+    image: python:3.12-alpine
+    container_name: duckutils-ops
+    <<: *restart
+    command: ["python", "/app/ops.py"]
+    environment:
+      OPS_SECRET: ${OPS_SECRET:?set OPS_SECRET in .env}
+    volumes:
+      - ./ops/ops.py:/app/ops.py:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - ops
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 64m
 
   # Opens web pages in headless Chromium for the agent's fetch_url tool. The pages are untrusted:
   # its own network (no database, backend or proxy), no privileges, a read-only filesystem, and limits.
@@ -237,6 +265,8 @@ services:
       # Signs the token of a Claude agent's tools. Only the agent has it, never the image. Without it
       # the container starts no Herdr server and the Claude agent route stays off.
       HERDR_MCP_SECRET: ${HERDR_MCP_SECRET:?set HERDR_MCP_SECRET in .env}
+      # Claude agents at once, over all users (the image says 1)
+      HERDR_MAX_AGENTS: "3"
     volumes:
       - agent_data:/data/upload
       # the Claude agent route (Claude Code and Herdr run inside this container, as the user claude):
@@ -250,9 +280,10 @@ services:
     networks:
       - default
       - browser
-    # Claude Code needs about 300 to 600 MB more while an agent works (HERDR_MAX_AGENTS=1). Do not add
+    # Claude Code needs about 300 to 600 MB more for each agent that works (HERDR_MAX_AGENTS=3), so
+    # on a 2 GB server three at once spill into swap. Do not add
     # user:, read_only, cap_drop or no-new-privileges: the entrypoint and sudo need root at start.
-    mem_limit: 1100m
+    mem_limit: 1600m
 
   fe:
     image: ghcr.io/duyduc-dev/duckutils-fe:latest
@@ -265,6 +296,9 @@ services:
 networks:
   # the agent and the browser only; it must reach the internet, so it is not internal
   browser:
+  # the backend and ops only; ops needs no internet
+  ops:
+    internal: true
 
 volumes:
   db_data:

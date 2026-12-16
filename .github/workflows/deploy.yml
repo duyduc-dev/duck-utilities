@@ -131,6 +131,8 @@ jobs:
         run: |
           scp -i ~/.ssh/id_deploy -P "${SSH_PORT:-22}" deploy/docker-compose.yml deploy/deploy.sh \
             "${SSH_USER}@${SSH_HOST}:/opt/duckutils/"
+          ssh -i ~/.ssh/id_deploy -p "${SSH_PORT:-22}" "${SSH_USER}@${SSH_HOST}" "mkdir -p /opt/duckutils/ops"
+          scp -i ~/.ssh/id_deploy -P "${SSH_PORT:-22}" deploy/ops/ops.py "${SSH_USER}@${SSH_HOST}:/opt/duckutils/ops/"
 
       - name: Update the stack
         timeout-minutes: 12

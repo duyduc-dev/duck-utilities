@@ -20,6 +20,7 @@ ENCRYPTION_KEY=$(openssl rand -base64 32 | tr '+/' '-_')
 FCC_PROXY_TOKEN=$(openssl rand -hex 32)
 BROWSER_API_KEY=$(openssl rand -hex 32)
 HERDR_MCP_SECRET=$(openssl rand -hex 32)
+OPS_SECRET=$(openssl rand -hex 32)
 GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
 FREE_CLAUDE_CODE_MODEL=openai/gpt-6.1-terra
 EOF
