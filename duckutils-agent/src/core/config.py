@@ -189,8 +189,6 @@ class Settings(BaseSettings):
         ge=1,
     )
 
-    # The chat may control the user's own browser through the extension; off until a deployment turns it on
-    browser_tools_enabled: bool = False
     # What the chat tells a user who has no browser extension; set a store link here per deployment
     browser_extension_install_guide: str = "Install the DuckUtils browser extension, then reload this page."
 

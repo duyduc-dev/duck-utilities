@@ -19,6 +19,7 @@ from src.agents.chat.prompts.system import (
     current_system_prompt,
 )
 from src.core.config import Settings
+from src.core.feature_flags import FeatureFlag
 from src.llm.catalog import ModelCatalog
 from src.services.chat import reply_service as reply_module
 from src.services.chat.attachment_reader import ChatAttachmentReader
@@ -27,6 +28,7 @@ from src.services.chat.reply_service import ChatReplyService
 from src.services.file_content_service import FileContentService
 from tests.test_chat_attachments import attachment
 from tests.test_chat_tools import FakeModel, catalog_model
+from tests.test_feature_flags import set_flags
 
 # the tools every ordinary turn has: the model may need any of them whatever the message says
 ORDINARY = {
@@ -132,12 +134,14 @@ def test_the_memory_tools_come_only_when_memory_is_on(monkeypatch):
     assert not MEMORY_TOOLS & run(monkeypatch)[0]
 
 
-def test_the_browser_tools_come_only_with_the_extension_and_the_setting(monkeypatch):
-    on = Settings(browser_tools_enabled=True)
+def test_the_browser_tools_come_only_with_the_extension_and_the_flag(monkeypatch):
+    set_flags(monkeypatch, FeatureFlag.BROWSER_TOOLS)
 
-    assert run(monkeypatch, browser=BrowserRequests(), settings=on)[0] == ORDINARY | BROWSER_TOOLS
-    assert not BROWSER_TOOLS & run(monkeypatch, settings=on)[0]  # no extension
-    # the setting is off by default: the extension alone brings nothing
+    assert run(monkeypatch, browser=BrowserRequests())[0] == ORDINARY | BROWSER_TOOLS
+    assert not BROWSER_TOOLS & run(monkeypatch)[0]  # no extension
+
+    # the flag is off: the extension alone brings nothing
+    set_flags(monkeypatch)
     assert not BROWSER_TOOLS & run(monkeypatch, browser=BrowserRequests())[0]
 
 
@@ -152,6 +156,7 @@ def test_a_file_brings_read_attachment_and_a_pdf_brings_translate_pdf(monkeypatc
 
 
 def test_every_context_together_loses_no_tool(monkeypatch):
+    set_flags(monkeypatch, FeatureFlag.BROWSER_TOOLS)
     tools, _ = run(
         monkeypatch,
         turns=with_attachments(PDF),
@@ -159,7 +164,6 @@ def test_every_context_together_loses_no_tool(monkeypatch):
         artifacts=ARTIFACTS,
         memory=MEMORY,
         browser=BrowserRequests(),
-        settings=Settings(browser_tools_enabled=True),
     )
 
     assert tools == ORDINARY | ARTIFACT_TOOLS | MEMORY_TOOLS | BROWSER_TOOLS | {

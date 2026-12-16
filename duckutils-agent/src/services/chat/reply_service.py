@@ -18,6 +18,7 @@ from src.agents.common.progress import get_emit
 from src.agents.common.tool_loop import run_tool_loop
 from src.core.config import Settings
 from src.core.events import EventType
+from src.core.feature_flags import FeatureFlag
 from src.llm import LLMFactory
 from src.llm.types import ChatCompletionRequest, ChatMessage, ImagePart
 from src.core.logging import get_logger
@@ -25,6 +26,7 @@ from src.services.chat.attachment_reader import ChatAttachmentReader
 from src.services.chat.easter_egg import girlfriend_answer
 from src.services.chat.reply_draft import ReplyDraft
 from src.services.chat.review_service import ChatReviewService
+from src.services.feature_flag_service import FeatureFlagService
 from src.services.file_content_service import APP_ROOT, FileContentService
 from src.clients.backend_client import BackendClient
 from src.services.chat.browser_requests import BrowserRequests, BrowserSession
@@ -132,10 +134,12 @@ class ChatReplyService:
         llm: LLMFactory,
         attachments: ChatAttachmentReader | None = None,
         settings: Settings | None = None,
+        flags: FeatureFlagService | None = None,
     ):
         self.llm = llm
         self.attachments = attachments
         self.settings = settings
+        self.flags = flags or (FeatureFlagService(settings) if settings else None)
         self.tool_names = settings.chat_tool_names if settings else []
 
     async def answer_easter_egg(
@@ -206,6 +210,9 @@ class ChatReplyService:
         `browser` is given only when the caller has the browser extension: the model may then control
         a tab of the user's own browser, for the user `user_id`.
         """
+        if await self.flags.is_enabled(FeatureFlag.HERDR_CHAT):
+            logger.info("herdr chat route requested, not built yet")
+
         info = await self.llm.catalog.resolve(model_id)
         can_call_tools = info.provider == "free_claude_code" and info.supports_tools
 
@@ -316,7 +323,7 @@ class ChatReplyService:
                     on_file=on_file,
                 )
             )
-        browser_on = self.settings.browser_tools_enabled
+        browser_on = await self.flags.is_enabled(FeatureFlag.BROWSER_TOOLS)
         if browser_on and browser is not None and run_id and user_id and can_call_tools:
             session = BrowserSession(browser, run_id, user_id, emit)
             browser_tools: list = [

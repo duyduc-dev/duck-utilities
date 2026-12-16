@@ -12,6 +12,7 @@ from src.core.events import WebhookEventType
 _WEBHOOK_TIMEOUT_SECONDS = 10
 _ARTIFACT_TIMEOUT_SECONDS = 20
 _SEARCH_TIMEOUT_SECONDS = 20
+_FLAGS_TIMEOUT_SECONDS = 3
 
 
 class BackendClient:
@@ -134,6 +135,15 @@ class BackendClient:
             )
             self._check(response)
             return response.json().get("data") or []
+
+    async def get_feature_flags(self) -> dict[str, bool]:
+        """The feature flags the backend keeps in its database, by key."""
+        async with self._client(
+            base_url=self._settings.file_storage_api_url,
+            timeout=_FLAGS_TIMEOUT_SECONDS,
+        ) as client:
+            response = await client.get("/api/v1/internal/feature-flags")
+            return self._data(response)["flags"]
 
     async def send_webhook(self, event_type: WebhookEventType, payload: dict) -> None:
         """Tell the backend that something changed. Raises when it was not accepted."""

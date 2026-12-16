@@ -15,6 +15,7 @@ from src.api import deps as api_deps
 from src.api.router import api_router
 from src.api.routes import conversations
 from src.core.config import Settings
+from src.core.feature_flags import FeatureFlag
 from src.services.chat.browser_requests import BrowserError, BrowserRequests, BrowserSession
 from src.services.file_content_service import FileContentService
 from src.tools.browser.chat_browser import (
@@ -27,6 +28,7 @@ from src.tools.browser.chat_browser import (
     BrowserTypeTool,
 )
 from tests.test_chat_tools import FakeModel, make_service
+from tests.test_feature_flags import set_flags
 
 RUN = "run-1"
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 100
@@ -507,10 +509,9 @@ async def drive(service, body, respond):
 
 
 def test_the_model_reads_a_tab_through_the_frontend(monkeypatch):
+    set_flags(monkeypatch, FeatureFlag.BROWSER_TOOLS)
     model = FakeModel(call("browser_read", "1", tab_id=5), AIMessageChunk(content="It says hi."))
-    service = make_service(
-        monkeypatch, model, settings=Settings(chat_tools=ALL, browser_tools_enabled=True)
-    )
+    service = make_service(monkeypatch, model, settings=Settings(chat_tools=ALL))
 
     events = asyncio.run(
         drive(
@@ -533,11 +534,12 @@ def test_the_model_reads_a_tab_through_the_frontend(monkeypatch):
 
 
 def test_without_the_extension_the_model_has_no_browser_tools(monkeypatch):
+    set_flags(monkeypatch, FeatureFlag.BROWSER_TOOLS)
     model = FakeModel(AIMessageChunk(content="I cannot see your browser."))
     service = make_service(
         monkeypatch,
         model,
-        settings=Settings(chat_tools=f"calculator,{ALL}", browser_tools_enabled=True),
+        settings=Settings(chat_tools=f"calculator,{ALL}"),
     )
 
     asyncio.run(drive(service, payload(False), lambda data: {"ok": True}))
@@ -547,10 +549,9 @@ def test_without_the_extension_the_model_has_no_browser_tools(monkeypatch):
 
 
 def test_with_the_extension_the_prompt_has_the_rules(monkeypatch):
+    set_flags(monkeypatch, FeatureFlag.BROWSER_TOOLS)
     model = FakeModel(AIMessageChunk(content="ok"))
-    service = make_service(
-        monkeypatch, model, settings=Settings(chat_tools=ALL, browser_tools_enabled=True)
-    )
+    service = make_service(monkeypatch, model, settings=Settings(chat_tools=ALL))
 
     asyncio.run(drive(service, payload(True), lambda data: {"ok": True}))
 
@@ -558,10 +559,9 @@ def test_with_the_extension_the_prompt_has_the_rules(monkeypatch):
 
 
 def test_a_run_that_ends_while_a_request_waits_leaves_nothing(monkeypatch):
+    set_flags(monkeypatch, FeatureFlag.BROWSER_TOOLS)
     model = FakeModel(call("browser_tabs", "1"), AIMessageChunk(content="done"))
-    service = make_service(
-        monkeypatch, model, settings=Settings(chat_tools=ALL, browser_tools_enabled=True)
-    )
+    service = make_service(monkeypatch, model, settings=Settings(chat_tools=ALL))
 
     async def scenario():
         run_id = uuid.uuid4()
@@ -682,8 +682,9 @@ def test_the_open_tool_errors_are_text():
 
 
 def test_a_run_with_the_default_settings_and_the_flag_gets_all_seven_browser_tools(monkeypatch):
+    set_flags(monkeypatch, FeatureFlag.BROWSER_TOOLS)
     model = FakeModel(AIMessageChunk(content="ok"))
-    service = make_service(monkeypatch, model, settings=Settings(browser_tools_enabled=True))
+    service = make_service(monkeypatch, model, settings=Settings())
 
     asyncio.run(drive(service, payload(True), lambda data: {"ok": True}))
 
@@ -717,11 +718,11 @@ def run_prompt(monkeypatch, *, connected, settings):
 
 
 def test_a_run_without_the_extension_gets_the_install_block_with_the_setting(monkeypatch):
+    set_flags(monkeypatch, FeatureFlag.BROWSER_TOOLS)
     guide = "Get it from https://example.test/ext, then reload."
     settings = Settings(
         chat_tools=f"fetch_url,screenshot_url,{ALL}",
         browser_extension_install_guide=guide,
-        browser_tools_enabled=True,
     )
 
     prompt = run_prompt(monkeypatch, connected=False, settings=settings)
@@ -732,7 +733,8 @@ def test_a_run_without_the_extension_gets_the_install_block_with_the_setting(mon
 
 
 def test_a_run_with_the_extension_does_not_get_the_install_block(monkeypatch):
-    settings = Settings(chat_tools=f"fetch_url,screenshot_url,{ALL}", browser_tools_enabled=True)
+    set_flags(monkeypatch, FeatureFlag.BROWSER_TOOLS)
+    settings = Settings(chat_tools=f"fetch_url,screenshot_url,{ALL}")
 
     prompt = run_prompt(monkeypatch, connected=True, settings=settings)
 
@@ -741,10 +743,11 @@ def test_a_run_with_the_extension_does_not_get_the_install_block(monkeypatch):
 
 
 def test_the_install_guide_has_a_default_and_no_invented_store_link(monkeypatch):
+    set_flags(monkeypatch, FeatureFlag.BROWSER_TOOLS)
     default = Settings().browser_extension_install_guide
 
     assert default == "Install the DuckUtils browser extension, then reload this page."
-    prompt = run_prompt(monkeypatch, connected=False, settings=Settings(browser_tools_enabled=True))
+    prompt = run_prompt(monkeypatch, connected=False, settings=Settings())
     assert default in prompt and "chrome.google.com" not in prompt
 
 
@@ -754,11 +757,9 @@ def test_a_chat_without_page_tools_gets_no_install_block(monkeypatch):
     assert "<browser_not_connected>" not in prompt
 
 
-def test_the_browser_tools_are_off_unless_the_setting_turns_them_on(monkeypatch):
-    assert Settings().browser_tools_enabled is False
-    assert Settings(browser_tools_enabled=True).browser_tools_enabled is True
-
-    # off (the default): the extension is connected, yet no browser tool and no browser prompt block
+def test_the_browser_tools_are_off_unless_the_flag_turns_them_on(monkeypatch):
+    # flag off: the extension is connected, yet no browser tool and no browser prompt block
+    set_flags(monkeypatch)
     model = FakeModel(AIMessageChunk(content="ok"))
     service = make_service(monkeypatch, model, settings=Settings(chat_tools=f"calculator,{ALL}"))
     asyncio.run(drive(service, payload(True), lambda data: {"ok": True}))

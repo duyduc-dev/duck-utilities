@@ -10,6 +10,7 @@ from src.agents.common.spec import AgentSpec
 from src.core.execution import ExecutionName
 from src.services.chat.attachment_reader import ChatAttachmentReader
 from src.services.chat.code_reply_service import CodeReplyService
+from src.services.feature_flag_service import FeatureFlagService
 from src.services.file_content_service import FileContentService
 
 
@@ -22,6 +23,7 @@ def build_graph(deps: AppDeps):
                     deps.llm,
                     ChatAttachmentReader(FileContentService(deps.settings)),
                     deps.settings,
+                    FeatureFlagService(deps.settings),
                 )
             ),
         },

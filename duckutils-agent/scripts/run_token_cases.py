@@ -27,7 +27,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.agents.chat.prompts import system as prompts  # noqa: E402
 from src.core.config import Settings  # noqa: E402
+from src.clients.backend_client import BackendClient  # noqa: E402
 from src.core.events import EventType  # noqa: E402
+from src.core.feature_flags import FeatureFlag  # noqa: E402
 from src.llm.catalog import ModelCatalog  # noqa: E402
 from src.llm.usage import metered  # noqa: E402
 from src.services.chat import review_service as review_module  # noqa: E402
@@ -227,7 +229,13 @@ async def main() -> None:
 
     if args.variant == "before":
         use_before()
-    settings = Settings(browser_tools_enabled=True)  # the browser case needs the tools
+
+    # the browser case needs the browser tools, so the backend is made to say the flag is on
+    async def flags_on(_self):
+        return {flag: flag == FeatureFlag.BROWSER_TOOLS for flag in FeatureFlag}
+
+    BackendClient.get_feature_flags = flags_on
+    settings = Settings()
     service = ChatReplyService(
         type("LLM", (), {"catalog": ModelCatalog.from_settings()})(), None, settings
     )
