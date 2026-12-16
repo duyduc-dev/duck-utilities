@@ -234,8 +234,15 @@ services:
         condition: service_healthy
     environment:
       <<: *agent-env
+      # Signs the token of a Claude agent's tools. Only the agent has it, never the image. Without it
+      # the container starts no Herdr server and the Claude agent route stays off.
+      HERDR_MCP_SECRET: ${HERDR_MCP_SECRET:?set HERDR_MCP_SECRET in .env}
     volumes:
       - agent_data:/data/upload
+      # the Claude agent route (Claude Code and Herdr run inside this container, as the user claude):
+      # its login (docker exec -it duckutils-agent sudo -u claude -H claude, once) and its work folders
+      - claude_home:/home/claude
+      - herdr_work:/data/herdr
     # No published port: only the backend reaches it, as http://agent:8002
     expose:
       - "8002"
@@ -243,7 +250,9 @@ services:
     networks:
       - default
       - browser
-    mem_limit: 640m
+    # Claude Code needs about 300 to 600 MB more while an agent works (HERDR_MAX_AGENTS=1). Do not add
+    # user:, read_only, cap_drop or no-new-privileges: the entrypoint and sudo need root at start.
+    mem_limit: 1100m
 
   fe:
     image: ghcr.io/duyduc-dev/duckutils-fe:latest
@@ -262,3 +271,5 @@ volumes:
   storage_data:
   agent_data:
   fcc_home:
+  claude_home:
+  herdr_work:
