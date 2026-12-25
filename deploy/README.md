@@ -69,7 +69,7 @@ agent or the database to another machine, or add RAM.
 The database is never exposed to the internet. Open an SSH tunnel and point your DB client at it:
 
 ```
-ssh -N -L 5434:127.0.0.1:5434 -i ~/.ssh/duckutils_deploy -p 24700 deploy@103.75.186.156
+ssh -N -L 5434:127.0.0.1:5434 -i ~/.ssh/duckai_deploy -p 24700 deploy@162.4.177.233
 ```
 
 Client: host `127.0.0.1`, port `5434`, database `duckutils`, user `duckutils`, password = `DB_PASSWORD` in `/opt/duckutils/.env` on the server.
