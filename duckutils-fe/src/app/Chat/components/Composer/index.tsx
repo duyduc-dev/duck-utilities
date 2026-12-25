@@ -280,6 +280,7 @@ export function Composer({
         </div>
         <ComposerToolbar
           choice={choice}
+          browserConnected={browser.connected}
           streaming={streaming}
           canSend={canSend}
           onAttach={handleAttach}

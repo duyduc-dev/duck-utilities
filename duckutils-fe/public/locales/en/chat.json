@@ -372,7 +372,14 @@
     "type": "Duck wants to type “{{text}}” into element {{number}} on {{title}}",
     "thisPage": "this page",
     "open": "Duck wants to open {{url}}",
-    "install": "How to install"
+    "install": "Install the extension",
+    "mode": {
+      "title": "Permission mode",
+      "manual": "Manual",
+      "manualHint": "DuckAI asks before it clicks, types or opens a page.",
+      "auto": "Auto",
+      "autoHint": "DuckAI runs on its own and pauses to ask if a step looks risky."
+    }
   },
   "herdrNotice": {
     "title": "Claude is now available",

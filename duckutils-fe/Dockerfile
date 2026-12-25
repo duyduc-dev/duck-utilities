@@ -17,9 +17,11 @@ COPY . .
 ARG VITE_API_URL
 ARG VITE_GOOGLE_CLIENT_ID
 ARG VITE_APP_TITLE=DuckAI
+ARG VITE_BROWSER_ENABLED=true
 ENV VITE_API_URL=${VITE_API_URL} \
     VITE_GOOGLE_CLIENT_ID=${VITE_GOOGLE_CLIENT_ID} \
-    VITE_APP_TITLE=${VITE_APP_TITLE}
+    VITE_APP_TITLE=${VITE_APP_TITLE} \
+    VITE_BROWSER_ENABLED=${VITE_BROWSER_ENABLED}
 
 # An empty API URL would make the app call its own origin, so refuse to build without one.
 RUN test -n "$VITE_API_URL" || { echo "VITE_API_URL build arg is required (e.g. https://api.duckai.asia/api)" >&2; exit 1; }

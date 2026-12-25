@@ -19,6 +19,7 @@ const NAMESPACES: Namespaces = [
   "editor",
   "admin",
   "settings",
+  "privacy",
 ];
 
 /** Where the language the user picked is kept. Nothing is kept until they pick one. */

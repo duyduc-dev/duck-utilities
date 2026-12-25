@@ -1,3 +1,4 @@
+import { CONFIRM_SECONDS } from "@/lib/browser/constants";
 import type {
   BrowserApproval,
   BrowserDecision,
@@ -12,6 +13,10 @@ export interface BrowserDeps {
   run: (request: BrowserRequest) => Promise<BrowserResult>;
   /** Shows the card for a click or typing and waits for the user. */
   ask: (approval: BrowserApproval) => Promise<BrowserDecision>;
+  /** Answers the card from outside it, as the user's click would. */
+  decide: (id: string, decision: "allow" | "deny") => void;
+  /** Whether the user chose auto mode; read for every request. */
+  isAuto: () => boolean;
   /** Gives the result to the server; a failure here is nobody's to fix. */
   post: (result: BrowserResult) => Promise<unknown>;
   /** The page a step works on, to show beside the step. */
@@ -28,26 +33,76 @@ export interface BrowserContext {
 export const REFUSED = "The user refused"; // i18n-ignore
 
 /** The page a click or typing is about, for the card: the tab asked for, else the one in front. */
-async function titleOf(request: BrowserRequest, deps: BrowserDeps) {
-  const { tabs } = await deps.run({ id: `${request.id}:tabs`, action: "tabs" });
+async function titleOf(request: BrowserRequest, deps: BrowserDeps, auto: boolean) {
+  const { tabs } = await deps.run({ id: `${request.id}:tabs`, action: "tabs", auto });
   const tab =
     tabs?.find((item) => item.id === request.tabId) ??
     (request.tabId === undefined ? tabs?.find((item) => item.active) : undefined);
   return tab?.title ?? "";
 }
 
+/** Only this page asks the extension to confirm or dismiss; a request from the stream never may. */
+const PAGE_ONLY = ["confirm", "dismiss"]; // i18n-ignore
+
+/** What the model is told when it asks for something only the page may ask. */
+const NOT_ALLOWED = "This request is not allowed"; // i18n-ignore
+
 /**
- * Does what the assistant asked in the user's browser and gives the result back. Reading goes at once; a
- * click or typing waits for the user. Nothing of the result is kept here: it goes to the server and is gone.
+ * Does what the assistant asked in the user's browser and gives the result back. Reading goes at once. In
+ * manual mode a click, typing or opening waits for the user, who can answer on the card or, for a click
+ * and typing, on the page itself; in auto mode it goes at once and the extension asks about risky steps.
+ * Nothing of the result is kept here: it goes to the server and is gone.
  */
 export async function answerBrowserRequest(
-  request: BrowserRequest,
+  incoming: BrowserRequest,
   { chatId, messageId }: BrowserContext,
   deps: BrowserDeps,
 ) {
+  if (PAGE_ONLY.includes(incoming.action)) {
+    await deps.post({ id: incoming.id, ok: false, error: NOT_ALLOWED });
+    return;
+  }
+
+  // the setting is the user's: whatever the stream carried for these two is dropped
+  const auto = deps.isAuto();
+  const request: BrowserRequest = { ...incoming, auto, seconds: undefined };
   const { action } = request;
 
-  if (action === "click" || action === "type" || action === "open") {
+  if (!auto && (action === "click" || action === "type" || action === "open")) {
+    // opening makes a new tab: there is no page to name or to ask on yet
+    const title = action === "open" ? "" : await titleOf(request, deps, auto);
+
+    // is the card still waiting; a late answer from the page is ignored once it is not
+    let isCardOpen = true;
+
+    // asks on the page too, again and again, until one of the two places is answered
+    async function askOnPage() {
+      while (isCardOpen) {
+        const answer = await deps.run({
+          id: `${request.id}:confirm`,
+          action: "confirm",
+          tabId: request.tabId,
+          index: request.index,
+          text: action === "type" ? request.text : undefined,
+          seconds: CONFIRM_SECONDS,
+          auto,
+        });
+        if (!isCardOpen) return;
+
+        // an old extension, or Stop: the card goes on alone
+        if (!answer.ok) return;
+
+        if (answer.text === "allowed" || answer.text === "denied") {
+          deps.decide(request.id, answer.text === "allowed" ? "allow" : "deny");
+          return;
+        }
+
+        // not "unanswered" either: nothing to ask again
+        if (answer.text !== "unanswered") return;
+      }
+    }
+    if (action !== "open") void askOnPage();
+
     const decision = await deps.ask({
       id: request.id,
       chatId,
@@ -56,9 +111,15 @@ export async function answerBrowserRequest(
       number: (request.index ?? 0) + 1,
       text: request.text,
       url: request.url,
-      // opening makes a new tab: there is no page to name yet
-      title: action === "open" ? "" : await titleOf(request, deps),
+      title,
     });
+    isCardOpen = false;
+
+    // the question on the page goes away before anything runs
+    if (action !== "open") {
+      await deps.run({ id: `${request.id}:dismiss`, action: "dismiss", tabId: request.tabId, auto });
+    }
+
     // the run ended while the card was open: there is nobody to answer
     if (decision === "gone") return;
     if (decision === "deny") {

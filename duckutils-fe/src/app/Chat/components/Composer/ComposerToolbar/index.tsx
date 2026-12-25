@@ -4,10 +4,13 @@ import type { ModelChoice } from "@/app/Chat/models";
 import { Button } from "@/components/Button";
 import { ATTACHMENT_ACCEPT } from "@/utilities/attachments";
 import { ModelPicker } from "./ModelPicker";
+import { PermissionModePicker } from "./PermissionModePicker";
 import { useT } from "@/i18n";
 
 interface ComposerToolbarProps {
   choice: ModelChoice;
+  /** The extension answered, so there is nothing to install. */
+  browserConnected: boolean;
   streaming: boolean;
   canSend: boolean;
   onAttach: (files: File[]) => void;
@@ -18,6 +21,7 @@ interface ComposerToolbarProps {
 /** Under the box: attach, the note about answers, the model and send or stop. */
 export function ComposerToolbar({
   choice,
+  browserConnected,
   streaming,
   canSend,
   onAttach,
@@ -49,6 +53,7 @@ export function ComposerToolbar({
         {t("chat:composer.disclaimer")}
       </p>
       <div className="col-start-2 row-start-1 flex items-center justify-end gap-1 sm:col-start-3">
+        <PermissionModePicker browserConnected={browserConnected} />
         <ModelPicker {...choice} />
         {streaming ? (
           <Button

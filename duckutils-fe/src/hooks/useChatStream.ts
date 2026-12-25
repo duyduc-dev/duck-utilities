@@ -12,6 +12,8 @@ import type {
 import type { LimitReached } from "@/api/usage/models";
 import { useAuthStore } from "@/hooks/useAuthStore";
 import { useBrowserApprovals } from "@/hooks/useBrowserApprovals";
+import { useBrowserMode } from "@/hooks/useBrowserMode";
+import { BrowserMode } from "@/lib/browser/models";
 import { askExtension } from "@/lib/browser/service";
 import { ApiError } from "@/lib/http";
 import {
@@ -255,6 +257,8 @@ export function useChatStream(
             {
               run: askExtension,
               ask: useBrowserApprovals.getState().ask,
+              decide: useBrowserApprovals.getState().decide,
+              isAuto: () => useBrowserMode.getState().mode === BrowserMode.Auto,
               post: (result) => postBrowserResult(chatId, messageId, result).catch(() => {}),
               onPage: (action, tab) =>
                 edit(chatId, (messages) =>

@@ -1,4 +1,21 @@
-export type BrowserAction = "ping" | "tabs" | "screenshot" | "read" | "list" | "click" | "type" | "open";
+export type BrowserAction =
+  | "ping"
+  | "tabs"
+  | "screenshot"
+  | "read"
+  | "list"
+  | "click"
+  | "type"
+  | "open"
+  // asks the same question as the chat card, on the controlled page, and "dismiss" takes it away
+  | "confirm"
+  | "dismiss";
+
+/** How much the assistant may do in the browser without asking. */
+export enum BrowserMode {
+  Manual = "manual",
+  Auto = "auto",
+}
 
 /** What the page sends to the extension; also what the stream's `browser_request` event carries. */
 export interface BrowserRequest {
@@ -10,6 +27,10 @@ export interface BrowserRequest {
   text?: string;
   /** The address to open, for "open". */
   url?: string;
+  /** The user's setting, never the model's: in auto mode the extension itself asks about risky steps. */
+  auto?: boolean;
+  /** How long "confirm" waits for an answer on the page. */
+  seconds?: number;
 }
 
 export interface BrowserTab {

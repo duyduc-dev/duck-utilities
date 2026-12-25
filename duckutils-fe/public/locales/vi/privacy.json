@@ -1,0 +1,31 @@
+{
+  "title": "Chính sách quyền riêng tư",
+  "updated": "Cập nhật lần cuối {{date}}",
+  "intro": "Chính sách này giải thích DuckAI và tiện ích Chrome DuckAI xử lý dữ liệu của bạn như thế nào. DuckAI là ứng dụng web tại duckai.asia; tiện ích cho phép DuckAI làm việc trong trình duyệt của chính bạn khi bạn yêu cầu.",
+  "access": {
+    "title": "Tiện ích có thể truy cập gì",
+    "intro": "Tiện ích chỉ hoạt động trong một đoạn chat của bạn, và chỉ khi bạn đang dùng DuckAI:",
+    "page": "Nội dung chữ của các trang bạn cho DuckAI đọc, và danh sách các thẻ đang mở (tiêu đề và địa chỉ).",
+    "screenshots": "Ảnh chụp màn hình một thẻ, khi DuckAI cần nhìn thấy thẻ đó.",
+    "actions": "Nhấp chuột, nhập chữ và mở trang, chỉ khi bạn yêu cầu DuckAI thực hiện và bạn đồng ý, hoặc sau khi bạn chọn chế độ Tự động. Ở chế độ Tự động, DuckAI vẫn dừng lại hỏi bạn khi một bước có vẻ rủi ro.",
+    "never": "Tiện ích không đọc việc duyệt web của bạn khi chạy nền, và không thu thập mật khẩu hay lịch sử duyệt web."
+  },
+  "sharing": {
+    "title": "Dữ liệu được gửi đến đâu",
+    "body": "Những gì tiện ích đọc được gửi đến máy chủ DuckAI (api.duckai.asia) và đến nhà cung cấp mô hình AI được chọn cho đoạn chat, để có thể trả lời bạn. Với các mô hình Claude, đó là Anthropic, được gọi qua máy chủ của chúng tôi: tiện ích không bao giờ liên hệ trực tiếp với họ. Không có gì được gửi đến nơi nào khác."
+  },
+  "promises": {
+    "title": "Những điều chúng tôi không làm",
+    "sold": "Chúng tôi không bán dữ liệu của bạn.",
+    "ads": "Chúng tôi không dùng dữ liệu của bạn để quảng cáo.",
+    "remote": "Tiện ích không tải hay chạy mã từ internet, và không chạy các đoạn mã do AI gửi: toàn bộ mã nằm trong chính tiện ích, đúng như bản đăng trên Chrome Web Store."
+  },
+  "storage": {
+    "title": "Dữ liệu được giữ bao lâu và cách xóa",
+    "body": "Những gì tiện ích đọc chỉ được lưu như một phần của các cuộc trò chuyện của bạn, cùng với phần còn lại của đoạn chat. Xóa một đoạn chat trong DuckAI thì dữ liệu của nó bị xóa theo. Muốn xóa điều gì khác, hãy viết thư cho chúng tôi."
+  },
+  "contact": {
+    "title": "Liên hệ",
+    "body": "Câu hỏi hoặc yêu cầu về dữ liệu của bạn:"
+  }
+}

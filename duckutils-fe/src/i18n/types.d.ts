@@ -9,6 +9,7 @@ import artifacts from "../../public/locales/vi/artifacts.json";
 import editor from "../../public/locales/vi/editor.json";
 import admin from "../../public/locales/vi/admin.json";
 import settings from "../../public/locales/vi/settings.json";
+import privacy from "../../public/locales/vi/privacy.json";
 
 declare module "i18next" {
   interface CustomTypeOptions {
@@ -25,6 +26,7 @@ declare module "i18next" {
       editor: typeof editor;
       admin: typeof admin;
       settings: typeof settings;
+      privacy: typeof privacy;
     };
   }
 }

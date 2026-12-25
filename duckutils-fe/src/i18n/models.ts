@@ -20,6 +20,7 @@ export type Namespaces = readonly [
   "editor",
   "admin",
   "settings",
+  "privacy",
 ];
 
 export type Translate = TFunction<Namespaces>;

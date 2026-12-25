@@ -1,0 +1,31 @@
+{
+  "title": "Privacy policy",
+  "updated": "Last updated {{date}}",
+  "intro": "This policy explains what DuckAI and the DuckAI Chrome extension do with your data. DuckAI is the web app at duckai.asia; the extension lets DuckAI work in your own browser when you ask it to.",
+  "access": {
+    "title": "What the extension can access",
+    "intro": "The extension only works on a chat of yours, and only while you use DuckAI:",
+    "page": "The text of the pages you let DuckAI read, and the list of your open tabs (titles and addresses).",
+    "screenshots": "Screenshots of a tab, when DuckAI needs to see it.",
+    "actions": "Clicks, typing and opening pages, only when you ask DuckAI to act and you approve it, or after you have chosen Auto mode. In Auto mode DuckAI still stops to ask you when a step looks risky.",
+    "never": "It does not read your browsing in the background, and it does not collect your passwords or history."
+  },
+  "sharing": {
+    "title": "Where the data goes",
+    "body": "What the extension reads is sent to the DuckAI server (api.duckai.asia) and to the AI model provider selected for the chat, so that it can answer you. For Claude models this is Anthropic, reached through our server: the extension never contacts it directly. Nothing is sent anywhere else."
+  },
+  "promises": {
+    "title": "What we do not do",
+    "sold": "We do not sell your data.",
+    "ads": "We do not use your data for advertising.",
+    "remote": "The extension does not download or run code from the internet, and it does not run scripts sent by the AI: all its code is in the extension itself, as published in the Chrome Web Store."
+  },
+  "storage": {
+    "title": "How long it is kept and how to delete it",
+    "body": "What the extension reads is kept only as part of your conversations, with the rest of the chat. Delete a conversation in DuckAI and its data is deleted with it. To have anything else deleted, write to us."
+  },
+  "contact": {
+    "title": "Contact",
+    "body": "Questions or requests about your data:"
+  }
+}

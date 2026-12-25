@@ -366,7 +366,14 @@
     "type": "Duck muốn gõ “{{text}}” vào phần tử {{number}} trên {{title}}",
     "thisPage": "trang này",
     "open": "Duck muốn mở {{url}}",
-    "install": "Cách cài đặt"
+    "install": "Cài tiện ích",
+    "mode": {
+      "title": "Chế độ cấp quyền",
+      "manual": "Thủ công",
+      "manualHint": "DuckAI hỏi trước khi nhấp, nhập hoặc mở một trang.",
+      "auto": "Tự động",
+      "autoHint": "DuckAI tự chạy và dừng lại hỏi khi một bước có vẻ rủi ro."
+    }
   },
   "herdrNotice": {
     "title": "Claude đã sẵn sàng",
