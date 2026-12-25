@@ -47,9 +47,14 @@ else
 fi
 
 # the reverse proxy: host network, so it reaches the services on 127.0.0.1
-if [ ! -f "$CADDYFILE" ]; then
+if [ ! -s "$CADDYFILE" ]; then
   install -d -m 755 "$PROXY_DIR"
-  touch "$CADDYFILE"
+  # Caddy does not start on an empty file, so begin with a valid one; the sites are appended below
+  cat > "$CADDYFILE" <<'EOF'
+:80 {
+	respond "DuckAI" 200
+}
+EOF
   cat > "$PROXY_DIR/docker-compose.yml" <<'EOF'
 services:
   caddy:
@@ -65,7 +70,7 @@ volumes:
   caddy_data:
   caddy_config:
 EOF
-  (cd "$PROXY_DIR" && docker compose up -d)
+  (cd "$PROXY_DIR" && docker compose up -d && docker compose restart caddy)
 fi
 
 install -d -o deploy -g deploy -m 750 "$APP_DIR"
