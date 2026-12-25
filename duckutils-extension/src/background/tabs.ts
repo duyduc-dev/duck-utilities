@@ -39,5 +39,9 @@ export async function defaultTab(senderTabId: number | undefined) {
     const tab = await chrome.tabs.get(stored).catch(() => undefined);
     if (tab && isWebUrl(tab.url || tab.pendingUrl) && !isDuckTab(tab)) return tab;
   }
-  return undefined;
+  // The remembered tab is closed or now shows e.g. another extension's page.
+  const tabs = await chrome.tabs.query({ lastFocusedWindow: true });
+  return tabs
+    .filter((tab) => tab.id !== senderTabId && isWebUrl(tab.url) && !isDuckTab(tab))
+    .sort((a, b) => (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0))[0];
 }

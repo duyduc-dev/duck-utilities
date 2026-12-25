@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>DuckAI: allow this?</title>
+    <style>
+      :root { color-scheme: light dark; font: 13px/1.45 system-ui, sans-serif; }
+      body { margin: 0; padding: 16px; display: flex; flex-direction: column; gap: 10px; height: 100vh; box-sizing: border-box; }
+      h1 { margin: 0; font-size: 15px; }
+      p { margin: 0; overflow-wrap: anywhere; }
+      pre { flex: 1; margin: 0; padding: 10px; overflow: auto; border: 2px solid #18181b; border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 ui-monospace, Menlo, monospace; }
+      .warn[hidden] { display: none; }
+      .warn { padding: 8px 10px; border-radius: 8px; background: #fde047; color: #18181b; }
+      footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+      #left { margin-right: auto; opacity: 0.7; }
+      button { font: 600 13px system-ui, sans-serif; padding: 8px 16px; border-radius: 999px; border: 2px solid #18181b; cursor: pointer; background: #fff; color: #18181b; }
+      #allow { background: #ef4444; color: #fff; }
+      button:disabled { opacity: 0.4; cursor: default; }
+    </style>
+  </head>
+  <body>
+    <h1>DuckAI asks for your approval</h1>
+    <p id="page"></p>
+    <p class="warn" hidden></p>
+    <pre id="code"></pre>
+    <footer>
+      <span id="left"></span>
+      <button id="deny" type="button" autofocus>Deny</button>
+      <button id="allow" type="button" disabled>Allow</button>
+    </footer>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

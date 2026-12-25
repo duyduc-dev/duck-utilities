@@ -2,7 +2,7 @@ import * as actions from "../../lib/actions.ts";
 import type { Reply } from "./types.ts";
 
 const HELP =
-  "Chat with Duck isn't connected yet. For now I understand:\nscreenshot\nlist\nclick 3\ntype 2 hello";
+  "To chat, open DuckAI at duckai.asia in this browser. Here you can type:\nscreenshot\nlist\nclick 3\ntype 2 hello";
 
 async function currentTabId() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });

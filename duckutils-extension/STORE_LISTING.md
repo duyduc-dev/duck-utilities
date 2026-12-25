@@ -1,0 +1,119 @@
+# Chrome Web Store listing
+
+Text to paste into the developer console. Keep it true to the code: check it again before each release.
+
+## Before the first submission
+
+- [ ] Publish a privacy policy at https://duckai.asia/privacy (there is no such page in the web app yet).
+- [ ] Turn the browser feature on in the production web app: its build does not set `VITE_BROWSER_ENABLED=true`, so duckai.asia never talks to the extension and a reviewer cannot test it.
+- [ ] After the first upload, copy the store's extension ID into the web app (`VITE_DUCK_EXTENSION_ID`).
+- [ ] Give the reviewer a test account for https://duckai.asia and the steps under "Test instructions".
+
+## Short description
+
+Lets DuckAI see, read and act on tabs you choose. Asks before clicks and typing, or in Auto mode only before risky steps.
+
+## Detailed description
+
+DuckAI is a chat assistant at https://duckai.asia. This extension lets it help you in your own browser, when you ask it to.
+
+Ask in the chat, for example "open LinkedIn and go to my profile", and DuckAI can:
+
+- list your open tabs, read a page and take a screenshot of it
+- open a page, move to another one and go back
+- find, click, hover, scroll, type, press keys and choose from dropdowns
+
+You stay in control:
+
+- Manual mode (default): DuckAI asks before it clicks, types or opens a page.
+- Auto mode: DuckAI works on its own and asks before steps its rules find risky, such as buttons that send, delete or pay, and password or card fields. The rules look at names and field types, so they can miss a risky step.
+- While it works on a tab you see a banner and a pointer showing what it is doing. Press Stop to end it.
+
+The extension needs a DuckAI account and only takes requests from the DuckAI website.
+
+Chrome shows a "DuckAI started debugging this browser" bar while DuckAI reads or acts on a tab.
+
+## Category
+
+Productivity > Tools
+
+## Single purpose
+
+Let the DuckAI assistant see and operate web pages in the user's browser, on the user's request, with the user in control of what it does.
+
+## Permission justifications
+
+**debugger**
+Reads the page, takes screenshots and sends real mouse clicks and key presses to the tab DuckAI is working on, including a tab in the background. It is attached for one action and then detached, or for a time the request names (at most 5 minutes). Chrome shows its debugging bar meanwhile.
+
+**scripting**
+Draws the banner, pointer and approval dialog on the page, and lists, reads, clicks and types when the debugger cannot attach to the tab.
+
+**sidePanel**
+The side panel opens from the toolbar icon, for running screenshot, list, click and type on the current tab.
+
+**storage**
+Keeps, for the browser session only, the ID of the last web tab, so "this page" means the right tab.
+
+**tabGroups**
+Puts the tabs DuckAI opens into a group named "DuckAI", so the user can tell them apart.
+
+**tabs**
+Reads tab titles and addresses to find the tab the user means, and opens, navigates, activates and closes tabs on request. Only tabs DuckAI opened can be closed.
+
+**Host permission: http://*/* and https://*/***
+The user can ask DuckAI to work on any website, so the sites cannot be listed in advance. Pages are only touched while carrying out a request.
+
+## Remote code
+
+Answer **No, I am not using remote code**. All the code the extension runs is in the package. Upload only the zip from `pnpm zip`, never `dist/`.
+
+## Data usage
+
+What is handled, and only while DuckAI carries out a request from the user's chat:
+
+- page text, names of buttons and fields, and screenshots
+- titles and addresses of the web tabs in the current window
+- the text DuckAI types
+
+It goes from the extension to the DuckAI web page that asked, and from there to the DuckAI server (https://api.duckai.asia) and the AI model that answers the chat. Screenshots are saved with the chat. It is not sold, not used for advertising and not used to judge creditworthiness.
+
+Data types to tick:
+
+- **Website content**: yes
+- **Web history**: yes (tab titles and addresses)
+- **Personally identifiable information**, **Personal communications**, **Financial and payment information**, **Health information**, **Location**: a page the user asks DuckAI to work on can contain any of these, and its text or screenshot is then sent. Tick those you cannot rule out; for a general-purpose page reader that is all of them.
+- **Authentication information**: password fields are not read as page text, but a screenshot can show what is on the page. Tick it.
+- **User activity**: no (no logging of clicks, mouse or keystrokes of the user)
+
+Certify all three:
+
+- [ ] I do not sell or transfer user data to third parties, outside of the approved use cases.
+- [ ] I do not use or transfer user data for purposes unrelated to my item's single purpose.
+- [ ] I do not use or transfer user data to determine creditworthiness or for lending purposes.
+
+## Privacy policy URL
+
+https://duckai.asia/privacy
+
+The page should say what is listed under "Data usage", who receives it (including the AI model provider), how long chats and screenshots are kept, how to delete them, and that use of the data follows the Chrome Web Store User Data Policy, including the Limited Use requirements.
+
+## Test instructions
+
+1. Sign in at https://duckai.asia with the test account: (fill in).
+2. In the chat box choose Manual or Auto, then type: "Open example.com and tell me what it says".
+3. Allow the request. A new tab opens with a DuckAI banner, and the reply describes the page.
+
+## Screenshots (1280x800, PNG, at least 1, at most 5)
+
+- [ ] The chat answering about a page it read
+- [ ] A page with the DuckAI banner and the pointer on a button
+- [ ] The "Allow / Deny" dialog on a page
+- [ ] The Manual / Auto picker in the chat box
+
+Use a test account and sample pages: no real names, messages or addresses.
+
+## Other assets
+
+- Store icon: `public/icons/icon-128.png`
+- Small promo tile 440x280 (optional)
