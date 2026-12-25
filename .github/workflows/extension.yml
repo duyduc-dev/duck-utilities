@@ -1,0 +1,87 @@
+name: Extension
+
+# Push a tag like extension-v0.2.1: build the store zip, attach it to a GitHub release,
+# and, when the Chrome Web Store secrets exist, upload it and submit it for review.
+# The first version of the item has to be uploaded by hand in the developer console.
+on:
+  push:
+    tags:
+      - "extension-v*"
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Upload to the Chrome Web Store and submit for review
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: duckutils-extension
+    env:
+      CWS_EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
+      CWS_CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+      CWS_CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
+      CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.11.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: duckutils-extension/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: The tag matches the manifest version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          manifest_version="$(node -p "require('./package.json').version")"
+          tag_version="${GITHUB_REF_NAME#extension-v}"
+          test "$manifest_version" = "$tag_version" || {
+            echo "Tag is $tag_version but package.json says $manifest_version" >&2
+            exit 1
+          }
+
+      - name: Build the store zip
+        run: pnpm zip
+
+      - name: The zip has no run action
+        run: |
+          zip_file="$(ls duckai-extension-*.zip)"
+          unzip -p "$zip_file" '*.js' | grep -q "replMode" && {
+            echo "The store zip still contains the run action" >&2
+            exit 1
+          } || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: duckai-extension
+          path: duckutils-extension/duckai-extension-*.zip
+
+      - name: Attach the zip to a GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: duckutils-extension/duckai-extension-*.zip
+
+      - name: Upload to the Chrome Web Store and submit for review
+        if: env.CWS_EXTENSION_ID != '' && env.CWS_REFRESH_TOKEN != '' && (startsWith(github.ref, 'refs/tags/') || inputs.publish)
+        run: |
+          npx --yes chrome-webstore-upload-cli@3 upload \
+            --source "$(ls duckai-extension-*.zip)" \
+            --extension-id "$CWS_EXTENSION_ID" \
+            --client-id "$CWS_CLIENT_ID" \
+            --client-secret "$CWS_CLIENT_SECRET" \
+            --refresh-token "$CWS_REFRESH_TOKEN" \
+            --auto-publish
