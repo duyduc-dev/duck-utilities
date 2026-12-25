@@ -22,7 +22,7 @@ export function App() {
     <div className="flex h-full flex-col">
       <header className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
         <Logo className="size-5" />
-        <h1 className="flex-1 text-title font-semibold">DuckUtils</h1>
+        <h1 className="flex-1 text-title font-semibold">DuckAI</h1>
         <button
           type="button"
           aria-label="New chat"

@@ -42,9 +42,9 @@ function loaded(tabId: number) {
   });
 }
 
-const GROUP_TITLE = "Duckutils";
+const GROUP_TITLE = "DuckAI";
 
-// Puts a tab this extension opened into the window's "Duckutils" group (created once, then reused).
+// Puts a tab this extension opened into the window's "DuckAI" group (created once, then reused).
 // Only cosmetic, so a failure is logged and the open still succeeds.
 async function groupTab(tab: chrome.tabs.Tab) {
   try {
@@ -131,7 +131,7 @@ async function answer(request: ExternalRequest, sender: chrome.runtime.MessageSe
   } catch (error) {
     // Send the real message (e.g. Chrome's debugger error), never a generic one.
     const detail = error instanceof Error ? error.message : typeof error === "string" ? error : JSON.stringify(error);
-    console.warn(`DuckUtils ${request?.action} failed:`, error);
+    console.warn(`DuckAI ${request?.action} failed:`, error);
     return { id, ok: false, error: `${request?.action}: ${detail}` };
   }
 }

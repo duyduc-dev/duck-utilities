@@ -30,7 +30,7 @@ export function Composer({ busy, onSend }: ComposerProps) {
         <textarea
           aria-label="Message"
           rows={1}
-          placeholder="Ask DuckUtils…"
+          placeholder="Ask DuckAI…"
           value={text}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={handleKey}

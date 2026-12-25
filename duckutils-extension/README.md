@@ -20,7 +20,7 @@ Request: `{ id, action: "ping"|"tabs"|"open"|"screenshot"|"read"|"list"|"click"|
 
 `open` needs `url` (http(s), at most 2000 characters). It opens it in a new background tab of the current
 window, waits for the load (20 s cap, then answers with what is there), makes it the default target and
-answers `{ id, ok, tab: { id, title, url } }`. The tab goes into a grey tab group titled "Duckutils" (one per window, reused; needs the `tabGroups` permission). Only tabs the extension opened are grouped.
+answers `{ id, ok, tab: { id, title, url } }`. The tab goes into a grey tab group titled "DuckAI" (one per window, reused; needs the `tabGroups` permission). Only tabs the extension opened are grouped.
 
 Permissions: `debugger`, `sidePanel`, `storage`, `tabGroups`, `tabs`. No host permissions. Anything else gets `Only http(s) pages can be opened`.
 

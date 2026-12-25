@@ -1,4 +1,4 @@
-// What DuckUtils can do to a tab. Each action attaches the debugger and detaches when done,
+// What DuckAI can do to a tab. Each action attaches the debugger and detaches when done,
 // so Chrome's "started debugging" banner is only there while something is happening.
 
 import { READ_LIMIT } from "./protocol.ts";
@@ -272,11 +272,11 @@ async function withFallback<T>(name: string, debuggerPath: () => Promise<T>, scr
     return value;
   } catch (error) {
     if (!(error instanceof AttachError)) throw error;
-    console.warn(`DuckUtils ${name}: debugger unavailable (${error.message}); using scripting`);
+    console.warn(`DuckAI ${name}: debugger unavailable (${error.message}); using scripting`);
     try {
       const value = await scriptingPath();
       lastPath = "scripting";
-      console.info(`DuckUtils ${name}: served via scripting`);
+      console.info(`DuckAI ${name}: served via scripting`);
       return value;
     } catch (second) {
       throw new Error(`${error.message}; scripting fallback also failed: ${message(second)}`);
