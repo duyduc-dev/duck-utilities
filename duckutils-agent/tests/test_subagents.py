@@ -52,7 +52,7 @@ class Bound:
         self.team, self.tools = team, tools
 
     async def astream(self, messages):
-        if messages[0].content.startswith("<identity>\nYou are DuckUtils Assistant"):  # the leader; the specialists have their own prompt
+        if messages[0].content.startswith("<identity>\nYou are DuckAI Assistant"):  # the leader; the specialists have their own prompt
             self.team.offered = self.tools
             async for chunk in self.team.leader.astream(messages):
                 yield chunk

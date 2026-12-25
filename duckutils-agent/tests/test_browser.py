@@ -746,7 +746,7 @@ def test_the_install_guide_has_a_default_and_no_invented_store_link(monkeypatch)
     set_flags(monkeypatch, FeatureFlag.BROWSER_TOOLS)
     default = Settings().browser_extension_install_guide
 
-    assert default == "Install the DuckUtils browser extension, then reload this page."
+    assert default == "Install the DuckAI browser extension, then reload this page."
     prompt = run_prompt(monkeypatch, connected=False, settings=Settings())
     assert default in prompt and "chrome.google.com" not in prompt
 

@@ -1,4 +1,4 @@
-"""Alembic environment configuration for DuckUtils Agent."""
+"""Alembic environment configuration for DuckAI Agent."""
 
 import sys
 from logging.config import fileConfig

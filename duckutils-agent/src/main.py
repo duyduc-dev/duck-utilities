@@ -1,4 +1,4 @@
-"""Main entry point for DuckUtils Agent"""
+"""Main entry point for DuckAI Agent"""
 
 import asyncio
 from contextlib import asynccontextmanager
@@ -75,8 +75,8 @@ async def lifespan(app: FastAPI):
 def create_app() -> FastAPI:
     """Create FastAPI application"""
     app = FastAPI(
-        title="DuckUtils Agent",
-        description="Python AI Agent for DuckUtils",
+        title="DuckAI Agent",
+        description="Python AI Agent for DuckAI",
         version="0.1.0",
         lifespan=lifespan,
     )

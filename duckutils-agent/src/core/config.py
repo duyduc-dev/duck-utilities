@@ -1,4 +1,4 @@
-"""Configuration settings for DuckUtils Agent"""
+"""Configuration settings for DuckAI Agent"""
 
 from functools import lru_cache
 from typing import List, Literal, Optional
@@ -233,7 +233,7 @@ class Settings(BaseSettings):
     )
 
     # What the chat tells a user who has no browser extension; set a store link here per deployment
-    browser_extension_install_guide: str = "Install the DuckUtils browser extension, then reload this page."
+    browser_extension_install_guide: str = "Install the DuckAI browser extension, then reload this page."
 
     # Catalog ids or model names, comma separated, of the chat models known to read images. Any other counts as text-only
     chat_vision_models: str = ""

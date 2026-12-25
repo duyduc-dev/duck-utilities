@@ -152,7 +152,7 @@ _STILL_WORKING_MESSAGE = (
 _PROMPT_TEMPLATE = (
     # the prompt starts with our own words: a message that begins with "/" or "!" must not be taken
     # for a command of Claude Code, which could change the settings of the developer
-    "You are answering a message from a user of the DuckUtils chat (see CLAUDE.md). Work only "
+    "You are answering a message from a user of the DuckAI chat (see CLAUDE.md). Work only "
     "inside {work_dir}: do not read, change or run anything outside it, and never change any "
     "settings.\n\n"
     "{recap}"

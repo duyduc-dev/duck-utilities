@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# DuckUtils agent. Build context: duckutils-agent/ (CI builds it and pushes it to GHCR).
+# DuckAI agent. Build context: duckutils-agent/ (CI builds it and pushes it to GHCR).
 #
 #   docker build -t duckutils-agent .
 #   docker build --build-arg WITH_LAYOUT_MODEL=true -t duckutils-agent .   # bakes in the ~130 MB model

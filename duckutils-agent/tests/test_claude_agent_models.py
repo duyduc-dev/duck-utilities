@@ -405,7 +405,7 @@ def agent_prompt(settings=None, memory=None, flag_on=True) -> str:
 def test_the_agent_gets_the_persona_of_the_chat_with_the_names_of_its_tools():
     prompt = agent_prompt(Settings(chat_tools="calculator,current_time,web_search,fetch_url"))
 
-    assert "You are DuckUtils Assistant" in prompt
+    assert "You are DuckAI Assistant" in prompt
     assert "mcp__duck__fetch_url" in prompt
     assert "mcp__duck__calculator" in prompt
     assert "mcp__duck__current_time" in prompt

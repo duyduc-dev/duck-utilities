@@ -235,7 +235,7 @@ def test_an_empty_title_falls_back_to_the_reasoning_if_shown():
 
 
 def test_the_system_prompt_sets_the_identity_and_leads_the_request():
-    assert "DuckUtils Assistant" in SYSTEM_PROMPT
+    assert "DuckAI Assistant" in SYSTEM_PROMPT
     assert "I don't share details about the underlying model" in SYSTEM_PROMPT
     # the rule is about the assistant itself: other AI products can be discussed
     assert "applies only to questions about YOU" in SYSTEM_PROMPT

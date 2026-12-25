@@ -1,4 +1,4 @@
-# DuckUtils Agent
+# DuckAI Agent
 
 FastAPI + LangGraph multi-agent service with PostgreSQL memory and free-claude-code integration.
 
