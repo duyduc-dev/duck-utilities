@@ -18,7 +18,7 @@ const Layout = ({ children }: PropsWithChildren) => {
           <div className="flex items-center gap-2">
             <SidebarTrigger className="-ml-1" data-tour="sidebarToggle" />
             <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-5" />
-            <span className="font-semibold">DuckUtils</span>
+            <span className="font-semibold">DuckAI</span>
           </div>
           <ThemeToggle />
         </header>

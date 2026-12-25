@@ -240,7 +240,7 @@
   "import": {
     "open": "Import from Claude",
     "title": "Import chats from Claude",
-    "intro": "Bring your claude.ai chats into DuckUtils.",
+    "intro": "Bring your claude.ai chats into DuckAI.",
     "step1": "In claude.ai, open Settings > Privacy > Export data.",
     "step2": "The download is a list of several ZIP files. Your chats are in conversations-000.zip, and in further parts if there are any.",
     "step3": "Choose those ZIP files, or conversations.json.",
@@ -363,7 +363,7 @@
     "week": "You have reached your weekly limit."
   },
   "browser": {
-    "hint": "Duck can use your own browser for screenshots and pages once the DuckUtils extension is installed.",
+    "hint": "Duck can use your own browser for screenshots and pages once the DuckAI extension is installed.",
     "hintClose": "Close this hint",
     "waiting": "Waiting for your answer…",
     "allow": "Allow",
@@ -381,7 +381,7 @@
     "tools": "It works in its own workspace and can use the chat's tools: search, files and artifacts.",
     "finish": "Its answer appears when it finishes, not word by word.",
     "confirm": "Got it",
-    "appName": "DuckUtils",
+    "appName": "DuckAI",
     "claudeName": "Claude",
     "tour": {
       "title": "Choose Claude here",

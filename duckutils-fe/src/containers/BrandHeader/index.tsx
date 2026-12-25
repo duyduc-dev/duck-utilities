@@ -10,7 +10,7 @@ export function BrandHeader() {
           <div className="flex aspect-square size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
             <Logo className="size-6" />
           </div>
-          <span className="truncate font-medium">DuckUtils</span>
+          <span className="truncate font-medium">DuckAI</span>
         </div>
       </SidebarMenuItem>
     </SidebarMenu>

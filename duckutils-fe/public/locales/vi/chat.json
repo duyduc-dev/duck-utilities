@@ -239,7 +239,7 @@
   "import": {
     "open": "Nhập từ Claude",
     "title": "Nhập đoạn chat từ Claude",
-    "intro": "Đưa các đoạn chat trên claude.ai sang DuckUtils.",
+    "intro": "Đưa các đoạn chat trên claude.ai sang DuckAI.",
     "step1": "Trên claude.ai, mở Settings > Privacy > Export data.",
     "step2": "Bản tải về là danh sách gồm nhiều tệp ZIP. Các đoạn chat nằm trong conversations-000.zip, và các phần tiếp theo nếu có.",
     "step3": "Chọn các tệp ZIP đó, hoặc conversations.json.",
@@ -357,7 +357,7 @@
     "week": "Bạn đã dùng hết hạn mức tuần."
   },
   "browser": {
-    "hint": "Duck có thể dùng trình duyệt của bạn để chụp màn hình và đọc trang khi đã cài tiện ích DuckUtils.",
+    "hint": "Duck có thể dùng trình duyệt của bạn để chụp màn hình và đọc trang khi đã cài tiện ích DuckAI.",
     "hintClose": "Đóng gợi ý này",
     "waiting": "Đang chờ bạn trả lời…",
     "allow": "Cho phép",
@@ -375,7 +375,7 @@
     "tools": "Claude làm việc trong không gian riêng và có thể dùng các công cụ của cuộc trò chuyện: tìm kiếm, tệp và tài liệu.",
     "finish": "Câu trả lời hiện ra khi Claude làm xong, không hiện từng chữ.",
     "confirm": "Đã hiểu",
-    "appName": "DuckUtils",
+    "appName": "DuckAI",
     "claudeName": "Claude",
     "tour": {
       "title": "Chọn Claude ở đây",

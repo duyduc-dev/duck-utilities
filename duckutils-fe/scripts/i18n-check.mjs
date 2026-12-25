@@ -91,7 +91,7 @@ const SKIP_CALLS = new Set([
 ]);
 // written the same in every language (names, a formula), or not shown at all (keys, HTTP headers)
 const ALLOWED = new Set([
-  ...["DuckUtils", "Google", "PDF", "Word", "Markdown (.md)", "E = mc^2"],
+  ...["DuckAI", "Google", "PDF", "Word", "Markdown (.md)", "E = mc^2"],
   ...["Enter", "Escape", "Tab", "Files", "Authorization", "Bearer", "Bearer x"],
 ]);
 // reads as a sentence or a capitalised word, not as an identifier, class list or address

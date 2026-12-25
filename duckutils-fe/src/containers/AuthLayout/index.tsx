@@ -8,7 +8,7 @@ const AuthLayout = ({ children }: PropsWithChildren) => (
     <header className="flex h-14 shrink-0 items-center justify-between border-b px-4">
       <span className="flex items-center gap-2 text-sm font-semibold">
         <Logo className="size-6" />
-        DuckUtils
+        DuckAI
       </span>
       <div className="flex items-center gap-1">
         <LanguageMenu />
