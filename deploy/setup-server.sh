@@ -1,12 +1,72 @@
 #!/usr/bin/env bash
-# One-time (and safe to re-run) server setup, as root:  GOOGLE_CLIENT_ID=... bash setup-server.sh
-#  1. /opt/duckutils owned by the deploy user, with a .env of generated secrets (never overwritten)
-#  2. the three Caddy sites in /opt/proxy/Caddyfile, once their DNS records exist
+# One-time (and safe to re-run) server setup for a blank Ubuntu server, as root:
+#   DEPLOY_PUBKEY="ssh-ed25519 AAAA... ci" GOOGLE_CLIENT_ID=... bash setup-server.sh
+#  1. Docker, 2 GB of swap, and firewall ports 80/443 (the SSH port is left as it is)
+#  2. the `deploy` user (in the docker group), with DEPLOY_PUBKEY allowed to log in
+#  3. /opt/duckutils owned by the deploy user, with a .env of generated secrets (never overwritten)
+#  4. a Caddy container in /opt/proxy, with the three DuckUtils sites once their DNS records exist
 set -euo pipefail
 
 APP_DIR=/opt/duckutils
-CADDYFILE=/opt/proxy/Caddyfile
-DOMAINS=(duckutils.wcvmjs.com duckutils-api.wcvmjs.com duckutils-fcc.wcvmjs.com)
+PROXY_DIR=/opt/proxy
+CADDYFILE=$PROXY_DIR/Caddyfile
+DOMAINS=(duckai.asia api.duckai.asia fcc.duckai.asia)
+
+if ! command -v docker >/dev/null; then
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq docker.io docker-compose-v2 curl openssl
+  systemctl enable --now docker
+fi
+
+if ! swapon --show | grep -q .; then
+  fallocate -l 2G /swapfile
+  chmod 600 /swapfile
+  mkswap /swapfile >/dev/null
+  swapon /swapfile
+  echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  echo "created a 2 GB swap file"
+fi
+
+if command -v ufw >/dev/null && ufw status | grep -q 'Status: active'; then
+  ufw allow 80/tcp >/dev/null
+  ufw allow 443/tcp >/dev/null
+fi
+
+if ! id deploy >/dev/null 2>&1; then
+  useradd --create-home --shell /bin/bash deploy
+fi
+usermod -aG docker deploy
+if [ -n "${DEPLOY_PUBKEY:-}" ]; then
+  install -d -o deploy -g deploy -m 700 /home/deploy/.ssh
+  touch /home/deploy/.ssh/authorized_keys
+  grep -qxF "$DEPLOY_PUBKEY" /home/deploy/.ssh/authorized_keys || echo "$DEPLOY_PUBKEY" >> /home/deploy/.ssh/authorized_keys
+  chown deploy:deploy /home/deploy/.ssh/authorized_keys
+  chmod 600 /home/deploy/.ssh/authorized_keys
+else
+  echo "DEPLOY_PUBKEY is not set: add the CI public key to /home/deploy/.ssh/authorized_keys yourself"
+fi
+
+# the reverse proxy: host network, so it reaches the services on 127.0.0.1
+if [ ! -f "$CADDYFILE" ]; then
+  install -d -m 755 "$PROXY_DIR"
+  touch "$CADDYFILE"
+  cat > "$PROXY_DIR/docker-compose.yml" <<'EOF'
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: proxy-caddy
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+      - caddy_data:/data
+      - caddy_config:/config
+volumes:
+  caddy_data:
+  caddy_config:
+EOF
+  (cd "$PROXY_DIR" && docker compose up -d)
+fi
 
 install -d -o deploy -g deploy -m 750 "$APP_DIR"
 
@@ -51,12 +111,12 @@ cp "$CADDYFILE" "$CADDYFILE.bak.$(date +%Y%m%d%H%M%S)"
 cat >> "$CADDYFILE" <<'EOF'
 
 # >>> duckutils (managed by deploy/setup-server.sh)
-duckutils.wcvmjs.com {
+duckai.asia {
 	encode zstd gzip
 	reverse_proxy 127.0.0.1:3100
 }
 
-duckutils-api.wcvmjs.com {
+api.duckai.asia {
 	request_body {
 		max_size 60MB
 	}
@@ -66,12 +126,26 @@ duckutils-api.wcvmjs.com {
 	}
 }
 
-duckutils-fcc.wcvmjs.com {
+fcc.duckai.asia {
 	reverse_proxy 127.0.0.1:8182 {
 		flush_interval -1
 	}
 }
 # <<< duckutils
+
+# >>> duckutils old domains (managed by deploy/setup-server.sh)
+duckutils.wcvmjs.com {
+	redir https://duckai.asia{uri} 308
+}
+
+duckutils-api.wcvmjs.com {
+	redir https://api.duckai.asia{uri} 308
+}
+
+duckutils-fcc.wcvmjs.com {
+	redir https://fcc.duckai.asia{uri} 308
+}
+# <<< duckutils old domains
 EOF
 
 if docker exec proxy-caddy caddy validate --config /etc/caddy/Caddyfile >/dev/null 2>&1; then

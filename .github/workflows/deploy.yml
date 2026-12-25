@@ -91,7 +91,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
           # Public values only: the frontend bundle ships them to every browser.
           build-args: |
-            ${{ matrix.service == 'fe' && format('VITE_API_URL={0}', vars.VITE_API_URL || 'https://duckutils-api.wcvmjs.com/api') || '' }}
+            ${{ matrix.service == 'fe' && format('VITE_API_URL={0}', vars.VITE_API_URL || 'https://api.duckai.asia/api') || '' }}
             ${{ matrix.service == 'fe' && format('VITE_GOOGLE_CLIENT_ID={0}', vars.VITE_GOOGLE_CLIENT_ID) || '' }}
 
   deploy:
@@ -149,7 +149,7 @@ jobs:
 
       - name: Check the site
         run: |
-          for url in https://duckutils.wcvmjs.com/ https://duckutils-api.wcvmjs.com/actuator/health; do
+          for url in https://duckai.asia/ https://api.duckai.asia/actuator/health; do
             for i in 1 2 3 4 5 6; do
               code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$url" || true)
               echo "$url -> $code"

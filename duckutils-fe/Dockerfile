@@ -16,13 +16,13 @@ COPY . .
 # Vite reads these while building; they end up inside the JavaScript bundle (public values only).
 ARG VITE_API_URL
 ARG VITE_GOOGLE_CLIENT_ID
-ARG VITE_APP_TITLE=DuckUtils
+ARG VITE_APP_TITLE=DuckAI
 ENV VITE_API_URL=${VITE_API_URL} \
     VITE_GOOGLE_CLIENT_ID=${VITE_GOOGLE_CLIENT_ID} \
     VITE_APP_TITLE=${VITE_APP_TITLE}
 
 # An empty API URL would make the app call its own origin, so refuse to build without one.
-RUN test -n "$VITE_API_URL" || { echo "VITE_API_URL build arg is required (e.g. https://duckutils-api.wcvmjs.com/api)" >&2; exit 1; }
+RUN test -n "$VITE_API_URL" || { echo "VITE_API_URL build arg is required (e.g. https://api.duckai.asia/api)" >&2; exit 1; }
 RUN pnpm build
 
 # ---- runtime -----------------------------------------------------------------
