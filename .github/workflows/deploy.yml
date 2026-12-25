@@ -93,6 +93,7 @@ jobs:
           build-args: |
             ${{ matrix.service == 'fe' && format('VITE_API_URL={0}', vars.VITE_API_URL || 'https://api.duckai.asia/api') || '' }}
             ${{ matrix.service == 'fe' && format('VITE_GOOGLE_CLIENT_ID={0}', vars.VITE_GOOGLE_CLIENT_ID) || '' }}
+            ${{ matrix.service == 'fe' && format('VITE_BROWSER_ENABLED={0}', vars.VITE_BROWSER_ENABLED || 'true') || '' }}
 
   deploy:
     needs: [changes, build]
