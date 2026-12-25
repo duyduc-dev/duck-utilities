@@ -1,4 +1,4 @@
-# DuckUtils - Monorepo for Everyday Utilities
+# DuckAI - Monorepo for Everyday Utilities
 
 A monorepo containing three services for building everyday utility applications:
 
