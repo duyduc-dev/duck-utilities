@@ -56,9 +56,11 @@ _TOOL_NAME = "claude_agent"
 #   + --setting-sources project,local: the same (18k, 37k), so it is left out
 # --tools Read: the agent needs no shell or editor (the tools of the chat come from the MCP server)
 # ENABLE_TOOL_SEARCH=false: the MCP tools are in the context from the start: no ToolSearch call
+# --no-chrome: no "Claude in Chrome" tools, the browser is the user's, through the Duck extension
 _CLAUDE_FLAGS = [
     "--tools",
     "Read",
+    "--no-chrome",
     "--disable-slash-commands",
     "--exclude-dynamic-system-prompt-sections",
 ]
@@ -197,6 +199,10 @@ _CLAUDE_MD_ANSWERING = """
   the answer, and do not call a tool only to hand it over.
 - The tools of the chat are the tools of the MCP server "{server}" (named mcp__{server}__<tool>).
   They are already allowed: use them whenever the persona above says a tool fits.
+- The user's browser is controlled only with the tools mcp__{server}__browser_* (the Duck
+  extension), and only when the persona above lists them. When it does not list them, the extension
+  is not connected: say so, and do not try another way. Never use any other browser tool, such as
+  "Claude in Chrome" (mcp__claude-in-chrome__*), and never ask which browser to use.
 - Files the user attaches are saved in the folder "attachments" next to this file, and the message
   lists them. Read them with your Read tool (it reads images and PDFs too). The user sees only your
   final message, not the files you read.

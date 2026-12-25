@@ -16,6 +16,10 @@ from src.api.router import api_router
 from src.api.routes import conversations
 from src.core.config import Settings
 from src.core.feature_flags import FeatureFlag
+from src.llm.catalog import ModelCatalog
+from src.llm.claude_agent_models import CLAUDE_AGENT_MODELS
+from src.llm.fcc_admin import FccAdminClient
+from src.services.chat.chat_tools import ChatRunContext, ChatToolBuilder
 from src.services.chat.browser_requests import BrowserError, BrowserRequests, BrowserSession
 from src.services.file_content_service import FileContentService
 from src.tools.browser.chat_browser import (
@@ -790,3 +794,56 @@ def test_every_browser_call_is_logged_with_its_error_and_no_page_text(capsys):
     assert calls[1]["error"] == "Error: blocked by the extension."
     assert "elapsed_ms" in calls[1]
     assert "SECRET PAGE" not in str(calls)
+
+
+def real_catalog(monkeypatch):
+    """The catalog the app builds, offering every model (all the model keys are set)."""
+    keys = {"MODEL_SONNET", "MODEL_FABLE", "MODEL_OPUS", "MODEL_HAIKU"}
+
+    async def all_keys(self):
+        return keys
+
+    monkeypatch.setattr(FccAdminClient, "set_model_keys", all_keys)
+
+    return ModelCatalog.from_settings()
+
+
+def test_every_model_of_the_catalog_gets_the_browser_tools_when_the_extension_is_connected(
+    monkeypatch,
+):
+    set_flags(monkeypatch, FeatureFlag.BROWSER_TOOLS)
+    catalog = real_catalog(monkeypatch)
+    model_ids = [model.id for model in asyncio.run(catalog.models())]
+    assert len(model_ids) == 4  # noqa: PLR2004 (Duck Mini, Duck, Duck Pro, Duck Max)
+
+    for model_id in model_ids:
+        model = FakeModel(AIMessageChunk(content="ok"))
+        service = make_service(monkeypatch, model, settings=Settings(chat_tools=ALL))
+        service.llm.catalog = catalog
+        body = payload(True) | {"model_id": model_id}
+
+        asyncio.run(drive(service, body, lambda data: {"ok": True}))
+
+        assert sorted(model.tools) == sorted(ALL.split(",")), model_id
+        assert "<browser_tools>" in str(model.seen[0].content), model_id
+
+
+def test_the_tools_of_the_claude_agent_route_have_the_browser_tools_too(monkeypatch):
+    set_flags(monkeypatch, FeatureFlag.BROWSER_TOOLS)
+    settings = Settings(chat_tools=ALL)
+
+    for model in CLAUDE_AGENT_MODELS:
+        # the same context the Claude route builds in reply_service: no `can_call_tools` given
+        built = ChatToolBuilder(settings, settings.chat_tool_names).build(
+            ChatRunContext(
+                config={},
+                step_id="s",
+                turns=[{"role": "user", "content": "hi"}],
+                run_id="run-1",
+                user_id="alice",
+                browser=BrowserRequests(),
+                browser_on=True,
+            )
+        )
+
+        assert sorted(tool.name for tool in built.tools) == sorted(ALL.split(",")), model.id

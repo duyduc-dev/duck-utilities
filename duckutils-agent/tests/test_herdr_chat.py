@@ -368,12 +368,14 @@ def test_a_new_conversation_starts_one_agent_and_reads_the_reply_from_the_transc
     assert "--strict-mcp-config" in command
     assert f"--mcp-config {tmp_path / 'work' / CONVERSATION / '.mcp.json'} " in command
     assert "--allowedTools mcp__duck" in command
+    # "Claude in Chrome" is off: the browser is the user's, through the Duck extension
+    assert "--no-chrome" in command
     # the options that cut the tokens of a turn: for this Claude only
     assert command.startswith("ENABLE_TOOL_SEARCH=false ")
     assert "ENABLE_TOOL_SEARCH=false " in command
     assert "FILE_MENTIONS=1 claude --model sonnet " in command
     assert command.endswith(
-        "--tools Read --disable-slash-commands --exclude-dynamic-system-prompt-sections"
+        "--tools Read --no-chrome --disable-slash-commands --exclude-dynamic-system-prompt-sections"
     )
     assert herdr.commands("agent", "rename")[0][3] == AGENT
     assert herdr.agent_names() == [AGENT]
@@ -1076,6 +1078,8 @@ def test_the_persona_and_the_tool_settings_are_files_in_the_work_folder(herdr, t
     claude_md = (work_dir / "CLAUDE.md").read_text()
     assert claude_md.startswith("You are Duck. Call me Captain.")
     assert "mcp__duck__ask_user" in claude_md
+    assert "mcp__duck__browser_*" in claude_md
+    assert "Never use any other browser tool" in claude_md
     mcp = json.loads((work_dir / ".mcp.json").read_text())["mcpServers"]["duck"]
     assert mcp["type"] == "http"
     assert mcp["url"] == "http://localhost:8002/mcp"
