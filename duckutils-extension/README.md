@@ -58,7 +58,7 @@ While it works on a tab, the page shows a banner (**Open chat**, **Stop**), wate
 
 ### Permission mode
 
-The web app sends `auto` with each request. Off (Manual): the web app asks about `click`, `type` and `open`, and the extension asks about `navigate`, `back`, `press`, `select` and `close`. On (Auto): only risky steps ask (`src/lib/risk.ts`): buttons that send, delete, pay or change an account, unnamed or form-sending buttons, password and card fields, typed new lines, Enter or Space outside a search box, and very long addresses. `run` always asks (unpacked and dev builds only).
+The web app sends `auto` with each request. The web app's default is Auto; a request without `auto` is treated as Manual. Off (Manual): the web app asks about `click`, `type` and `open`, and the extension asks about `navigate`, `back`, `press`, `select` and `close`. On (Auto): only risky steps ask (`src/lib/risk.ts`): buttons that send, delete, pay or change an account, unnamed or form-sending buttons, password and card fields, typed new lines, Enter or Space outside a search box, and very long addresses. `run` always asks (unpacked and dev builds only).
 
 ## Release
 

@@ -7,11 +7,11 @@ interface BrowserModeState {
   setMode: (mode: BrowserMode) => void;
 }
 
-/** What the user chose for the browser; read outside React too, when a request arrives. */
+/** What the user chose for the browser, Auto until they pick; read outside React too, when a request arrives. */
 export const useBrowserMode = create<BrowserModeState>()(
   persist(
     (set) => ({
-      mode: BrowserMode.Manual,
+      mode: BrowserMode.Auto,
       setMode: (mode) => set({ mode }),
     }),
     { name: "duckutils-browser-mode" },

@@ -11,7 +11,7 @@ Text to paste into the developer console. Keep it true to the code: check it aga
 
 ## Short description
 
-Lets DuckAI see, read and act on tabs you choose. Asks before clicks and typing, or in Auto mode only before risky steps.
+Lets DuckAI see, read and act on your tabs. Works on its own and asks before risky steps; Manual mode asks before clicks and typing.
 
 ## Detailed description
 
@@ -25,8 +25,8 @@ Ask in the chat, for example "open LinkedIn and go to my profile", and DuckAI ca
 
 You stay in control:
 
-- Manual mode (default): DuckAI asks before it clicks, types or opens a page.
-- Auto mode: DuckAI works on its own and asks before steps its rules find risky, such as buttons that send, delete or pay, and password or card fields. The rules look at names and field types, so they can miss a risky step.
+- Auto mode (default): DuckAI works on its own, clicking, typing and opening pages without asking, and asks before steps its rules find risky, such as buttons that send, delete or pay, and password or card fields. The rules look at names and field types, so they can miss a risky step.
+- Manual mode: DuckAI asks before every click, typing or page open.
 - While it works on a tab you see a banner and a pointer showing what it is doing. Press Stop to end it.
 
 The extension needs a DuckAI account and only takes requests from the DuckAI website.
@@ -101,8 +101,8 @@ The page should say what is listed under "Data usage", who receives it (includin
 ## Test instructions
 
 1. Sign in at https://duckai.asia with the test account: (fill in).
-2. In the chat box choose Manual or Auto, then type: "Open example.com and tell me what it says".
-3. Allow the request. A new tab opens with a DuckAI banner, and the reply describes the page.
+2. Leave the mode next to the message box on Auto (the default) and type: "Open example.com and tell me what it says". A new tab opens with a DuckAI banner, without asking, and the reply describes the page.
+3. To see an approval, choose Manual and send the same message: the chat asks before the page is opened. Press Allow.
 
 ## Screenshots (1280x800, PNG, at least 1, at most 5)
 
