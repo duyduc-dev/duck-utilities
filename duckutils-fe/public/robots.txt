@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Allow: /privacy
+Disallow: /admin
+Disallow: /artifacts
+Disallow: /chat
+Disallow: /tools
+
+Sitemap: https://duckai.asia/sitemap.xml

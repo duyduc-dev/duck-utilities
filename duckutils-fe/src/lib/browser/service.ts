@@ -1,4 +1,4 @@
-import { EXTENSION_ID, isBrowserEnabled, PING_TIMEOUT_MS, REQUEST_TIMEOUT_MS } from "./constants.ts"; // with the extension: the tests run this file in Node
+import { EXTENSION_IDS, isBrowserEnabled, PING_TIMEOUT_MS, REQUEST_TIMEOUT_MS } from "./constants.ts"; // with the extension: the tests run this file in Node
 import type { BrowserRequest, BrowserResult } from "./models";
 
 interface ChromeRuntime {
@@ -18,46 +18,73 @@ const NO_EXTENSION = "The Duck extension is not available."; // i18n-ignore
 
 const failed = (id: string, error: string): BrowserResult => ({ id, ok: false, error });
 
-/**
- * Hands one request to the extension and waits for its answer. It never throws: a missing extension, a
- * timeout or a runtime error come back as `{ ok: false, error }`.
- */
-export function askExtension(
-  request: BrowserRequest,
-  timeoutMs = REQUEST_TIMEOUT_MS,
-): Promise<BrowserResult> {
+/** An answer from an id, or nothing: no extension is installed under it. */
+type Attempt = { result: BrowserResult } | { missing: true };
+
+/** The id that answered last: tried first from then on, so a request is not sent to the wrong one first. */
+let answeringId: string | undefined;
+
+/** Sends the request to one id. It is `missing` only when the id has no extension; a timeout is an answer. */
+function sendTo(extensionId: string, request: BrowserRequest, timeoutMs: number): Promise<Attempt> {
   return new Promise((resolve) => {
     const chromeRuntime = runtime();
     if (typeof chromeRuntime?.sendMessage !== "function") {
-      resolve(failed(request.id, NO_EXTENSION));
+      resolve({ result: failed(request.id, NO_EXTENSION) });
       return;
     }
 
     const timer = setTimeout(
       // i18n-ignore
-      () => resolve(failed(request.id, "The browser did not answer in time.")),
+      () => resolve({ result: failed(request.id, "The browser did not answer in time.") }),
       timeoutMs,
     );
-    const settle = (result: BrowserResult) => {
+    const settle = (attempt: Attempt) => {
       clearTimeout(timer);
-      resolve(result);
+      resolve(attempt);
     };
 
     try {
-      chromeRuntime.sendMessage(EXTENSION_ID, request, (response) => {
+      chromeRuntime.sendMessage(extensionId, request, (response) => {
         const problem = runtime()?.lastError?.message;
         if (problem) {
-          settle(failed(request.id, problem));
+          // "Receiving end does not exist": nothing is installed under this id
+          settle({ missing: true });
         } else if (typeof response === "object" && response !== null && "ok" in response) {
-          settle({ ...(response as BrowserResult), id: request.id });
+          settle({ result: { ...(response as BrowserResult), id: request.id } });
         } else {
-          settle(failed(request.id, "The extension sent no answer.")); // i18n-ignore
+          settle({ result: failed(request.id, "The extension sent no answer.") }); // i18n-ignore
         }
       });
     } catch (error) {
-      settle(failed(request.id, error instanceof Error ? error.message : NO_EXTENSION));
+      settle({ result: failed(request.id, error instanceof Error ? error.message : NO_EXTENSION) });
     }
   });
+}
+
+/**
+ * Hands one request to the extension and waits for its answer. The ids are tried in turn, the one that
+ * answered last first, and only an id with no extension passes the request on to the next: a slow answer
+ * does not, or a click could be done twice. It never throws: a missing extension, a timeout or a runtime
+ * error come back as `{ ok: false, error }`.
+ */
+export async function askExtension(
+  request: BrowserRequest,
+  timeoutMs = REQUEST_TIMEOUT_MS,
+): Promise<BrowserResult> {
+  const ids = answeringId
+    ? [answeringId, ...EXTENSION_IDS.filter((id) => id !== answeringId)]
+    : EXTENSION_IDS;
+
+  for (const extensionId of ids) {
+    const attempt = await sendTo(extensionId, request, timeoutMs);
+    if ("result" in attempt) {
+      answeringId = extensionId;
+      return attempt.result;
+    }
+  }
+
+  answeringId = undefined;
+  return failed(request.id, "The extension is not installed."); // i18n-ignore
 }
 
 let pings = 0;

@@ -5,7 +5,7 @@ interface ImportMetaEnv {
   readonly VITE_BROWSER_ENABLED?: string;
   /** Where "How to install" leads for the browser extension; the button is hidden when empty. */
   readonly VITE_EXTENSION_INSTALL_URL?: string;
-  /** Id of the Duck browser extension, when it is not the published one. */
+  /** Id of the DuckAI browser extension, tried before the store's and the development one. */
   readonly VITE_DUCK_EXTENSION_ID?: string;
 }
 

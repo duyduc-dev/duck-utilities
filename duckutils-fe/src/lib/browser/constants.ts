@@ -1,6 +1,20 @@
-/** The Duck extension; the id is fixed by the key in its manifest. */
-export const EXTENSION_ID: string =
-  import.meta.env?.VITE_DUCK_EXTENSION_ID || "klggplicefmehhpbaclogmkejbhompjb";
+/** The extension as the Chrome Web Store published it. */
+const STORE_EXTENSION_ID = "fmpphmckdpfcaiomopjdollfbfcedcep";
+
+/** The extension loaded unpacked, for development; the id is fixed by the key in its manifest. */
+const DEV_EXTENSION_ID = "klggplicefmehhpbaclogmkejbhompjb";
+
+/**
+ * The ids the extension may have, in the order they are tried: the build's override if set, then the
+ * store's, then the development one. Whichever is installed answers.
+ */
+export const EXTENSION_IDS: readonly string[] = [
+  ...new Set(
+    [import.meta.env?.VITE_DUCK_EXTENSION_ID?.trim(), STORE_EXTENSION_ID, DEV_EXTENSION_ID].filter(
+      (id): id is string => !!id,
+    ),
+  ),
+];
 
 /**
  * Whether the browser feature is on. "true" or "false" in the build decides; with nothing set (an empty
@@ -24,12 +38,9 @@ export const EXTENSION_INSTALL_URL: string = import.meta.env?.VITE_EXTENSION_INS
 /** How long the page of the controlled tab is asked before the question is asked again. */
 export const CONFIRM_SECONDS = 25;
 
-/**
- * Where the extension is installed from.
- * TODO: this is a placeholder with the extension's id; replace it with the real listing once it is published.
- */
+/** Where the extension is installed from. */
 export const EXTENSION_STORE_URL =
-  "https://chromewebstore.google.com/detail/klggplicefmehhpbaclogmkejbhompjb";
+  "https://chromewebstore.google.com/detail/fmpphmckdpfcaiomopjdollfbfcedcep";
 
 /** Where the closed hint is remembered. */
 export const BROWSER_HINT_KEY = "duckutils.browser.hintClosed";
