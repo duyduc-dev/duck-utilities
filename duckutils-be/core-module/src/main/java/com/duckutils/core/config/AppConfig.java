@@ -41,6 +41,13 @@ public class AppConfig {
 
     @Data
     public static class CorsConfig {
-        private List<String> allowedOrigins = List.of("http://localhost:5173", "http://localhost:3000");
+        // the web app in development, then the desktop app (Tauri): dev, release on macOS/Linux, release on Windows
+        private List<String> allowedOrigins = List.of(
+                "http://localhost:5173",
+                "http://localhost:3000",
+                "http://localhost:1420",
+                "tauri://localhost",
+                "http://tauri.localhost"
+        );
     }
 }

@@ -253,6 +253,58 @@ class SseSecurityTest {
         verifyNoInteractions(adminServerFacade);
     }
 
+    /** The web app and the desktop app (Tauri), in development and in a release. */
+    private static final List<String> APP_ORIGINS = List.of(
+            "http://localhost:5173",
+            "http://localhost:3000",
+            "http://localhost:1420",
+            "tauri://localhost",
+            "http://tauri.localhost");
+
+    private HttpResponse<String> preflight(String path, String origin) throws Exception {
+        HttpRequest request = HttpRequest
+                .newBuilder(URI.create("http://localhost:" + port + path))
+                .header("Origin", origin)
+                .header("Access-Control-Request-Method", "POST")
+                .header("Access-Control-Request-Headers", "authorization,content-type")
+                .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
+                .build();
+        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
+    void theWebAppAndTheDesktopAppPassTheCorsPreflightOfLoginAndTheChatStream() throws Exception {
+        // the login and the SSE chat endpoint are answered by the same security filter and the same configuration
+        for (String origin : APP_ORIGINS) {
+            for (String path : List.of("/api/auth/login", "/api/v1/conversations/" + UUID.randomUUID() + "/messages")) {
+                HttpResponse<String> response = preflight(path, origin);
+
+                assertThat(response.statusCode()).as("%s %s", origin, path).isEqualTo(200);
+                assertThat(response.headers().firstValue("Access-Control-Allow-Origin")).as(origin).contains(origin);
+                assertThat(response.headers().firstValue("Access-Control-Allow-Credentials")).contains("true");
+            }
+        }
+    }
+
+    @Test
+    void anotherOriginIsRefusedByTheCorsPreflight() throws Exception {
+        for (String origin : List.of("https://evil.example", "tauri://evil", "http://tauri.localhost.evil.example")) {
+            assertThat(preflight("/api/auth/login", origin).statusCode()).as(origin).isEqualTo(403);
+        }
+    }
+
+    @Test
+    void applicationYmlAllowsTheSameOriginsByDefault() throws Exception {
+        try (var in = SseSecurityTest.class.getResourceAsStream("/application.yml")) {
+            String yml = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            String line = yml.lines().filter(l -> l.contains("CORS_ALLOWED_ORIGINS")).findFirst().orElseThrow();
+
+            for (String origin : APP_ORIGINS) {
+                assertThat(line).contains(origin);
+            }
+        }
+    }
+
     @Test
     void theEventStreamNeedsALogin() throws Exception {
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/events")).build();
