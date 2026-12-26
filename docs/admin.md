@@ -27,7 +27,6 @@ After that, an admin can make others admins on the user's page.
 | Sign in as | `POST /users/{id}/impersonate` | see below |
 | Audit log | `GET /audit-logs?action&actorId&entityType&entityId&from&to` | newest first |
 | Server | `GET /server-health` | RAM, swap, disk and the `duckutils-*` containers, from the ops service; 503 when it is not there |
-| Claude agents | `GET /claude-agents`, `DELETE /claude-agents/{name}` | the running chat agents; a busy one cannot be closed |
 
 The ops service (`deploy/ops/ops.py`) runs only in the server's compose stack. It holds the Docker socket, which is
 root on the server, so it answers `GET /health` and nothing else, has no published port and is reachable by the
@@ -45,7 +44,6 @@ Every change, and every read of a user's content, writes a row to `audit_logs` i
 |---|---|
 | `USER_ACTIVATED`, `USER_DEACTIVATED` | the active flag changed (setting the same value logs nothing) |
 | `USER_ROLES_CHANGED` | the roles changed, with the old and new list |
-| `CLAUDE_AGENT_CLOSED` | an admin closed a chat's Claude agent |
 | `ADMIN_LIST_CONVERSATIONS`, `ADMIN_VIEW_CONVERSATION` | an admin read a user's chats |
 | `IMPERSONATION_START`, `IMPERSONATION_END` | an admin signed in as a user, and left |
 

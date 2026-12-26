@@ -262,14 +262,12 @@ services:
         condition: service_healthy
     environment:
       <<: *agent-env
-      # Signs the token of a Claude agent's tools. Only the agent has it, never the image. Without it
-      # the container starts no Herdr server and the Claude agent route stays off.
+      # Signs the token of the Claude agent's tools. Only the agent has it, never the image. Without it
+      # the Claude agent route stays off and the normal model answers.
       HERDR_MCP_SECRET: ${HERDR_MCP_SECRET:?set HERDR_MCP_SECRET in .env}
-      # Claude agents at once, over all users (the image says 1)
-      HERDR_MAX_AGENTS: "3"
     volumes:
       - agent_data:/data/upload
-      # the Claude agent route (Claude Code and Herdr run inside this container, as the user claude):
+      # the Claude agent route (Claude Code runs headless inside this container, as the user claude):
       # its login (docker exec -it duckutils-agent sudo -u claude -H claude, once) and its work folders
       - claude_home:/home/claude
       - herdr_work:/data/herdr
@@ -280,8 +278,8 @@ services:
     networks:
       - default
       - browser
-    # Claude Code needs about 300 to 600 MB more for each agent that works (HERDR_MAX_AGENTS=3), so
-    # on a 2 GB server three at once spill into swap. Do not add
+    # Claude Code needs about 300 to 600 MB more for each turn that runs at once, so on a 2 GB server
+    # several at once spill into swap. Do not add
     # user:, read_only, cap_drop or no-new-privileges: the entrypoint and sudo need root at start.
     mem_limit: 1600m
 
