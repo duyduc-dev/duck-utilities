@@ -7,6 +7,8 @@ interface ImportMetaEnv {
   readonly VITE_EXTENSION_INSTALL_URL?: string;
   /** Id of the DuckAI browser extension, tried before the store's and the development one. */
   readonly VITE_DUCK_EXTENSION_ID?: string;
+  /** Desktop app: "false" turns the browser bridge (Rust commands `browser_*`) off. */
+  readonly VITE_DESKTOP_BROWSER?: string;
 }
 
 interface ImportMeta {

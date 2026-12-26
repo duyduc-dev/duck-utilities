@@ -8,7 +8,8 @@
     "appearance": "Appearance",
     "memory": "Your Duck",
     "usage": "Usage",
-    "data": "Data"
+    "data": "Data",
+    "browser": "Browser control"
   },
   "account": {
     "avatar": "Avatar",
@@ -213,5 +214,23 @@
     "usedBoth": "{{session}}% of the 5-hour limit and {{week}}% of the weekly limit are used now.",
     "useNow": "This is the one to use now.",
     "keepAll": "If only one limit needs clearing, its own reset is enough; keep this one for when both do."
+  },
+  "browser": {
+    "status": "Connection",
+    "statusHint": "Whether the DuckAI extension in your browser is linked to this app.",
+    "connected": "Connected",
+    "disconnected": "Not connected",
+    "code": "Pairing code",
+    "codeHint": "Enter this code in the extension to link it to this app.",
+    "copyCode": "Copy the pairing code",
+    "codeLoading": "Making a code…",
+    "stepsTitle": "How to connect",
+    "step1": "Open the DuckAI extension in your browser.",
+    "step2": "Choose “Connect to DuckAI desktop”.",
+    "step3": "Enter the pairing code shown here.",
+    "reset": "Reset pairing",
+    "resetHint": "Forget the linked browser and make a new code. The extension must be paired again.",
+    "resetAction": "Reset",
+    "error": "The browser bridge did not answer."
   }
 }

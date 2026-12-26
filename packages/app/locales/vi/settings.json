@@ -8,7 +8,8 @@
     "appearance": "Giao diện",
     "memory": "Duck của bạn",
     "usage": "Mức sử dụng",
-    "data": "Dữ liệu"
+    "data": "Dữ liệu",
+    "browser": "Điều khiển trình duyệt"
   },
   "account": {
     "avatar": "Ảnh đại diện",
@@ -213,5 +214,23 @@
     "usedBoth": "Hiện đã dùng {{session}}% hạn mức 5 giờ và {{week}}% hạn mức tuần.",
     "useNow": "Đây là lượt nên dùng lúc này.",
     "keepAll": "Nếu chỉ cần xóa một hạn mức, dùng lượt riêng của nó là đủ; giữ lượt này cho khi cần cả hai."
+  },
+  "browser": {
+    "status": "Kết nối",
+    "statusHint": "Tiện ích DuckAI trong trình duyệt của bạn đã liên kết với ứng dụng này chưa.",
+    "connected": "Đã kết nối",
+    "disconnected": "Chưa kết nối",
+    "code": "Mã ghép nối",
+    "codeHint": "Nhập mã này vào tiện ích để liên kết nó với ứng dụng.",
+    "copyCode": "Sao chép mã ghép nối",
+    "codeLoading": "Đang tạo mã…",
+    "stepsTitle": "Cách kết nối",
+    "step1": "Mở tiện ích DuckAI trong trình duyệt.",
+    "step2": "Chọn “Kết nối với DuckAI desktop”.",
+    "step3": "Nhập mã ghép nối hiển thị ở đây.",
+    "reset": "Đặt lại ghép nối",
+    "resetHint": "Quên trình duyệt đã liên kết và tạo mã mới. Cần ghép nối lại tiện ích.",
+    "resetAction": "Đặt lại",
+    "error": "Cầu nối trình duyệt không phản hồi."
   }
 }

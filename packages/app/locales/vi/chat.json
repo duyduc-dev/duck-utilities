@@ -438,7 +438,8 @@
       "typedOn": "Nội dung sẽ gõ trên {{site}}",
       "addressFrom": "Địa chỉ, từ {{site}}",
       "onSite": "“{{label}}” trên {{site}}"
-    }
+    },
+    "connect": "Kết nối trình duyệt"
   },
   "herdrNotice": {
     "title": "Claude đã sẵn sàng",
@@ -460,6 +461,7 @@
     "live": "Trực tiếp",
     "openTab": "Mở tab {{title}}",
     "show": "Hiện bản xem trước",
-    "hide": "Ẩn bản xem trước"
+    "hide": "Ẩn bản xem trước",
+    "reconnect": "Kết nối lại trình duyệt"
   }
 }

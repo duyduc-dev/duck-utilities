@@ -1,8 +1,10 @@
 import { useState } from "react";
+import { usePlatform } from "@duckutils/platform/react";
 import { useT } from "@/i18n";
 import type { SettingsSection } from "../models";
 import { AccountSection } from "./AccountSection";
 import { AppearanceSection } from "./AppearanceSection";
+import { BrowserSection } from "./BrowserSection";
 import { SECTIONS } from "../constants";
 import { DataSection } from "./DataSection";
 import { MemorySection } from "./MemorySection";
@@ -17,6 +19,7 @@ const SECTION_VIEWS = {
   memory: MemorySection,
   usage: UsageSection,
   data: DataSection,
+  browser: BrowserSection,
 };
 
 interface SettingsBodyProps {
@@ -30,7 +33,10 @@ interface SettingsBodyProps {
 export function SettingsBody({ section, view, documentId, onSelect }: SettingsBodyProps) {
   const { t } = useT();
   const [query, setQuery] = useState("");
-  const sections = searchSections(SECTIONS, query, t);
+  // pairing the browser with the app is for the desktop, where the extension is not on the same page
+  const hasPairing = !!usePlatform().browser?.pairing;
+  const available = SECTIONS.filter(({ id }) => id !== "browser" || hasPairing);
+  const sections = searchSections(available, query, t);
   // a search that leaves out the section asked for shows the first one it did find
   const shown = sections.find(({ id }) => id === section) ?? sections[0];
   const View = shown ? SECTION_VIEWS[shown.id] : null;

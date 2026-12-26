@@ -6,6 +6,7 @@ import {
   LightningIcon,
   WarningIcon,
 } from "@phosphor-icons/react";
+import { usePlatform } from "@duckutils/platform/react";
 import { Button } from "@duckutils/ui-kit/components/Button";
 import {
   DropdownMenu,
@@ -17,6 +18,7 @@ import {
   DropdownMenuTrigger,
 } from "@duckutils/ui-kit/components/DropdownMenu";
 import { useBrowserMode } from "@/hooks/useBrowserMode";
+import { useHashRoute } from "@/hooks/useHashRoute";
 import { useT } from "@/i18n";
 import {
   EXTENSION_INSTALL_URL,
@@ -38,6 +40,9 @@ export function PermissionModePicker({ browserConnected }: PermissionModePickerP
   const mode = useBrowserMode((state) => state.mode);
   const setMode = useBrowserMode((state) => state.setMode);
   const [isAsking, setIsAsking] = useState(false);
+  // on the desktop the extension is linked with a code, not installed from a store link
+  const hasPairing = !!usePlatform().browser?.pairing;
+  const { open } = useHashRoute();
 
   // Full access is only turned on after the user said yes to the question
   function handlePick(value: BrowserMode) {
@@ -48,6 +53,10 @@ export function PermissionModePicker({ browserConnected }: PermissionModePickerP
   function handleConfirm() {
     setMode(BrowserMode.Full);
     setIsAsking(false);
+  }
+
+  function handleConnect() {
+    void open("settings", "browser");
   }
 
   function handleCancel() {
@@ -115,17 +124,23 @@ export function PermissionModePicker({ browserConnected }: PermissionModePickerP
           {browserConnected ? null : (
             <>
               <DropdownMenuSeparator />
-              <DropdownMenuItem
-                render={
-                  <a
-                    href={EXTENSION_INSTALL_URL || EXTENSION_STORE_URL}
-                    target="_blank"
-                    rel="noreferrer"
-                  />
-                }
-              >
-                {t("chat:browser.install")}
-              </DropdownMenuItem>
+              {hasPairing ? (
+                <DropdownMenuItem onClick={handleConnect}>
+                  {t("chat:browser.connect")}
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem
+                  render={
+                    <a
+                      href={EXTENSION_INSTALL_URL || EXTENSION_STORE_URL}
+                      target="_blank"
+                      rel="noreferrer"
+                    />
+                  }
+                >
+                  {t("chat:browser.install")}
+                </DropdownMenuItem>
+              )}
             </>
           )}
         </DropdownMenuContent>

@@ -97,6 +97,69 @@ export interface PlatformCapabilities {
   browserExtension: boolean;
 }
 
+/** A call to the browser the user controls: the app's own shape, with at least these fields. */
+export interface BrowserCall {
+  id: string;
+  action: string;
+}
+
+/** What the browser answers; `ok: false` carries `error`. It never rejects. */
+export interface BrowserReply {
+  id: string;
+  ok: boolean;
+  error?: string;
+}
+
+export interface BrowserStatus {
+  /** The browser extension is there and answered. */
+  connected: boolean;
+  extensionId?: string;
+  version?: string;
+}
+
+/** A picture of the controlled tab, as the extension streams them. */
+export interface BrowserFrame {
+  tabId?: number;
+  mime: string;
+  /** base64 */
+  data: string;
+}
+
+export interface BrowserPreviewHandlers {
+  onFrame(frame: BrowserFrame): void;
+  /** It cannot stream: it is not there, or it said so. Nothing more comes. */
+  onFail(): void;
+  /** The stream ended by itself, as when the tab closes. Nothing more comes. */
+  onEnd(): void;
+}
+
+/** The pairing of the desktop app with the browser extension, which proves the two belong to one person. */
+export interface BrowserPairing {
+  /** The code the extension asks for. */
+  code(): Promise<string>;
+  /** Forgets the paired extension and makes a new code. */
+  reset(): Promise<void>;
+}
+
+/** The browser of the user: what the assistant clicks and reads for them. */
+export interface PlatformBrowser {
+  /**
+   * Hands one call to the extension and waits for its answer. It never rejects: a missing extension, a timeout or an
+   * error come back as `{ ok: false, error }`.
+   */
+  request<Reply extends BrowserReply = BrowserReply>(
+    request: BrowserCall,
+    options?: { timeoutMs?: number },
+  ): Promise<Reply>;
+  status(): Promise<BrowserStatus>;
+  /** Calls back with the new status whenever it may have changed. Returns how to stop. */
+  subscribe(callback: (status: BrowserStatus) => void): () => void;
+  /** A live stream of pictures of a tab; without it the app takes screenshots one by one. */
+  preview?(tabId: number, handlers: BrowserPreviewHandlers): { close(): void };
+  /** Only where the extension must be paired with the app (the desktop). */
+  pairing?: BrowserPairing;
+}
+
 export interface Platform {
   kind: PlatformKind;
   /** Where the API lives, for what builds a link to it (an avatar, the live events). */
@@ -105,7 +168,10 @@ export interface Platform {
   auth: PlatformAuth;
   files?: PlatformFiles;
   openExternal(url: string): void | Promise<void>;
+  /** Read each time it is needed: on the desktop it follows whether the bridge is on. */
   capabilities: PlatformCapabilities;
+  /** Present when `capabilities.browserExtension` can be true. */
+  browser?: PlatformBrowser;
   /**
    * Pixels at the top of the window that the system draws over the page (the buttons of a window with an overlay
    * title bar). The app keeps its content below them. 0 when absent.

@@ -25,3 +25,26 @@ export function isBrowserFeatureOn(value: string | undefined, isProduction: bool
 export function isAbort(error: unknown): boolean {
   return error instanceof DOMException && error.name === "AbortError";
 }
+
+/** The extension as the Chrome Web Store published it. */
+const STORE_EXTENSION_ID = "fmpphmckdpfcaiomopjdollfbfcedcep";
+
+/** The extension loaded unpacked, for development; the id is fixed by the key in its manifest. */
+const DEV_EXTENSION_ID = "klggplicefmehhpbaclogmkejbhompjb";
+
+/** How long the extension has to do one request. */
+export const REQUEST_TIMEOUT_MS = 30_000;
+/** A ping is answered at once by an extension that is there. */
+export const PING_TIMEOUT_MS = 3_000;
+
+/**
+ * The ids the extension may have, in the order they are tried: the build's override if set, then the store's,
+ * then the development one. Whichever is installed answers.
+ */
+export function extensionIds(override?: string): string[] {
+  return [
+    ...new Set(
+      [override?.trim(), STORE_EXTENSION_ID, DEV_EXTENSION_ID].filter((id): id is string => !!id),
+    ),
+  ];
+}

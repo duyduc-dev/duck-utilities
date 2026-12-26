@@ -7,9 +7,11 @@ import {
   CaretDownIcon,
   CaretUpIcon,
 } from "@phosphor-icons/react";
+import { usePlatform } from "@duckutils/platform/react";
 import { Button } from "@duckutils/ui-kit/components/Button";
 import { browserCaptureDeps } from "@/hooks/browserCaptureDeps";
 import { useBrowserCaptures } from "@/hooks/useBrowserCaptures";
+import { useHashRoute } from "@/hooks/useHashRoute";
 import { useT } from "@/i18n";
 import { attachViewer, goToTab, pageInfoOf, refreshFrame } from "@/utilities/browserCapture";
 import { SiteIcon } from "./SiteIcon";
@@ -30,6 +32,8 @@ export function BrowserPreview({ messageId, streaming }: BrowserPreviewProps) {
   // live: the picture can be folded away; finished: it can be opened in place
   const [isOpen, setIsOpen] = useState(true);
   const [isLarge, setIsLarge] = useState(false);
+  const hasPairing = !!usePlatform().browser?.pairing;
+  const { open } = useHashRoute();
 
   // the live view is only fed while a card of the message is on screen
   useEffect(() => attachViewer(messageId), [messageId]);
@@ -45,6 +49,10 @@ export function BrowserPreview({ messageId, streaming }: BrowserPreviewProps) {
 
   function handleGoToTab() {
     void goToTab(tabId, browserCaptureDeps);
+  }
+
+  function handleReconnect() {
+    void open("settings", "browser");
   }
 
   function handleToggleLive() {
@@ -137,6 +145,11 @@ export function BrowserPreview({ messageId, streaming }: BrowserPreviewProps) {
           {isLarge ? <ArrowsInSimpleIcon aria-hidden /> : <ArrowsOutSimpleIcon aria-hidden />}
         </Button>
       </div>
+      {entry.gone && hasPairing ? (
+        <Button variant="link" size="sm" className="self-start" onClick={handleReconnect}>
+          {t("chat:browserPreview.reconnect")}
+        </Button>
+      ) : null}
       {isLarge ? (
         <img
           src={frame}

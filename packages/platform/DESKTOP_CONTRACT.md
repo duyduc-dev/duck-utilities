@@ -77,6 +77,14 @@ interface HttpUploadPayload {
 // returns HttpResponsePayload, like http_request (responseType "json")
 ```
 
+A file does not have to be base64: send it first in raw pieces (1 MiB each) and name it in a part.
+
+```ts
+invoke("upload_stage", bytes /* Uint8Array */, { headers: { "x-upload-id": uploadId } });  // appends; uploadId: [A-Za-z0-9-], up to 64
+// part: { name: string; kind: "staged"; filename: string; contentType: string; uploadId: string }
+invoke("upload_discard", { uploadId });    // only when http_upload is never called; it removes its own pieces
+```
+
 ## `http_stream`
 
 `Platform.http.stream`: Server-Sent Events (the chat). The app parses the events; Rust only forwards text.
@@ -95,6 +103,7 @@ interface HttpStreamResultPayload {
   status: number;
   ok: boolean;                             // 2xx
   data: unknown;                           // when !ok: the body parsed as JSON, else null. onChunk was never called
+  chunks: number;                          // how many were sent: the answer can arrive before the last of them
 }
 ```
 
@@ -132,13 +141,76 @@ invoke("files_write", { path, base64 })                                         
 invoke("open_external", { url })                                                   // → void (http/https only)
 ```
 
+## Browser (the user's browser, through the extension)
+
+On the web the page talks to the extension with `chrome.runtime.sendMessage`. A desktop webview has no such access, so
+the Rust side serves a WebSocket on `ws://127.0.0.1:47821`, started with the app. The extension connects to it, pairs
+once with a code, and answers the app's calls. The page only uses the commands below
+(`duckutils-desktop/src/browser.ts`). Used while `capabilities.browserExtension` is true.
+
+### Commands
+
+```ts
+invoke("browser_request", { request: BrowserCall, timeoutMs?: number }) // → BrowserReply, never rejects for the browser
+invoke("browser_status")                                               // → BrowserStatus
+invoke("browser_pairing_code")                                         // → string, 8 characters
+invoke("browser_pairing_reset")                                        // → void
+listen("browser-status")                                               // payload: BrowserStatus
+```
+
+```ts
+interface BrowserCall  { id: string; action: string; [more: string]: unknown }  // forwarded to the extension as it is
+interface BrowserReply { id: string; ok: boolean; error?: string; code?: "not_connected" | "timeout"; [more: string]: unknown }
+interface BrowserStatus { connected: boolean; extensionId?: string; version?: string }
+```
+
+- `browser_request`: `request` is the same JSON the web sends with `sendMessage` (`ExternalRequest` of
+  `duckutils-extension/src/lib/protocol.ts`), and the reply is the extension's `ExternalResult`, unchanged. Without
+  `timeoutMs` it waits 60 s, plus `seconds` of a `wait`, `attach` or `confirm`. A request is never sent twice.
+- When the extension did not answer, the reply is `{ id, ok: false, code, error }`:
+  `not_connected` / "The extension is not installed." (none connected, or it left while the call waited),
+  `timeout` / "The browser did not answer in time.".
+- `browser-status` is emitted when an extension connects or leaves, and on a reset.
+- `browser_pairing_code`: 8 characters (Crockford base32: no I, L, O, U). The app accepts it in any case, with spaces
+  or dashes, and reads O as 0 and I, L as 1. It works once: after a pairing there is a new one.
+- `browser_pairing_reset`: a new secret and code; the connected extension gets `denied` and every token stops working.
+- No live preview: the page takes `screenshot` calls one by one. A stream could be added later.
+
+### Socket
+
+- Only an upgrade whose `Origin` is `chrome-extension://fmpphmckdpfcaiomopjdollfbfcedcep` (Web Store) or
+  `chrome-extension://klggplicefmehhpbaclogmkejbhompjb` (unpacked) is accepted; anything else gets HTTP 403. A build
+  with any other id (such as `dist-store` loaded unpacked) is refused.
+- Every frame is JSON text `{ id: string, type: string, payload: object }`.
+
+| From      | `type`     | `payload`                             | When                                                      |
+|-----------|------------|---------------------------------------|-----------------------------------------------------------|
+| extension | `hello`    | `{ version, extensionId, token? }`    | first; `extensionId` must match the `Origin`              |
+| extension | `pair`     | `{ code }`                            | right after a `hello` without `token`                     |
+| app       | `paired`   | `{ token }`                           | the code was right: keep the token, you are connected     |
+| app       | `ready`    | `{}`                                  | the token was right: you are connected                    |
+| app       | `denied`   | `{}`                                  | wrong code or token, or reset: forget the token (then close 1008) |
+| app       | `request`  | `ExternalRequest`                     | only after `paired` / `ready`                             |
+| extension | `response` | `ExternalResult`                      | with the `id` of the `request` frame                      |
+| app       | `ping`     | `{}`                                  | every 20 s (keeps the service worker alive)               |
+| extension | `pong`     | `{}`                                  | answer to `ping`                                          |
+
+- The extension has 10 s for `hello` and for `pair`. Silent for 60 s, it is dropped.
+- Close 1013 means "try again later": another extension id is connected, or the app could not read its Keychain. The
+  same id connecting again replaces its old socket.
+- After 5 wrong codes in 60 s every code is `denied` until the minute is over.
+- The token is an HMAC-SHA256 of the app's secret and the extension id. The secret and the code are in the Keychain
+  (service `com.duckai.desktop`, account `pairing`).
+- Known limit: the app does not prove itself to the extension. A program that takes the port while DuckAI is closed
+  receives the token in `hello` and can send `request`s. Closing this needs a challenge and an HMAC on both sides.
+
 ## Capabilities
 
 `Platform.capabilities` is read by the UI to show or hide a feature:
 
 | Flag               | Meaning                                    | Web today                                  | Desktop |
 |--------------------|--------------------------------------------|--------------------------------------------|---------|
-| `browserExtension` | the DuckAI Chrome extension can be reached | `VITE_BROWSER_ENABLED` (prod on, dev off)  | `false` |
+| `browserExtension` | the DuckAI Chrome extension can be reached | `VITE_BROWSER_ENABLED` (prod on, dev off)  | `true` while the bridge is on (a getter: it turns `false` if Rust has no `browser_*` command, or with `VITE_DESKTOP_BROWSER=false`) |
 | `localFiles`       | `Platform.files` exists                    | `false`                                    | yours   |
 | `coding`           | coding tools are available                 | `false`                                    | yours   |
 

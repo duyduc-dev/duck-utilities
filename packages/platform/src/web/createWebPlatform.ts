@@ -8,7 +8,8 @@ import {
   type PlatformAuth,
   type PlatformHttp,
 } from "../models";
-import { AUTH_STORAGE_KEY, isAbort, toHeaders } from "./service";
+import { createExtensionBridge } from "./browserBridge";
+import { AUTH_STORAGE_KEY, extensionIds, isAbort, toHeaders } from "./service";
 
 export { isBrowserFeatureOn } from "./service";
 
@@ -17,6 +18,8 @@ export interface WebPlatformOptions {
   apiUrl: string;
   /** Whether the DuckAI browser extension can be used from this app. */
   browserExtension: boolean;
+  /** An id of the extension to try before the published ones (a build of it with its own key). */
+  extensionId?: string;
 }
 
 function createWebHttp(apiUrl: string): PlatformHttp {
@@ -94,7 +97,11 @@ function createWebAuth(): PlatformAuth {
 }
 
 /** The browser: the API is called directly and the session lives in local storage. */
-export function createWebPlatform({ apiUrl, browserExtension }: WebPlatformOptions): Platform {
+export function createWebPlatform({
+  apiUrl,
+  browserExtension,
+  extensionId,
+}: WebPlatformOptions): Platform {
   return {
     kind: "web",
     apiUrl,
@@ -104,5 +111,6 @@ export function createWebPlatform({ apiUrl, browserExtension }: WebPlatformOptio
       window.open(url, "_blank", "noopener,noreferrer");
     },
     capabilities: { localFiles: false, coding: false, browserExtension },
+    browser: browserExtension ? createExtensionBridge(extensionIds(extensionId)) : undefined,
   };
 }

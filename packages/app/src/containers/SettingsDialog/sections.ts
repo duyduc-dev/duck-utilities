@@ -7,4 +7,5 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   "memory",
   "usage",
   "data",
+  "browser",
 ];

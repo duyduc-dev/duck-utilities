@@ -1,4 +1,5 @@
 import {
+  BrowserIcon,
   CallBellIcon,
   ChartBarIcon,
   DatabaseIcon,
@@ -66,5 +67,16 @@ export const SECTIONS: SectionEntry[] = [
     labelKey: "settings:sections.data",
     icon: DatabaseIcon,
     settings: ["settings:data.import"],
+  },
+  {
+    id: "browser",
+    labelKey: "settings:sections.browser",
+    icon: BrowserIcon,
+    settings: [
+      "settings:browser.status",
+      "settings:browser.code",
+      "settings:browser.stepsTitle",
+      "settings:browser.reset",
+    ],
   },
 ];

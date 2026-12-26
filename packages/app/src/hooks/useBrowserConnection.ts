@@ -1,4 +1,5 @@
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useState } from "react";
+import { getPlatform } from "@duckutils/platform/registry";
 import { isBrowserEnabled } from "@/lib/browser/constants";
 import { pingExtension } from "@/lib/browser/service";
 
@@ -7,21 +8,28 @@ export interface BrowserConnection {
   connected: boolean;
 }
 
-/** Whether the Duck extension can be reached from this page, checked on opening a chat and on coming back. */
+/**
+ * Whether the browser can be reached from this app, checked on opening a chat and whenever the platform says the
+ * status may have changed (coming back to the page; the desktop bridge pairing or losing the extension).
+ */
 export function useBrowserConnection(chatId: string | undefined): BrowserConnection {
   const [connected, setConnected] = useState(false);
 
-  const check = useEffectEvent(async () => setConnected(await pingExtension()));
-
   useEffect(() => {
     // switched off: nothing is asked of the extension, and no listener is needed
-    if (!isBrowserEnabled()) return;
-    void check();
-    const handleVisibility = () => {
-      if (document.visibilityState === "visible") void check();
+    const browser = getPlatform().browser;
+    if (!isBrowserEnabled() || !browser) return;
+    let isStale = false;
+    void pingExtension().then((isConnected) => {
+      if (!isStale) setConnected(isConnected);
+    });
+    const stop = browser.subscribe((status) => {
+      if (!isStale) setConnected(status.connected);
+    });
+    return () => {
+      isStale = true;
+      stop();
     };
-    document.addEventListener("visibilitychange", handleVisibility);
-    return () => document.removeEventListener("visibilitychange", handleVisibility);
   }, [chatId]);
 
   return { connected };

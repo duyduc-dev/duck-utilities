@@ -12,4 +12,4 @@ export interface SectionEntry {
 /** Whether a setting of the section on screen passes the search. */
 export type Shows = (labelKey: TextKey) => boolean;
 
-export type SettingsSection = "account" | "appearance" | "memory" | "usage" | "data";
+export type SettingsSection = "account" | "appearance" | "memory" | "usage" | "data" | "browser";

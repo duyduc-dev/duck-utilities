@@ -444,7 +444,8 @@
       "typedOn": "Text to type on {{site}}",
       "addressFrom": "Address, from {{site}}",
       "onSite": "“{{label}}” on {{site}}"
-    }
+    },
+    "connect": "Connect the browser"
   },
   "herdrNotice": {
     "title": "Claude is now available",
@@ -466,6 +467,7 @@
     "live": "Live",
     "openTab": "Open the tab {{title}}",
     "show": "Show the preview",
-    "hide": "Hide the preview"
+    "hide": "Hide the preview",
+    "reconnect": "Reconnect the browser"
   }
 }
