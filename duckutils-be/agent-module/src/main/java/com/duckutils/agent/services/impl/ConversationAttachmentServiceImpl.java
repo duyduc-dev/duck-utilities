@@ -31,7 +31,9 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -50,6 +52,9 @@ public class ConversationAttachmentServiceImpl implements ConversationAttachment
     private final ConversationProperties properties;
 
     /** {name}.{ext}: what the agent names the files it makes, e.g. {run id}_{uuid}.pdf. */
+    /** The pictures that are shown on a reply. An SVG is not one of them: it is a file, because it can hold scripts. */
+    private static final Set<String> SHOWN_IMAGE_TYPES = Set.of("image/png", "image/jpeg", "image/gif", "image/webp");
+    private static final Pattern CONTENT_TYPE = Pattern.compile("[a-z0-9][a-z0-9.+-]*/[a-z0-9][a-z0-9.+-]*");
     private static final Pattern GENERATED_PATH = Pattern.compile("[A-Za-z0-9_-]{1,100}\\.[a-z0-9]{1,10}");
 
     private volatile UUID bucketId;
@@ -154,12 +159,17 @@ public class ConversationAttachmentServiceImpl implements ConversationAttachment
         attachment.setUserId(userId);
         attachment.setMessageId(messageId);
         attachment.setFileName(AttachmentContent.cleanName(fileName));
-        attachment.setContentType(contentType == null || contentType.isBlank() ? "application/octet-stream" : contentType);
+
+        // "image/svg+xml; charset=utf-8" is stored as "image/svg+xml"; anything that is not a type becomes a plain download
+        String type = contentType == null ? "" : contentType.split(";")[0].strip().toLowerCase(Locale.ROOT);
+        String safeType = CONTENT_TYPE.matcher(type).matches() ? type : "application/octet-stream";
+        attachment.setContentType(safeType);
         attachment.setSizeBytes(size);
         attachment.setStoragePath(storagePath);
-        // a picture the assistant drew is shown on the reply, any other file is a download
-        boolean isImage = contentType != null && contentType.startsWith("image/");
-        attachment.setKind(isImage ? AttachmentKind.IMAGE : AttachmentKind.FILE);
+
+        // a picture the assistant drew is shown on the reply; any other file, an SVG included, is a download
+        boolean isShownImage = SHOWN_IMAGE_TYPES.contains(safeType);
+        attachment.setKind(isShownImage ? AttachmentKind.IMAGE : AttachmentKind.FILE);
         attachment.setPosition(attachments.findByMessageIdInOrderByMessageIdAscPositionAsc(List.of(messageId)).size());
         return view(attachments.saveAndFlush(attachment));
     }

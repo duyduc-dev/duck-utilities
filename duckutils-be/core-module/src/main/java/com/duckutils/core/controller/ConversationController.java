@@ -33,6 +33,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @RestController
@@ -40,6 +41,10 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Tag(name = "Conversations", description = "Chat conversations of the signed-in user")
 public class ConversationController {
+
+    private static final Set<String> INLINE_IMAGE_TYPES = Set.of("image/png", "image/jpeg", "image/gif", "image/webp");
+    private static final String DOWNLOAD_POLICY =
+            "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:";
 
     private final ConversationFacade conversationFacade;
 
@@ -165,19 +170,25 @@ public class ConversationController {
         return ResponseDto.success(conversationFacade.uploadAttachment(user.getId(), file));
     }
 
-    /** The file itself: shown inline for images, as a download for documents. */
+    /**
+     * The file itself. Only a png, jpeg, gif or webp picture is shown inline; every other file, an SVG above all, is
+     * a download. An SVG shown from our own origin could run scripts, so every file also gets a sandbox policy
+     * that allows none, and nosniff so the browser keeps the type we name.
+     */
     @GetMapping("/conversation-attachments/{id}")
     public ResponseEntity<byte[]> downloadAttachment(
             @AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id) throws IOException {
         var file = conversationFacade.downloadAttachment(user.getId(), id);
-        ContentDisposition disposition = (file.kind() == AttachmentKind.IMAGE
-                ? ContentDisposition.inline() : ContentDisposition.attachment())
+
+        boolean isShownInline = file.kind() == AttachmentKind.IMAGE && INLINE_IMAGE_TYPES.contains(file.contentType());
+        ContentDisposition disposition = (isShownInline ? ContentDisposition.inline() : ContentDisposition.attachment())
                 .filename(file.fileName(), StandardCharsets.UTF_8)
                 .build();
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(file.contentType()))
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
                 .header("X-Content-Type-Options", "nosniff")
+                .header("Content-Security-Policy", DOWNLOAD_POLICY)
                 .contentLength(file.content().length)
                 .body(file.content());
     }

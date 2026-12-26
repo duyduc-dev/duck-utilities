@@ -170,6 +170,52 @@ class ConversationAttachmentServiceImplTest {
     }
 
     @Test
+    void addGeneratedKeepsTheSvgSourceAsAFileNotAnImage() {
+        String path = "76b36f35-4331-4746-b1b2-46bd959c5d96.svg";
+        when(storage.getObject(bucketId, path))
+                .thenReturn(com.duckutils.storage.dto.ObjectResponse.builder().sizeBytes(900L).build());
+
+        // the PNG next to it keeps working: it is still an image
+        String pngPath = "76b36f35-4331-4746-b1b2-46bd959c5d96.png";
+        when(storage.getObject(bucketId, pngPath))
+                .thenReturn(com.duckutils.storage.dto.ObjectResponse.builder().sizeBytes(4000L).build());
+
+        AttachmentResponse svg = service.addGenerated(
+                userId, UUID.randomUUID(), "duck.svg", path, "image/svg+xml; charset=UTF-8").info();
+        AttachmentResponse png = service.addGenerated(
+                userId, UUID.randomUUID(), "duck.png", pngPath, "image/png").info();
+
+        assertThat(svg.kind()).isEqualTo(com.duckutils.agent.enums.AttachmentKind.FILE);
+        assertThat(svg.contentType()).isEqualTo("image/svg+xml");
+        assertThat(png.kind()).isEqualTo(com.duckutils.agent.enums.AttachmentKind.IMAGE);
+        assertThat(png.contentType()).isEqualTo("image/png");
+    }
+
+    @Test
+    void addGeneratedStoresAContentTypeThatIsNotATypeAsABinaryDownload() {
+        String path = "76b36f35-4331-4746-b1b2-46bd959c5d96.bin";
+        when(storage.getObject(bucketId, path))
+                .thenReturn(com.duckutils.storage.dto.ObjectResponse.builder().sizeBytes(10L).build());
+
+        for (String type : new String[]{"null", "text/html, x", "", null}) {
+            AttachmentResponse made = service.addGenerated(userId, UUID.randomUUID(), "a.bin", path, type).info();
+
+            assertThat(made.contentType()).isEqualTo("application/octet-stream");
+            assertThat(made.kind()).isEqualTo(com.duckutils.agent.enums.AttachmentKind.FILE);
+        }
+    }
+
+    @Test
+    void anSvgCannotBeUploadedByAUser() throws Exception {
+        MockMultipartFile svg = new MockMultipartFile(
+                "file", "duck.svg", "image/svg+xml", "<svg xmlns=\"http://www.w3.org/2000/svg\"/>".getBytes());
+
+        assertThatThrownBy(() -> service.upload(userId, svg))
+                .isInstanceOf(ApiException.class).hasMessageContaining("Allowed");
+        verify(attachments, never()).saveAndFlush(any(AgentConversationAttachment.class));
+    }
+
+    @Test
     void addGeneratedRefusesAPathThatIsNotAPlainFileName() {
         for (String path : new String[]{"../secret.pdf", "folder/a.pdf", "", "a.pdf/../b", null}) {
             assertThatThrownBy(() -> service.addGenerated(userId, UUID.randomUUID(), "a.pdf", path, "application/pdf"))

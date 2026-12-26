@@ -33,6 +33,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class ConversationAttachmentControllerTest {
 
+    private static final String POLICY = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:";
+
+
     final UUID userId = UUID.randomUUID();
     final UUID attachmentId = UUID.randomUUID();
     ConversationFacade facade;
@@ -84,7 +87,36 @@ class ConversationAttachmentControllerTest {
                 .andExpect(header().string("Content-Type", "image/png"))
                 .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.startsWith("inline")))
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("Content-Security-Policy", POLICY))
                 .andExpect(content().bytes(new byte[]{1, 2}));
+    }
+
+    @Test
+    void anSvgIsAlwaysADownloadInASandbox() throws Exception {
+        byte[] svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>".getBytes();
+        // a file saved as a FILE, and a row an older version saved as an IMAGE: both must be a download
+        for (AttachmentKind kind : AttachmentKind.values()) {
+            when(facade.downloadAttachment(userId, attachmentId))
+                    .thenReturn(new AttachmentDownload("duck.svg", "image/svg+xml", kind, svg));
+
+            mvc.perform(get("/api/v1/conversation-attachments/{id}", attachmentId))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Content-Type", "image/svg+xml"))
+                    .andExpect(header().string("Content-Disposition",
+                            org.hamcrest.Matchers.startsWith("attachment")))
+                    .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                    .andExpect(header().string("Content-Security-Policy", POLICY))
+                    .andExpect(content().bytes(svg));
+        }
+    }
+
+    @Test
+    void anImageThatIsNotARasterPictureIsADownloadToo() throws Exception {
+        when(facade.downloadAttachment(userId, attachmentId))
+                .thenReturn(new AttachmentDownload("x.html", "text/html", AttachmentKind.IMAGE, new byte[]{'<'}));
+
+        mvc.perform(get("/api/v1/conversation-attachments/{id}", attachmentId))
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.startsWith("attachment")));
     }
 
     @Test
