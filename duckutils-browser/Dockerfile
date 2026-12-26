@@ -32,8 +32,11 @@ COPY --from=builder /opt/venv /opt/venv
 
 # Chromium and the system libraries and fonts it needs, for the version of the playwright package.
 # libatomic1: the Node that ships inside the playwright package needs it to run at all.
+# The fonts are for pictures drawn from code (/api/v1/image): Latin with Vietnamese marks, emoji, and the
+# usual sans-serif look.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libatomic1 \
+        fonts-noto-core fonts-noto-color-emoji fonts-liberation \
     && playwright install --with-deps chromium-headless-shell \
     && rm -rf /var/lib/apt/lists/* \
     && chmod -R a+rX /ms-playwright

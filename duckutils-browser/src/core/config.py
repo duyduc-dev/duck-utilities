@@ -34,6 +34,19 @@ class Settings(BaseSettings):
         ge=1,
     )
 
+    # Longest time to draw one picture from code (POST /api/v1/image)
+    image_timeout_seconds: int = Field(
+        default=10,
+        ge=1,
+    )
+
+    # Longest time for a WebGL picture (the realistic render needs more than svg or html: on one CPU the shaders
+    # alone compile for several seconds)
+    webgl_timeout_seconds: int = Field(
+        default=20,
+        ge=1,
+    )
+
     # How long to wait for the page's own requests to settle after it has loaded
     settle_seconds: float = Field(
         default=4.0,

@@ -5,6 +5,7 @@ from typing import Annotated
 
 from fastapi import Header, HTTPException, Request
 
+from src.services.image_service import ImageService
 from src.services.pdf_service import PdfService
 from src.services.render_service import RenderService
 from src.services.screenshot_service import ScreenshotService
@@ -12,6 +13,10 @@ from src.services.screenshot_service import ScreenshotService
 
 def get_render_service(request: Request) -> RenderService:
     return request.app.state.render_service
+
+
+def get_image_service(request: Request) -> ImageService:
+    return request.app.state.image_service
 
 
 def get_pdf_service(request: Request) -> PdfService:
