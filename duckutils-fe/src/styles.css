@@ -1,0 +1,5 @@
+@import "@duckutils/ui-kit/styles/globals.css";
+
+/* Tailwind only scans this app by itself: the classes of the packages need their own sources. */
+@source "../../packages/ui-kit/src";
+@source "../../packages/app/src";

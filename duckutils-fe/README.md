@@ -1,32 +1,34 @@
-# React + TypeScript + Vite
+# duckutils-fe
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+The web app. It is a thin shell: `src/main.tsx` renders `<App platform={…} />` from `@duckutils/app` with the web
+platform, and `src/styles.css` pulls in the design system. Everything else lives in the workspace packages:
 
-Currently, two official plugins are available:
+| Package                | What it holds                                                              |
+|------------------------|-----------------------------------------------------------------------------|
+| `packages/ui-kit`      | design tokens, glass styles, base components, visual hooks                  |
+| `packages/platform`    | the `Platform` interface, its React provider, the web implementation        |
+| `packages/app`         | routes, pages, containers, queries, the texts (`locales/`)                  |
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Run
 
-## React Compiler
+From the repo root (one `pnpm-lock.yaml` for all of it):
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+pnpm install
+pnpm --filter duckutils-fe dev        # http://localhost:5173
+pnpm --filter duckutils-fe build      # type-check and build into duckutils-fe/dist
+pnpm lint                             # every package
+pnpm i18n:check                       # vi and en keys match, no text left in the code
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Or from this folder: `pnpm dev`, `pnpm build`.
+
+Environment: copy `.env.example` to `.env` (`VITE_API_URL`, `VITE_GOOGLE_CLIENT_ID`, …).
+
+## Docker
+
+The image is built from the **repo root**, because the app uses the packages:
+
+```bash
+docker build -f duckutils-fe/Dockerfile --build-arg VITE_API_URL=https://api.example.com/api .
+```

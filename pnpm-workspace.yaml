@@ -1,0 +1,10 @@
+packages:
+  - 'packages/*'
+  - 'duckutils-fe'
+  - 'duckutils-desktop'
+
+minimumReleaseAgeExclude:
+  - 'acorn@8.19.2'
+  - '@fontsource-variable/jetbrains-mono@5.3.1'
+  - '@tanstack/react-router@1.171.0'
+  - '@tanstack/router-core@1.172.0'

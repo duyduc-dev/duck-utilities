@@ -1,0 +1,26 @@
+{
+  "name": "@duckutils/platform",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "What the app asks of the machine it runs on (HTTP, session storage, files) and the web implementation of it. Source only.",
+  "exports": {
+    "./models": "./src/models.ts",
+    "./registry": "./src/registry.ts",
+    "./react": "./src/PlatformProvider.tsx",
+    "./web": "./src/web/createWebPlatform.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "axios": "^1.22.0"
+  },
+  "peerDependencies": {
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "typescript": "~7.0.2"
+  }
+}

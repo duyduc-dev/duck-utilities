@@ -5,7 +5,7 @@
   "tsx": true,
   "tailwind": {
     "config": "",
-    "css": "src/styles/globals.css",
+    "css": "../packages/ui-kit/src/styles/globals.css",
     "baseColor": "neutral",
     "cssVariables": true,
     "prefix": ""
@@ -14,8 +14,8 @@
   "rtl": false,
   "aliases": {
     "components": "@/containers",
-    "utils": "@/lib/utils",
-    "ui": "@/components",
+    "utils": "@duckutils/ui-kit/lib/utils",
+    "ui": "@duckutils/ui-kit/components",
     "lib": "@/lib",
     "hooks": "@/hooks"
   },

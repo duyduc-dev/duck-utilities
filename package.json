@@ -1,0 +1,15 @@
+{
+  "name": "duckutils",
+  "private": true,
+  "description": "DuckAI web and desktop apps with their shared packages. The other services are not part of this workspace.",
+  "scripts": {
+    "dev": "pnpm --filter duckutils-fe dev",
+    "dev:desktop": "pnpm --filter duckutils-desktop dev",
+    "build": "pnpm --filter duckutils-fe build",
+    "build:desktop": "pnpm --filter duckutils-desktop build",
+    "lint": "pnpm -r --if-present lint",
+    "i18n:check": "pnpm -r --if-present i18n:check",
+    "typecheck": "pnpm -r --if-present typecheck"
+  },
+  "packageManager": "pnpm@11.11.0"
+}

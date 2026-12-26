@@ -22,10 +22,10 @@
     "erasableSyntaxOnly": false,
     "noFallthroughCasesInSwitch": true,
 
-    /* Path aliases */
+    /* The app's own code is in the package; its `@` alias points there */
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["../packages/app/src/*"]
     }
   },
-  "include": ["src"]
+  "include": ["src", "../packages/app/src/**/*.d.ts"]
 }

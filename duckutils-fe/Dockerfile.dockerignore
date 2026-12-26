@@ -1,0 +1,24 @@
+# Read by BuildKit next to the Dockerfile. The build context is the repo root, so only what the web app needs gets in.
+*
+!package.json
+!pnpm-workspace.yaml
+!pnpm-lock.yaml
+!packages/**
+!duckutils-fe/**
+!duckutils-desktop/package.json
+
+**/node_modules
+**/dist
+**/.tanstack
+**/.claude
+**/.vscode
+**/.git
+
+# Build values come from build args, never from a local env file.
+**/.env
+**/.env.*
+
+**/*.log
+duckutils-fe/Dockerfile
+duckutils-fe/Dockerfile.dockerignore
+duckutils-fe/README.md
