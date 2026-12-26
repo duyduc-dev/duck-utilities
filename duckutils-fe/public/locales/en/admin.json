@@ -189,28 +189,5 @@
     "memory": "Memory",
     "cpu": "CPU",
     "noContainers": "No containers."
-  },
-  "claudeAgents": {
-    "title": "Claude agents",
-    "hint": "Agents running for Claude chats, read every 10 seconds",
-    "loading": "Loading Claude agents",
-    "failed": "Could not load Claude agents.",
-    "disabled": "Claude agents are turned off.",
-    "summary": "{{running}} of {{max}} running · stopped after {{minutes}} min idle",
-    "name": "Agent",
-    "chat": "Chat",
-    "state": "State",
-    "busy": "Busy",
-    "model": "Model",
-    "idle": "Idle",
-    "idleMinutes_one": "{{count}} minute",
-    "idleMinutes_other": "{{count}} minutes",
-    "idleSeconds_one": "{{count}} second",
-    "idleSeconds_other": "{{count}} seconds",
-    "empty": "No agents are running.",
-    "stop": "Stop",
-    "stopNamed": "Stop {{name}}",
-    "stopTitle": "Stop {{name}}?",
-    "stopDescription": "The agent is closed. Its chat stays."
   }
 }

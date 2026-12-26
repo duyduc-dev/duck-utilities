@@ -121,22 +121,6 @@ export interface ServerHealth {
   containers: ServerContainer[];
 }
 
-export interface ClaudeAgent {
-  name: string;
-  conversationId: string | null;
-  state: string;
-  busy: boolean;
-  model: string | null;
-  idleSeconds: number;
-}
-
-export interface ClaudeAgents {
-  enabled: boolean;
-  maxAgents: number;
-  idleMinutes: number;
-  agents: ClaudeAgent[];
-}
-
 export interface NewResets {
   scope: ResetScope;
   expiresAt: string;

@@ -18,6 +18,7 @@ import { useArtifact } from "@/queries/artifacts/detail";
 import { useChat } from "@/queries/chat/detail";
 import { useCreateChat } from "@/queries/chat/create";
 import { useModels } from "@/queries/chat/models";
+import { useClaudeAgentEnabled } from "@/queries/featureFlags";
 import { useOlderMessages } from "@/queries/chat/older";
 import { useT } from "@/i18n";
 import type { Message } from "@/utilities/message";
@@ -67,7 +68,9 @@ export function ChatPage({
     ? { id: focusId, title: focusedArtifact.data?.title ?? t("chat:document") }
     : null;
 
-  const modelList = models.data ?? [];
+  const claudeAgent = useClaudeAgentEnabled();
+  // with the flag off the Claude models are not listed, and a stored one falls back to the default
+  const modelList = (models.data ?? []).filter((model) => claudeAgent || model.provider !== "claude");
   const choice: ModelChoice = {
     models: modelList,
     selected: pickModel(modelList, storedModel),

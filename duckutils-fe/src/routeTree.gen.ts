@@ -19,7 +19,6 @@ import { Route as MainAdminRouteImport } from './routes/_main/admin'
 import { Route as MainChatRouteImport } from './routes/_main/chat'
 import { Route as MainAdminIndexRouteImport } from './routes/_main/admin/index'
 import { Route as MainAdminAuditLogsRouteImport } from './routes/_main/admin/audit-logs'
-import { Route as MainAdminClaudeAgentsRouteImport } from './routes/_main/admin/claude-agents'
 import { Route as MainAdminFeatureFlagsRouteImport } from './routes/_main/admin/feature-flags'
 import { Route as MainAdminServerRouteImport } from './routes/_main/admin/server'
 import { Route as MainAdminUsageRouteImport } from './routes/_main/admin/usage'
@@ -78,11 +77,6 @@ const MainAdminIndexRoute = MainAdminIndexRouteImport.update({
 const MainAdminAuditLogsRoute = MainAdminAuditLogsRouteImport.update({
   id: '/audit-logs',
   path: '/audit-logs',
-  getParentRoute: () => MainAdminRoute,
-} as any)
-const MainAdminClaudeAgentsRoute = MainAdminClaudeAgentsRouteImport.update({
-  id: '/claude-agents',
-  path: '/claude-agents',
   getParentRoute: () => MainAdminRoute,
 } as any)
 const MainAdminFeatureFlagsRoute = MainAdminFeatureFlagsRouteImport.update({
@@ -150,7 +144,6 @@ export interface FileRoutesByFullPath {
   '/admin': typeof MainAdminRouteWithChildren
   '/chat': typeof MainChatRoute
   '/admin/audit-logs': typeof MainAdminAuditLogsRoute
-  '/admin/claude-agents': typeof MainAdminClaudeAgentsRoute
   '/admin/feature-flags': typeof MainAdminFeatureFlagsRoute
   '/admin/server': typeof MainAdminServerRoute
   '/admin/usage': typeof MainAdminUsageRoute
@@ -171,7 +164,6 @@ export interface FileRoutesByTo {
   '/register': typeof AuthRegisterRoute
   '/chat': typeof MainChatRoute
   '/admin/audit-logs': typeof MainAdminAuditLogsRoute
-  '/admin/claude-agents': typeof MainAdminClaudeAgentsRoute
   '/admin/feature-flags': typeof MainAdminFeatureFlagsRoute
   '/admin/server': typeof MainAdminServerRoute
   '/admin/usage': typeof MainAdminUsageRoute
@@ -196,7 +188,6 @@ export interface FileRoutesById {
   '/_main/chat': typeof MainChatRoute
   '/_main/': typeof MainIndexRoute
   '/_main/admin/audit-logs': typeof MainAdminAuditLogsRoute
-  '/_main/admin/claude-agents': typeof MainAdminClaudeAgentsRoute
   '/_main/admin/feature-flags': typeof MainAdminFeatureFlagsRoute
   '/_main/admin/server': typeof MainAdminServerRoute
   '/_main/admin/usage': typeof MainAdminUsageRoute
@@ -220,7 +211,6 @@ export interface FileRouteTypes {
     | '/admin'
     | '/chat'
     | '/admin/audit-logs'
-    | '/admin/claude-agents'
     | '/admin/feature-flags'
     | '/admin/server'
     | '/admin/usage'
@@ -241,7 +231,6 @@ export interface FileRouteTypes {
     | '/register'
     | '/chat'
     | '/admin/audit-logs'
-    | '/admin/claude-agents'
     | '/admin/feature-flags'
     | '/admin/server'
     | '/admin/usage'
@@ -265,7 +254,6 @@ export interface FileRouteTypes {
     | '/_main/chat'
     | '/_main/'
     | '/_main/admin/audit-logs'
-    | '/_main/admin/claude-agents'
     | '/_main/admin/feature-flags'
     | '/_main/admin/server'
     | '/_main/admin/usage'
@@ -356,13 +344,6 @@ declare module '@tanstack/react-router' {
       path: '/audit-logs'
       fullPath: '/admin/audit-logs'
       preLoaderRoute: typeof MainAdminAuditLogsRouteImport
-      parentRoute: typeof MainAdminRoute
-    }
-    '/_main/admin/claude-agents': {
-      id: '/_main/admin/claude-agents'
-      path: '/claude-agents'
-      fullPath: '/admin/claude-agents'
-      preLoaderRoute: typeof MainAdminClaudeAgentsRouteImport
       parentRoute: typeof MainAdminRoute
     }
     '/_main/admin/feature-flags': {
@@ -459,7 +440,6 @@ const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
 
 interface MainAdminRouteChildren {
   MainAdminAuditLogsRoute: typeof MainAdminAuditLogsRoute
-  MainAdminClaudeAgentsRoute: typeof MainAdminClaudeAgentsRoute
   MainAdminFeatureFlagsRoute: typeof MainAdminFeatureFlagsRoute
   MainAdminServerRoute: typeof MainAdminServerRoute
   MainAdminUsageRoute: typeof MainAdminUsageRoute
@@ -471,7 +451,6 @@ interface MainAdminRouteChildren {
 
 const MainAdminRouteChildren: MainAdminRouteChildren = {
   MainAdminAuditLogsRoute: MainAdminAuditLogsRoute,
-  MainAdminClaudeAgentsRoute: MainAdminClaudeAgentsRoute,
   MainAdminFeatureFlagsRoute: MainAdminFeatureFlagsRoute,
   MainAdminServerRoute: MainAdminServerRoute,
   MainAdminUsageRoute: MainAdminUsageRoute,

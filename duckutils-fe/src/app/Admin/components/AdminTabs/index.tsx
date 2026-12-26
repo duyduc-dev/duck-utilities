@@ -7,7 +7,6 @@ const TABS = [
   { to: "/admin/audit-logs", label: "admin:audit.title" },
   { to: "/admin/feature-flags", label: "admin:flags.title" },
   { to: "/admin/server", label: "admin:server.title" },
-  { to: "/admin/claude-agents", label: "admin:claudeAgents.title" },
 ] as const;
 
 export function AdminTabs() {

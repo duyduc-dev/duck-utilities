@@ -9,6 +9,7 @@ import { useBrowserCaptures } from "@/hooks/useBrowserCaptures";
 import { clearCards } from "@/lib/browser/cardStore";
 import { routeTree } from "@/routeTree.gen";
 import { i18nReady } from "@/i18n";
+import { USER_FLAGS_KEY } from "@/queries/featureFlags";
 import { resetFeatureFlags } from "@/utilities/featureFlags";
 import "@/styles/globals.css";
 
@@ -26,7 +27,10 @@ useAuthStore.subscribe((state, previous) => {
   const userChanged =
     Boolean(state.tokens) !== Boolean(previous.tokens) ||
     Boolean(state.impersonation) !== Boolean(previous.impersonation);
-  if (userChanged) resetFeatureFlags();
+  if (userChanged) {
+    resetFeatureFlags();
+    void queryClient.invalidateQueries({ queryKey: USER_FLAGS_KEY });
+  }
 
   if (Boolean(state.tokens) === Boolean(previous.tokens)) return;
   if (!state.tokens) {

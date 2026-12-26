@@ -185,26 +185,5 @@
     "memory": "Bộ nhớ",
     "cpu": "CPU",
     "noContainers": "Không có container nào."
-  },
-  "claudeAgents": {
-    "title": "Agent Claude",
-    "hint": "Các agent đang chạy cho đoạn chat Claude, cập nhật mỗi 10 giây",
-    "loading": "Đang tải agent Claude",
-    "failed": "Không tải được danh sách agent Claude.",
-    "disabled": "Agent Claude đang tắt.",
-    "summary": "Đang chạy {{running}}/{{max}} · tự dừng sau {{minutes}} phút không hoạt động",
-    "name": "Agent",
-    "chat": "Đoạn chat",
-    "state": "Trạng thái",
-    "busy": "Đang bận",
-    "model": "Mô hình",
-    "idle": "Không hoạt động",
-    "idleMinutes_other": "{{count}} phút",
-    "idleSeconds_other": "{{count}} giây",
-    "empty": "Không có agent nào đang chạy.",
-    "stop": "Dừng",
-    "stopNamed": "Dừng {{name}}",
-    "stopTitle": "Dừng {{name}}?",
-    "stopDescription": "Agent sẽ bị đóng. Đoạn chat vẫn được giữ."
   }
 }
