@@ -29,7 +29,8 @@ from src.services.chat.chat_tools import MCP_TOOL_PREFIX, ActiveRun, ChatRunCont
 from src.services.chat.easter_egg import girlfriend_answer
 from src.services.chat.reply_draft import ReplyDraft
 from src.services.chat.review_service import ChatReviewService
-from src.services.chat.herdr_chat_service import HerdrChatService, HerdrFallback
+from src.services.chat.claude_errors import ClaudeFallback
+from src.services.chat.claude_headless_chat_service import ClaudeHeadlessChatService
 from src.services.feature_flag_service import FeatureFlagService
 from src.services.file_content_service import APP_ROOT, FileContentService
 
@@ -90,13 +91,15 @@ class ChatReplyService:
         attachments: ChatAttachmentReader | None = None,
         settings: Settings | None = None,
         flags: FeatureFlagService | None = None,
-        herdr: HerdrChatService | None = None,
+        claude: ClaudeHeadlessChatService | None = None,
     ):
         self.llm = llm
         self.attachments = attachments
         self.settings = settings
         self.flags = flags or (FeatureFlagService(settings) if settings else None)
-        self.herdr = herdr or (HerdrChatService(settings) if settings else None)
+        # given by the app, because the MCP server finds the run of a message in the same object;
+        # without it there are no Claude agent models
+        self.claude = claude
         self.tool_names = settings.chat_tool_names if settings else []
         self.tool_builder = (
             ChatToolBuilder(settings, self.tool_names, attachments) if settings else None
@@ -168,19 +171,21 @@ class ChatReplyService:
         when this model or this request has no tools: the caller then uses `stream`.
         `artifacts` are the documents of the conversation: the model may read and edit them.
         `memory` is what is remembered about the user; with it the model may read and change the documents.
-        `conversation_id` is the id the caller gives the conversation; the Herdr route needs it.
+        `conversation_id` is the id the caller gives the conversation; the Claude agent route needs it.
         `browser` is given only when the caller has the browser extension: the model may then control
         a tab of the user's own browser, for the user `user_id`.
         """
-        # the Herdr route: a Claude agent answers, when the user picked a Claude agent model.
+        # the Claude agent route: a Claude agent answers, when the user picked a Claude agent model.
         # When it cannot, the default model answers, and the reply starts with a note saying so
         agent_model = claude_agent_model(model_id)
         if agent_model is not None:
             emit = get_emit(config)
-            if not await self.flags.is_enabled(FeatureFlag.HERDR_CHAT, user_id):
+            if not await self.flags.is_enabled(FeatureFlag.CLAUDE_AGENT, user_id):
                 reason = "the Claude agents are switched off"
             elif not conversation_id:
                 reason = "this conversation has no id yet"
+            elif self.claude is None or not await self.claude.is_available():
+                reason = "Claude is not set up on this server"
             else:
                 try:
                     # the Claude agent has the tools of the chat, through the MCP server
@@ -212,7 +217,8 @@ class ChatReplyService:
                             tool_prefix=MCP_TOOL_PREFIX,
                         ),
                     )
-                    text = await self.herdr.answer(
+                    # the text streams to the client as Claude writes it
+                    text = await self.claude.answer(
                         conversation_id,
                         turns[-1]["content"],
                         agent_model.alias,
@@ -222,15 +228,11 @@ class ChatReplyService:
                         history=turns[:-1],
                         # only the new message's files: the agent cannot see the older ones
                         attachments=turns[-1].get("attachments") or [],
-                        user_id=user_id,
                     )
-                except HerdrFallback as error:
-                    logger.warning("herdr_chat_fallback", error=str(error)[:200])
+                except ClaudeFallback as error:
+                    logger.warning("claude_agent_fallback", error=str(error)[:200])
                     reason = error.reason
                 else:
-                    if text:
-                        emit(EventType.TOKEN, step_id=step_id, text=text)
-
                     return text
 
             logger.warning("claude_agent_model_not_used", model=model_id, reason=reason)
@@ -466,11 +468,13 @@ class ChatReplyService:
         models = await self.llm.catalog.models()
         default_id = (await self.llm.catalog.resolve()).id if models else None
 
-        # the Claude agent models are offered only while the flag herdr_chat is on and herdr answers
+        # the Claude agent models are offered only while the flag claude_agent is on and Claude can run
         is_flag_on = bool(self.flags) and await self.flags.is_enabled(
-            FeatureFlag.HERDR_CHAT, user_id
+            FeatureFlag.CLAUDE_AGENT, user_id
         )
-        is_route_on = is_flag_on and bool(self.herdr) and await self.herdr.is_available()
+        is_route_on = (
+            is_flag_on and self.claude is not None and await self.claude.is_available()
+        )
         agent_models = [
             {
                 "id": model.id,

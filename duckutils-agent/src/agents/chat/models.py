@@ -106,7 +106,7 @@ class ChatPayload(BaseModel):
     conversation_id: str | None = Field(
         default=None,
         pattern=r"^[A-Za-z0-9_-]{1,64}$",
-        description="The id of the conversation; the Herdr chat route keeps one agent for it. Only letters, digits, - and _",
+        description="The id of the conversation; the Claude agent route keeps one work folder and session for it. Only letters, digits, - and _",
     )
 
     browser_connected: bool = Field(

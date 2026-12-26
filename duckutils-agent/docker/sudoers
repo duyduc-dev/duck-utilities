@@ -1,5 +1,6 @@
-# The agent (user app) may run the herdr of the user claude, and the script that reads Claude's
-# transcripts, and nothing else. No password, no other user, no other command.
+# The agent (user app) may run Claude Code as the user claude, with the environment it gives (SETENV:
+# the variables of the command line, because sudo starts the command with a clean environment), and
+# nothing else. No password, no other user, no other command.
 Defaults:app secure_path="/usr/local/bin:/usr/bin:/bin"
 Defaults:app !requiretty
-app ALL=(claude) NOPASSWD: /usr/local/bin/herdr, /usr/local/bin/duck-transcript
+app ALL=(claude) NOPASSWD: SETENV: /usr/local/bin/claude

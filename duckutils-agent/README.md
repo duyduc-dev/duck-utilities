@@ -153,10 +153,20 @@ than English). `PDF_TRANSLATION_OCR=false` turns it off.
 
 ## The Claude agent route in the Docker image
 
-The chat can send a message to a Claude Code agent running in a Herdr tab (`HERDR_*` settings,
-`.env.example`). In the image this runs inside the agent's own container, as it does on a developer
-machine. Files: `Dockerfile`, `docker/entrypoint`, `docker/sudoers`, `docker/claude-setup`,
-`docker/duck-transcript`, `docker/duck-read-guard`.
+The chat can send a message to Claude Code, run headless (`claude --print --output-format stream-json`,
+one process for each message; `HERDR_*` settings, `.env.example`). The text, the thinking and the
+tools reach the user as Claude writes them, and the usage is the one Claude reports. A conversation
+goes on with `claude --resume <session id>` (the id is kept in `.claude-session` in the work folder).
+The route needs the `claude` command and `HERDR_MCP_SECRET`: without them the normal model answers
+and the Claude models are not listed.
+
+**The flag `claude_agent` is OFF by default.** The backend feature flag `claude_agent` (formerly
+`herdr_chat`) decides, per user, whether the Claude models are listed and used. When the backend does
+not list the flag, or cannot be reached, it is **off**: the Claude models are hidden and the normal
+model answers. (Until the backend sends `claude_agent`, the agent reads the old key `herdr_chat`
+instead.) Only `prompt_cache` is on by default. The `HERDR_*` names come from the first version of the route,
+which ran Claude in Herdr tabs. Files: `Dockerfile`, `docker/entrypoint`, `docker/sudoers`,
+`docker/claude-setup`, `docker/duck-read-guard`.
 
 **Claude reads only its own work folder.** The user of the chat writes what Claude is told, so this is
 enforced by Claude Code, not by the prompt, with and without `--dangerously-skip-permissions`:
@@ -165,56 +175,37 @@ enforced by Claude Code, not by the prompt, with and without `--dangerously-skip
   allows `Read` of a file that is really inside the folder (symlinks resolved, `..` refused) and the
   chat's MCP tools, and blocks everything else;
 - `CLAUDE_CODE_DISABLE_ATTACHMENTS` and `CLAUDE_CODE_DISABLE_FILE_MENTIONS` stop `@/path` in a message
-  from putting a file in the context without a tool call (the hook never sees that).
+  from putting a file in the context without a tool call (the hook never sees that);
+- no shell or editor (`--tools Read`), no Chrome (`--no-chrome`), and `--permission-prompts none`: no
+  question can block a turn, a tool that is not allowed is refused. The message goes in on the input,
+  never on the command line.
 
-After a new Claude Code version, check both again with a real run. An agent that stops at a question
-of Claude Code is closed; nothing the user types is put into it.
-
-**Few agents, many conversations.** `HERDR_MAX_AGENTS` limits how many run at once.
-
-- A message closes the finished agents of the same user's other conversations.
-- When all places are still taken, the finished agent that has waited longest is closed, whoever it
-  belongs to. An agent that is answering or working is never closed; only when all are does the normal
-  model answer.
-- A closed agent goes on with its session when its conversation returns (`claude --resume <id>`, also
-  after a restart of the agent server). The id is the name of the newest transcript that has an answer
-  and records this conversation's folder: `claude --resume` would also open another folder's session.
-  Claude appends to the same file, so tokens and the answer are counted from where the file ended
-  before the message. A session that cannot be resumed is replaced by a new one with a short recap.
-  Turns that another model answered in between are not in a resumed session.
+After a new Claude Code version, check these again with a real run.
 
 **Two users, so that Claude cannot read the agent's secrets.** `app` (uid 10001) runs uvicorn and
-holds the secrets in its environment. `claude` (uid 10002, home `/home/claude`) runs the Herdr server
-and every Claude, which start with an empty environment (`env -i` with `HOME`, `PATH`, `TERM`,
-`LANG` and what Claude Code needs). Claude's tools run as `claude` and cannot read `app`'s files
-(`/app`, `/data/upload`, `/data/log` are mode 750) or `/proc/<pid>/environ` of the agent.
+holds the secrets in its environment. `claude` (uid 10002, home `/home/claude`) runs every Claude,
+which starts with a clean environment (sudo, with only the variables the agent gives). Claude's tools
+run as `claude` and cannot read `app`'s files (`/app`, `/data/upload`, `/data/log` are mode 750) or
+`/proc/<pid>/environ` of the agent.
 - The two share only the work folder `/data/herdr/work` (group `duckwork`, mode 2770, setgid; the
   processes run with umask 002). The agent writes `CLAUDE.md`, `.mcp.json` and the attachments there
   with mode 660; Claude writes into it too.
-- The agent calls `sudo -n -u claude -H herdr ...` (`HERDR_RUN_AS=claude`). `docker/sudoers` lets
-  `app` run only `/usr/local/bin/herdr` and `/usr/local/bin/duck-transcript` as `claude`.
-- Claude Code writes its transcripts with mode 600, so the agent reads them through
-  `duck-transcript`, which lists and reads `.jsonl` files under `~/.claude/projects` of `claude` and
-  nothing else (not the login).
-- `docker/entrypoint` runs as root only to prepare the folders: it starts the Herdr server as
-  `claude` (restarted if it ends), then `exec`s `tini` and uvicorn as `app`. No root process is left
-  except `tini`, which does nothing. Do not run the container with `--user` or
-  `no-new-privileges` (sudo needs its setuid bit).
+- The agent runs `sudo -n -u claude -H VAR=value ... claude ...` (`HERDR_RUN_AS=claude`).
+  `docker/sudoers` lets `app` run only `/usr/local/bin/claude` as `claude`, with `SETENV`.
+- `docker/entrypoint` runs as root only to prepare the folders and set Claude up (`claude-setup`),
+  then `exec`s `tini` and uvicorn as `app`. No root process is left except `tini`, which does
+  nothing. Do not run the container with `--user` or `no-new-privileges` (sudo needs its setuid bit).
 
-**Versions** (build args): Claude Code `CLAUDE_CODE_VERSION=2.1.348` and Herdr `HERDR_VERSION=0.9.3`
-with its `HERDR_SHA256`. The Claude executable is taken from the npm package in a Node build stage:
-the final image has no Node. Herdr is the release binary (the installer of herdr.dev cannot pin a
-version and installs to `~/.local/bin`).
+**Versions** (build arg): Claude Code `CLAUDE_CODE_VERSION=2.1.348`. The Claude executable is taken
+from the npm package in a Node build stage: the final image has no Node.
 
 **Settings in the image** (`HERDR_MCP_SECRET` is the only one to give at run time):
 `HERDR_RUN_AS=claude`, `HERDR_CLAUDE_SKIP_PERMISSIONS=true` (adds `--dangerously-skip-permissions`),
-`HERDR_MAX_AGENTS=1`, `HERDR_IDLE_MINUTES=10`, `HERDR_WORK_DIR=/data/herdr/work`,
-`HERDR_MCP_URL=http://127.0.0.1:8002/mcp`, `HERDR_CLAUDE_HOME=/home/claude/.claude`.
+`HERDR_WORK_DIR=/data/herdr/work`, `HERDR_MCP_URL=http://127.0.0.1:8002/mcp`.
 `docker/claude-setup` writes, on every start and without touching the login: onboarding done, the
 work folder trusted, the bypass-permissions prompt accepted (`~/.claude.json`,
-`~/.claude/settings.json`), and Herdr without onboarding or update checks. Claude runs with
-`DISABLE_AUTOUPDATER`, `DISABLE_TELEMETRY`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` and
-`NODE_OPTIONS=--max-old-space-size=384`.
+`~/.claude/settings.json`). Claude runs with `DISABLE_AUTOUPDATER`, `DISABLE_TELEMETRY`,
+`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` and `NODE_OPTIONS=--max-old-space-size=384`.
 
 **Volumes:** `/home/claude` (the login: keep it) and `/data/herdr` (the work folders).
 
@@ -227,8 +218,7 @@ docker exec -it duckutils-agent sudo -u claude -H claude
 Choose the login method, sign in in the browser, paste the code, then leave with `/exit`. The login
 is `~/.claude/.credentials.json` in the `/home/claude` volume. When it expires, or is missing, a chat
 with a `claude/...` model answers with the default model and says "the Claude agent needs a login"
-(the log has `herdr_login_needed`): run the same command again, and send the message again.
+(the log has `claude_login_needed`): run the same command again, and send the message again.
 
 **Check it** (a fake `claude` can replace `/usr/local/bin/claude` with a read-only bind mount):
-`docker exec duckutils-agent sudo -u app -H sudo -n -u claude -H herdr agent list` lists the agents;
 `docker exec duckutils-agent sudo -u claude -H cat /proc/1/environ` must be refused.

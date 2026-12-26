@@ -13,7 +13,7 @@ from src.services.chat.chat_tools import (
     ChatRunContext,
     ChatToolBuilder,
 )
-from src.services.chat.herdr_mcp_server import HerdrMcpServer
+from src.services.chat.claude_mcp_server import ClaudeMcpServer
 from src.services.chat.mcp_token import conversation_of, make_token
 from src.services.file_content_service import FileContentService
 
@@ -26,8 +26,8 @@ HEADERS = {
 }
 
 
-class FakeHerdr:
-    """Only what the MCP server asks of the Herdr service: the run of a conversation."""
+class FakeClaude:
+    """Only what the MCP server asks of the Claude agent service: the run of a conversation."""
 
     def __init__(self):
         self.runs: dict[str, ActiveRun] = {}
@@ -50,12 +50,12 @@ class Events:
 def make_server(chat_tools="calculator,current_time,create_file,ask_user"):
     settings = Settings(chat_tools=chat_tools, herdr_mcp_secret=SECRET)
     builder = ChatToolBuilder(settings, settings.chat_tool_names)
-    herdr = FakeHerdr()
+    claude = FakeClaude()
 
-    return HerdrMcpServer(settings, herdr, builder), herdr, builder
+    return ClaudeMcpServer(settings, claude, builder), claude, builder
 
 
-def start_run(herdr, builder, events, conversation=CONVERSATION) -> ActiveRun:
+def start_run(claude, builder, events, conversation=CONVERSATION) -> ActiveRun:
     built = builder.build(
         ChatRunContext(
             config={"configurable": {"emit": events}},
@@ -64,7 +64,7 @@ def start_run(herdr, builder, events, conversation=CONVERSATION) -> ActiveRun:
         )
     )
     run = ActiveRun(built=built, step_id=STEP, system_prompt="")
-    herdr.runs[conversation] = run
+    claude.runs[conversation] = run
 
     return run
 
@@ -113,9 +113,9 @@ def test_the_agent_lists_every_tool_of_the_chat():
 
 
 def test_a_tool_call_during_an_active_run_emits_the_events_and_gives_the_result():
-    server, herdr, builder = make_server()
+    server, claude, builder = make_server()
     events = Events()
-    start_run(herdr, builder, events)
+    start_run(claude, builder, events)
 
     result = call_tool(server, "calculator", {"expression": "6 * 7"})
 
@@ -138,9 +138,9 @@ def test_a_call_with_no_active_run_is_refused():
 
 
 def test_a_run_of_another_conversation_is_not_used():
-    server, herdr, builder = make_server()
+    server, claude, builder = make_server()
     events = Events()
-    start_run(herdr, builder, events, conversation="99999999-2222-3333-4444-555555555555")
+    start_run(claude, builder, events, conversation="99999999-2222-3333-4444-555555555555")
 
     result = call_tool(server, "calculator", {"expression": "1 + 1"})
 
@@ -149,9 +149,9 @@ def test_a_run_of_another_conversation_is_not_used():
 
 
 def test_a_wrong_or_missing_token_is_refused_before_any_tool_runs():
-    server, herdr, builder = make_server()
+    server, claude, builder = make_server()
     events = Events()
-    start_run(herdr, builder, events)
+    start_run(claude, builder, events)
     params = {"name": "calculator", "arguments": {"expression": "1 + 1"}}
 
     forged = call(server, "tools/call", params, token=make_token("another-secret", CONVERSATION))
@@ -165,8 +165,8 @@ def test_a_wrong_or_missing_token_is_refused_before_any_tool_runs():
 
 
 def test_a_tool_the_run_does_not_have_is_refused_with_a_reason():
-    server, herdr, builder = make_server(chat_tools="calculator,read_artifact")
-    start_run(herdr, builder, Events())
+    server, claude, builder = make_server(chat_tools="calculator,read_artifact")
+    start_run(claude, builder, Events())
 
     result = call_tool(server, "read_artifact", {"id": "a"})
 
@@ -175,9 +175,9 @@ def test_a_tool_the_run_does_not_have_is_refused_with_a_reason():
 
 
 def test_ask_user_shows_the_question_and_ends_the_turn():
-    server, herdr, builder = make_server()
+    server, claude, builder = make_server()
     events = Events()
-    run = start_run(herdr, builder, events)
+    run = start_run(claude, builder, events)
 
     result = call_tool(
         server,
@@ -204,9 +204,9 @@ def test_a_file_the_agent_creates_reaches_the_user(monkeypatch):
             uploads.append(fields["name"])
 
     monkeypatch.setattr(tools_module, "FileContentService", Files)
-    server, herdr, builder = make_server()
+    server, claude, builder = make_server()
     events = Events()
-    start_run(herdr, builder, events)
+    start_run(claude, builder, events)
 
     result = call_tool(server, "create_file", {"file_name": "notes.md", "content": "# Notes"})
 

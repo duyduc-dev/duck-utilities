@@ -2,11 +2,10 @@
 
 import hmac
 
-from fastapi import Depends, Header, HTTPException
+from fastapi import Header, HTTPException
 from typing import Annotated
 
 from src.core.config import get_settings
-from src.services.chat.herdr_chat_service import HerdrChatService
 from src.services.chat.reply_service import ChatReplyService
 from src.services.chat.run_service import ChatRunService
 from src.services.chat_service import ChatService
@@ -36,12 +35,6 @@ async def get_chat_reply_service() -> ChatReplyService:
     from src.main import app
 
     return app.state.chat_reply_service
-
-
-async def get_herdr_chat_service() -> HerdrChatService:
-    from src.main import app
-
-    return app.state.herdr
 
 
 def require_api_key(x_api_key: str | None = Header(default=None)) -> None:

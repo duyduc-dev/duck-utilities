@@ -189,17 +189,12 @@ class Settings(BaseSettings):
         ge=1,
     )
 
-    # The Herdr chat route (the backend flag herdr_chat switches it on). These are server settings
-    # The saved Herdr machine label to run the chat agents on; empty = the Herdr on this machine
-    herdr_machine: str = ""
-    # How long the chat waits for the Herdr agent to answer one message
+    # The Claude agent chat route (the backend flag claude_agent switches it on): Claude Code runs
+    # headless, one process for each message. The names start with HERDR_ because they were first
+    # the settings of the terminal route (Herdr); the environment variables are the same still
+    # How long the chat waits for the Claude agent to answer one message
     herdr_chat_timeout_seconds: int = Field(
         default=600,
-        ge=1,
-    )
-    # How many chat agents may run at once; over this the chat uses the normal model
-    herdr_max_agents: int = Field(
-        default=5,
         ge=1,
     )
     # The folder with one working folder per conversation. It must be OUTSIDE the repository and the
@@ -208,27 +203,18 @@ class Settings(BaseSettings):
     # Where the Claude agents reach the chat's tools (the MCP server of this agent, mounted at /mcp)
     herdr_mcp_url: str = "http://localhost:8002/mcp"
     # Signs the token that lets a Claude agent call the tools of its own conversation. Must be set
-    # (a long random text) for the Herdr route to run
+    # (a long random text) for the Claude agent route to run
     herdr_mcp_secret: str = ""
-    # Where Claude Code keeps its sessions (the folder with `projects/`): the usage of a Claude
-    # agent is read from there. Empty = CLAUDE_CONFIG_DIR, else ~/.claude. In Docker it is elsewhere
-    herdr_claude_home: str = ""
-    # The user the Claude agents and their Herdr run as, when it is not the user of this process
-    # (the Docker image: "claude"). Herdr is then called through `sudo -n -u <user>`, and the
-    # transcripts, which only that user can read, are read through the helper script. Empty on a
-    # developer machine: Herdr and Claude run as the user of this process
+    # The user Claude Code runs as, when it is not the user of this process (the Docker image:
+    # "claude"). It is then run through `sudo -n -u <user>`. Empty on a developer machine: Claude
+    # runs as the user of this process
     herdr_run_as: str = ""
-    # Start Claude with --dangerously-skip-permissions, so that no question about a tool or a file
-    # blocks an agent that nobody watches. Only for the image, where Claude runs as its own user
+    # Start Claude with --dangerously-skip-permissions instead of --permission-prompts none. Only
+    # for the image, where Claude runs as its own user
     herdr_claude_skip_permissions: bool = False
     # The most the files attached to one message may weigh in total; over it the normal model answers
     herdr_max_attachment_megabytes: int = Field(
         default=20,
-        ge=1,
-    )
-    # A chat agent that nobody has written to for this long is closed
-    herdr_idle_minutes: int = Field(
-        default=30,
         ge=1,
     )
 

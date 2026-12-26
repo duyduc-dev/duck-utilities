@@ -49,7 +49,7 @@ def make_service(backend: FakeBackend, clock: FakeClock | None = None) -> Featur
 
 def is_enabled(
     service: FeatureFlagService,
-    flag: FeatureFlag = FeatureFlag.HERDR_CHAT,
+    flag: FeatureFlag = FeatureFlag.CLAUDE_AGENT,
     user_id: str | None = None,
 ) -> bool:
     return asyncio.run(service.is_enabled(flag, user_id))
@@ -65,13 +65,13 @@ def set_flags(monkeypatch, *flags_on: FeatureFlag):
 
 
 def test_flag_on():
-    service = make_service(FakeBackend({"herdr_chat": True}))
+    service = make_service(FakeBackend({"claude_agent": True}))
 
     assert is_enabled(service) is True
 
 
 def test_flag_off():
-    service = make_service(FakeBackend({"herdr_chat": False}))
+    service = make_service(FakeBackend({"claude_agent": False}))
 
     assert is_enabled(service) is False
 
@@ -83,39 +83,39 @@ def test_flag_the_backend_does_not_list_is_off():
 
 
 def test_each_flag_has_its_own_answer():
-    service = make_service(FakeBackend({"herdr_chat": True, "browser_tools": False}))
+    service = make_service(FakeBackend({"claude_agent": True, "browser_tools": False}))
 
-    assert is_enabled(service, FeatureFlag.HERDR_CHAT) is True
+    assert is_enabled(service, FeatureFlag.CLAUDE_AGENT) is True
     assert is_enabled(service, FeatureFlag.BROWSER_TOOLS) is False
 
 
 def test_a_key_that_is_not_in_the_enum_is_ignored():
-    service = make_service(FakeBackend({"unknown_flag": True, "herdr_chat": True}))
+    service = make_service(FakeBackend({"unknown_flag": True, "claude_agent": True}))
 
     assert is_enabled(service) is True
     assert "unknown_flag" not in service._answers[None].flags
 
 
 def test_answer_is_kept_for_five_seconds():
-    backend = FakeBackend({"herdr_chat": True})
+    backend = FakeBackend({"claude_agent": True})
     clock = FakeClock()
     service = make_service(backend, clock)
     assert is_enabled(service) is True
 
     # within 5 seconds the backend is not asked again, even if the flag changed
-    backend.flags = {"herdr_chat": False}
+    backend.flags = {"claude_agent": False}
     clock.now += 4
     assert is_enabled(service) is True
     assert backend.calls == FIRST_CALL
 
 
 def test_answer_is_refreshed_after_five_seconds():
-    backend = FakeBackend({"herdr_chat": True})
+    backend = FakeBackend({"claude_agent": True})
     clock = FakeClock()
     service = make_service(backend, clock)
     assert is_enabled(service) is True
 
-    backend.flags = {"herdr_chat": False}
+    backend.flags = {"claude_agent": False}
     clock.now += 6
     assert is_enabled(service) is False
     assert backend.calls == FIRST_CALL + 1
@@ -128,7 +128,7 @@ def test_backend_down_without_an_earlier_answer_is_off():
 
 
 def test_backend_down_keeps_the_last_answer():
-    backend = FakeBackend({"herdr_chat": True})
+    backend = FakeBackend({"claude_agent": True})
     clock = FakeClock()
     service = make_service(backend, clock)
     assert is_enabled(service) is True
@@ -155,11 +155,11 @@ def test_backend_client_reads_the_flags():
 
     def handler(request):
         seen.append(request)
-        return httpx.Response(200, json={"status": 200, "data": {"flags": {"herdr_chat": True}}})
+        return httpx.Response(200, json={"status": 200, "data": {"flags": {"claude_agent": True}}})
 
     client = BackendClient(Settings(internal_api_key="key"), transport=httpx.MockTransport(handler))
 
-    assert asyncio.run(client.get_feature_flags()) == {"herdr_chat": True}
+    assert asyncio.run(client.get_feature_flags()) == {"claude_agent": True}
     assert seen[0].url.path == "/api/v1/internal/feature-flags"
     assert seen[0].headers["X-API-Key"] == "key"
 
@@ -175,7 +175,7 @@ def test_the_backend_client_sends_the_user_id_when_it_has_one():
 
     def handler(request):
         seen.append(request)
-        return httpx.Response(200, json={"status": 200, "data": {"flags": {"herdr_chat": True}}})
+        return httpx.Response(200, json={"status": 200, "data": {"flags": {"claude_agent": True}}})
 
     client = BackendClient(Settings(internal_api_key="key"), transport=httpx.MockTransport(handler))
 
@@ -188,8 +188,8 @@ def test_the_backend_client_sends_the_user_id_when_it_has_one():
 
 def test_two_users_can_have_different_answers():
     backend = FakeBackend(
-        {"herdr_chat": False},
-        per_user={ALICE: {"herdr_chat": True}, BOB: {"herdr_chat": False}},
+        {"claude_agent": False},
+        per_user={ALICE: {"claude_agent": True}, BOB: {"claude_agent": False}},
     )
     service = make_service(backend)
 
@@ -200,7 +200,7 @@ def test_two_users_can_have_different_answers():
 
 
 def test_the_answer_is_kept_for_each_user_on_its_own():
-    backend = FakeBackend({"herdr_chat": True})
+    backend = FakeBackend({"claude_agent": True})
     service = make_service(backend)
 
     is_enabled(service, user_id=ALICE)
@@ -213,7 +213,7 @@ def test_the_answer_is_kept_for_each_user_on_its_own():
 
 
 def test_the_answer_of_a_user_is_refreshed_after_five_seconds():
-    backend = FakeBackend({"herdr_chat": True})
+    backend = FakeBackend({"claude_agent": True})
     clock = FakeClock()
     service = make_service(backend, clock)
     is_enabled(service, user_id=ALICE)
@@ -225,7 +225,7 @@ def test_the_answer_of_a_user_is_refreshed_after_five_seconds():
 
 
 def test_the_cache_keeps_the_most_recent_users_only():
-    backend = FakeBackend({"herdr_chat": True})
+    backend = FakeBackend({"claude_agent": True})
     service = make_service(backend)
     users = [f"user-{number}" for number in range(501)]
 
@@ -240,7 +240,7 @@ def test_the_cache_keeps_the_most_recent_users_only():
 
 
 def test_a_user_who_is_asked_again_is_kept_longer():
-    backend = FakeBackend({"herdr_chat": True})
+    backend = FakeBackend({"claude_agent": True})
     service = make_service(backend)
     for number in range(500):
         is_enabled(service, user_id=f"user-{number}")
@@ -253,7 +253,7 @@ def test_a_user_who_is_asked_again_is_kept_longer():
 
 
 def test_a_backend_that_is_down_keeps_the_last_answer_of_each_user():
-    backend = FakeBackend({"herdr_chat": False}, per_user={ALICE: {"herdr_chat": True}})
+    backend = FakeBackend({"claude_agent": False}, per_user={ALICE: {"claude_agent": True}})
     clock = FakeClock()
     service = make_service(backend, clock)
     is_enabled(service, user_id=ALICE)
@@ -264,3 +264,39 @@ def test_a_backend_that_is_down_keeps_the_last_answer_of_each_user():
     assert is_enabled(service, user_id=ALICE) is True
     # nothing was ever read for Bob: off
     assert is_enabled(service, user_id=BOB) is False
+
+
+# --- herdr_chat became claude_agent ---
+
+
+def test_the_old_key_decides_until_the_backend_lists_the_new_one():
+    on = make_service(FakeBackend({"herdr_chat": True}))
+    off = make_service(FakeBackend({"herdr_chat": False}))
+
+    assert is_enabled(on, FeatureFlag.CLAUDE_AGENT) is True
+    assert is_enabled(off, FeatureFlag.CLAUDE_AGENT) is False
+
+
+def test_the_new_key_wins_over_the_old_one():
+    service = make_service(FakeBackend({"claude_agent": False, "herdr_chat": True}))
+    other = make_service(FakeBackend({"claude_agent": True, "herdr_chat": False}))
+
+    assert is_enabled(service, FeatureFlag.CLAUDE_AGENT) is False
+    assert is_enabled(other, FeatureFlag.CLAUDE_AGENT) is True
+
+
+def test_the_claude_agent_flag_is_off_when_the_backend_lists_neither_key_or_is_down():
+    assert FeatureFlag.CLAUDE_AGENT.is_on_by_default is False
+    assert is_enabled(make_service(FakeBackend({})), FeatureFlag.CLAUDE_AGENT) is False
+    assert is_enabled(make_service(FakeBackend(None)), FeatureFlag.CLAUDE_AGENT) is False
+
+
+def test_the_old_key_is_per_user_too():
+    backend = FakeBackend(
+        {"herdr_chat": False},
+        per_user={ALICE: {"herdr_chat": True}},
+    )
+    service = make_service(backend)
+
+    assert is_enabled(service, FeatureFlag.CLAUDE_AGENT, ALICE) is True
+    assert is_enabled(service, FeatureFlag.CLAUDE_AGENT, BOB) is False

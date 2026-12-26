@@ -1,6 +1,6 @@
 """The tools of the chat, served to a Claude agent over MCP (streamable HTTP, mounted at /mcp).
 
-A Claude agent in Herdr has none of the chat's tools by itself. This server gives it the same ones,
+A Claude agent has none of the chat's tools by itself. This server gives it the same ones,
 made by the same builder as for the normal model. A call is for the conversation named in the
 token of the request, and only while a message of that conversation is being answered: the call then
 uses that run's emit, documents, memory and browser, so files, documents and browser requests reach
@@ -20,7 +20,7 @@ from src.core.config import Settings
 from src.core.events import EventType
 from src.core.logging import get_logger
 from src.services.chat.chat_tools import MCP_SERVER_NAME, ChatToolBuilder
-from src.services.chat.herdr_chat_service import HerdrChatService
+from src.services.chat.claude_headless_chat_service import ClaudeHeadlessChatService
 from src.services.chat.mcp_token import conversation_of
 
 logger = get_logger(__name__)
@@ -35,17 +35,17 @@ _NO_RUN_MESSAGE = (
 _NOT_IN_RUN_MESSAGE = "This tool is not available for this message (for example: no document is open, or no PDF is attached)."
 
 
-class HerdrMcpServer:
+class ClaudeMcpServer:
     """Call from outside: `app` (the ASGI app to mount) and `session_manager` (run it in the lifespan)."""
 
     def __init__(
         self,
         settings: Settings,
-        herdr: HerdrChatService,
+        claude: ClaudeHeadlessChatService,
         builder: ChatToolBuilder,
     ):
         self._settings = settings
-        self._herdr = herdr
+        self._claude = claude
         self._builder = builder
 
         self._server = Server(MCP_SERVER_NAME)
@@ -87,7 +87,7 @@ class HerdrMcpServer:
     async def _call_tool(self, name: str, arguments: dict) -> types.CallToolResult:
         request = self._server.request_context.request
         conversation_id = self._conversation_id(request) if request is not None else None
-        run = self._herdr.active_run(conversation_id) if conversation_id else None
+        run = self._claude.active_run(conversation_id) if conversation_id else None
         if run is None:
             return self._error(_NO_RUN_MESSAGE)
 

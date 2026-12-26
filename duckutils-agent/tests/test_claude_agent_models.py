@@ -1,4 +1,4 @@
-"""The Claude agent models: offered by the flag, routed to Herdr, never sent to a provider."""
+"""The Claude agent models: offered by the flag, routed to the Claude agent, never sent to a provider."""
 
 import asyncio
 import uuid
@@ -18,7 +18,7 @@ from src.core.feature_flags import FeatureFlag
 from src.llm.catalog import ModelCatalog
 from src.llm.claude_agent_models import CLAUDE_AGENT_MODELS
 from src.services.chat import reply_service as reply_module
-from src.services.chat.herdr_chat_service import HerdrFallback
+from src.services.chat.claude_errors import ClaudeFallback
 from src.services.chat.reply_service import ChatReplyService
 from src.services.feature_flag_service import FeatureFlagService
 from tests.test_chat import FakeLLM, FakeProvider
@@ -30,8 +30,8 @@ TURNS = [{"role": "user", "content": "What is a thread?"}]
 CLAUDE_IDS = {model.id for model in CLAUDE_AGENT_MODELS}
 
 
-class FakeHerdrChat:
-    """Stands in for HerdrChatService: records what it is asked, answers with `reply`."""
+class FakeClaudeChat:
+    """Stands in for ClaudeHeadlessChatService: records what it is asked, answers with `reply`."""
 
     def __init__(self, reply="from claude", error=None, available=True):
         self.reply = reply
@@ -41,7 +41,6 @@ class FakeHerdrChat:
         self.histories = []
         self.runs = []
         self.attachments = []
-        self.users = []
 
     async def is_available(self):
         return self.available
@@ -51,20 +50,21 @@ class FakeHerdrChat:
         conversation_id,
         text,
         model_alias,
-        _emit,
-        _step_id,
-        _run,
+        emit,
+        step_id,
+        run,
         history=None,
         attachments=None,
-        user_id=None,
     ):
-        self.users.append(user_id)
         self.calls.append((conversation_id, text, model_alias))
         self.histories.append(history)
-        self.runs.append(_run)
+        self.runs.append(run)
         self.attachments.append(attachments)
         if self.error:
             raise self.error
+
+        # the real service sends the text while it is written
+        emit(EventType.TOKEN, step_id=step_id, text=self.reply)
 
         return self.reply
 
@@ -77,11 +77,11 @@ class Events:
         self.items.append((type_, fields))
 
 
-def make_replies(herdr_chat, flags=None):
+def make_replies(claude_chat, flags=None):
     class LLM:
         catalog = ModelCatalog(additional_models=[catalog_model(True)])
 
-    return ChatReplyService(LLM(), None, Settings(), flags=flags, herdr=herdr_chat)
+    return ChatReplyService(LLM(), None, Settings(), flags=flags, claude=claude_chat)
 
 
 def reply(replies, model_id, events=None, conversation_id=CONVERSATION, turns=TURNS):
@@ -107,14 +107,14 @@ def model_loop(monkeypatch):
     return model
 
 
-def models_listed(flag_on: bool, herdr_chat=None) -> list[dict]:
-    backend = FakeBackend({"herdr_chat": flag_on})
+def models_listed(flag_on: bool, claude_chat=None) -> list[dict]:
+    backend = FakeBackend({"claude_agent": flag_on})
     flags = FeatureFlagService(Settings(), backend=backend)
 
     class LLM:
         catalog = ModelCatalog(additional_models=[catalog_model(True)])
 
-    replies = ChatReplyService(LLM(), flags=flags, herdr=herdr_chat or FakeHerdrChat())
+    replies = ChatReplyService(LLM(), flags=flags, claude=claude_chat or FakeClaudeChat())
     return asyncio.run(replies.models())["models"]
 
 
@@ -129,10 +129,34 @@ def test_the_models_are_listed_when_the_flag_is_on():
     assert any(model["id"] == "m1" for model in models)
 
 
-def test_the_models_are_not_listed_when_herdr_is_not_available():
-    models = models_listed(True, FakeHerdrChat(available=False))
+def test_the_models_are_not_listed_when_claude_is_not_available():
+    models = models_listed(True, FakeClaudeChat(available=False))
 
     assert [model["id"] for model in models] == ["m1"]
+
+
+def test_the_models_are_listed_while_the_backend_still_sends_the_old_flag_key():
+    flags = FeatureFlagService(Settings(), backend=FakeBackend({"herdr_chat": True}))
+
+    class LLM:
+        catalog = ModelCatalog(additional_models=[catalog_model(True)])
+
+    models = asyncio.run(ChatReplyService(LLM(), flags=flags, claude=FakeClaudeChat()).models())
+
+    assert CLAUDE_IDS <= {model["id"] for model in models["models"]}
+
+
+@pytest.mark.usefixtures("model_loop")
+def test_a_claude_that_cannot_run_here_leaves_the_answer_to_the_normal_model(monkeypatch):
+    set_flags(monkeypatch, FeatureFlag.CLAUDE_AGENT)
+    claude_chat = FakeClaudeChat(available=False)
+    events = Events()
+
+    answer = reply(make_replies(claude_chat), "claude/claude-opus", events)
+
+    assert answer == "from the model"
+    assert claude_chat.calls == []
+    assert "Claude is not set up on this server" in first_token(events)
 
 
 def test_the_models_are_not_listed_when_the_flag_is_off():
@@ -150,15 +174,15 @@ def test_the_models_are_not_listed_when_the_flag_is_off():
         ("claude/claude-haiku", "haiku"),
     ],
 )
-def test_a_claude_model_goes_to_herdr_with_its_alias(monkeypatch, model_loop, model_id, alias):
-    set_flags(monkeypatch, FeatureFlag.HERDR_CHAT)
-    herdr_chat = FakeHerdrChat()
+def test_a_claude_model_goes_to_the_claude_agent_with_its_alias(monkeypatch, model_loop, model_id, alias):
+    set_flags(monkeypatch, FeatureFlag.CLAUDE_AGENT)
+    claude_chat = FakeClaudeChat()
     events = Events()
 
-    answer = reply(make_replies(herdr_chat), model_id, events)
+    answer = reply(make_replies(claude_chat), model_id, events)
 
     assert answer == "from claude"
-    assert herdr_chat.calls == [(CONVERSATION, "What is a thread?", alias)]
+    assert claude_chat.calls == [(CONVERSATION, "What is a thread?", alias)]
     # one token with the whole text, and the model loop is not used
     assert [(type_, fields["text"]) for type_, fields in events.items] == [
         (EventType.TOKEN, "from claude")
@@ -167,75 +191,75 @@ def test_a_claude_model_goes_to_herdr_with_its_alias(monkeypatch, model_loop, mo
 
 
 @pytest.mark.usefixtures("model_loop")
-def test_the_earlier_turns_go_to_herdr_for_a_new_session(monkeypatch):
-    set_flags(monkeypatch, FeatureFlag.HERDR_CHAT)
-    herdr_chat = FakeHerdrChat()
+def test_the_earlier_turns_go_to_the_claude_agent_for_a_new_session(monkeypatch):
+    set_flags(monkeypatch, FeatureFlag.CLAUDE_AGENT)
+    claude_chat = FakeClaudeChat()
     turns = [
         {"role": "user", "content": "first"},
         {"role": "assistant", "content": "answer"},
         {"role": "user", "content": "second"},
     ]
 
-    reply(make_replies(herdr_chat), "claude/claude-sonnet", turns=turns)
+    reply(make_replies(claude_chat), "claude/claude-sonnet", turns=turns)
 
-    assert herdr_chat.histories == [turns[:2]]
-    assert herdr_chat.calls[0][1] == "second"
+    assert claude_chat.histories == [turns[:2]]
+    assert claude_chat.calls[0][1] == "second"
 
 
 @pytest.mark.usefixtures("model_loop")
-def test_a_normal_model_does_not_go_to_herdr_even_with_the_flag_on(monkeypatch):
-    set_flags(monkeypatch, FeatureFlag.HERDR_CHAT)
-    herdr_chat = FakeHerdrChat()
+def test_a_normal_model_does_not_go_to_the_claude_agent_even_with_the_flag_on(monkeypatch):
+    set_flags(monkeypatch, FeatureFlag.CLAUDE_AGENT)
+    claude_chat = FakeClaudeChat()
 
-    answer = reply(make_replies(herdr_chat), "m1")
+    answer = reply(make_replies(claude_chat), "m1")
 
     assert answer == "from the model"
-    assert herdr_chat.calls == []
+    assert claude_chat.calls == []
 
 
 @pytest.mark.usefixtures("model_loop")
 def test_a_stored_claude_id_with_the_flag_off_uses_the_default_model(monkeypatch):
     set_flags(monkeypatch)
-    herdr_chat = FakeHerdrChat()
+    claude_chat = FakeClaudeChat()
 
-    answer = reply(make_replies(herdr_chat), "claude/claude-sonnet")
+    answer = reply(make_replies(claude_chat), "claude/claude-sonnet")
 
     assert answer == "from the model"
-    assert herdr_chat.calls == []
+    assert claude_chat.calls == []
 
 
 @pytest.mark.usefixtures("model_loop")
-def test_herdr_that_cannot_be_used_falls_back_to_the_default_model(monkeypatch):
-    set_flags(monkeypatch, FeatureFlag.HERDR_CHAT)
-    herdr_chat = FakeHerdrChat(error=HerdrFallback("herdr is down"))
+def test_a_claude_that_cannot_be_used_falls_back_to_the_default_model(monkeypatch):
+    set_flags(monkeypatch, FeatureFlag.CLAUDE_AGENT)
+    claude_chat = FakeClaudeChat(error=ClaudeFallback("claude is down"))
 
-    answer = reply(make_replies(herdr_chat), "claude/claude-opus")
+    answer = reply(make_replies(claude_chat), "claude/claude-opus")
 
     assert answer == "from the model"
-    assert len(herdr_chat.calls) == 1
+    assert len(claude_chat.calls) == 1
 
 
 @pytest.mark.usefixtures("model_loop")
 def test_a_claude_model_without_a_conversation_id_uses_the_default_model(monkeypatch):
-    set_flags(monkeypatch, FeatureFlag.HERDR_CHAT)
-    herdr_chat = FakeHerdrChat()
+    set_flags(monkeypatch, FeatureFlag.CLAUDE_AGENT)
+    claude_chat = FakeClaudeChat()
 
-    answer = reply(make_replies(herdr_chat), "claude/claude-opus", conversation_id=None)
+    answer = reply(make_replies(claude_chat), "claude/claude-opus", conversation_id=None)
 
     assert answer == "from the model"
-    assert herdr_chat.calls == []
+    assert claude_chat.calls == []
 
 
 def test_the_files_of_the_new_message_go_to_the_agent(monkeypatch, model_loop):
-    set_flags(monkeypatch, FeatureFlag.HERDR_CHAT)
-    herdr_chat = FakeHerdrChat()
+    set_flags(monkeypatch, FeatureFlag.CLAUDE_AGENT)
+    claude_chat = FakeClaudeChat()
     file = {"file_name": "a.txt"}
     turns = [{"role": "user", "content": "read it", "attachments": [file]}]
 
-    answer = reply(make_replies(herdr_chat), "claude/claude-opus", turns=turns)
+    answer = reply(make_replies(claude_chat), "claude/claude-opus", turns=turns)
 
     assert answer == "from claude"
-    assert herdr_chat.attachments == [[file]]
+    assert claude_chat.attachments == [[file]]
     assert model_loop.seen == []
 
 
@@ -271,7 +295,7 @@ def test_a_fallback_starts_with_a_note_when_the_flag_is_off(monkeypatch):
     set_flags(monkeypatch)
     events = Events()
 
-    answer = reply(make_replies(FakeHerdrChat()), "claude/claude-sonnet", events)
+    answer = reply(make_replies(FakeClaudeChat()), "claude/claude-sonnet", events)
 
     assert answer == "from the model"
     assert first_token(events) == f"{NOTE_START}the Claude agents are switched off{NOTE_END}\n\n"
@@ -279,11 +303,11 @@ def test_a_fallback_starts_with_a_note_when_the_flag_is_off(monkeypatch):
 
 @pytest.mark.usefixtures("model_loop")
 def test_a_fallback_note_has_a_short_reason_and_no_raw_error(monkeypatch):
-    set_flags(monkeypatch, FeatureFlag.HERDR_CHAT)
-    error = HerdrFallback("it could not be reached", "unknown_machine /home/me/.herdr/secret.sock")
+    set_flags(monkeypatch, FeatureFlag.CLAUDE_AGENT)
+    error = ClaudeFallback("it could not be reached", "/home/me/.claude/secret")
     events = Events()
 
-    reply(make_replies(FakeHerdrChat(error=error)), "claude/claude-opus", events)
+    reply(make_replies(FakeClaudeChat(error=error)), "claude/claude-opus", events)
 
     note = first_token(events)
     assert note == f"{NOTE_START}it could not be reached{NOTE_END}\n\n"
@@ -293,30 +317,30 @@ def test_a_fallback_note_has_a_short_reason_and_no_raw_error(monkeypatch):
 
 @pytest.mark.usefixtures("model_loop")
 def test_a_fallback_note_for_a_missing_conversation_id(monkeypatch):
-    set_flags(monkeypatch, FeatureFlag.HERDR_CHAT)
+    set_flags(monkeypatch, FeatureFlag.CLAUDE_AGENT)
     events = Events()
 
-    reply(make_replies(FakeHerdrChat()), "claude/claude-opus", events, conversation_id=None)
+    reply(make_replies(FakeClaudeChat()), "claude/claude-opus", events, conversation_id=None)
 
     assert "this conversation has no id yet" in first_token(events)
 
 
 @pytest.mark.usefixtures("model_loop")
 def test_files_the_agent_cannot_take_fall_back_with_the_reason_of_the_service(monkeypatch):
-    set_flags(monkeypatch, FeatureFlag.HERDR_CHAT)
-    herdr_chat = FakeHerdrChat(error=HerdrFallback("the files are larger than 20 MB"))
+    set_flags(monkeypatch, FeatureFlag.CLAUDE_AGENT)
+    claude_chat = FakeClaudeChat(error=ClaudeFallback("the files are larger than 20 MB"))
     turns = [{"role": "user", "content": "read it", "attachments": [{"file_name": "a.txt"}]}]
     events = Events()
 
-    answer = reply(make_replies(herdr_chat), "claude/claude-opus", events, turns=turns)
+    answer = reply(make_replies(claude_chat), "claude/claude-opus", events, turns=turns)
 
     assert answer == "from the model"
     assert "the files are larger than 20 MB" in first_token(events)
 
 
 def test_an_old_file_does_not_block_the_agent_for_a_new_text_message(monkeypatch, model_loop):
-    set_flags(monkeypatch, FeatureFlag.HERDR_CHAT)
-    herdr_chat = FakeHerdrChat()
+    set_flags(monkeypatch, FeatureFlag.CLAUDE_AGENT)
+    claude_chat = FakeClaudeChat()
     events = Events()
     turns = [
         {"role": "user", "content": "read it", "attachments": [{"file_name": "a.txt"}]},
@@ -324,45 +348,45 @@ def test_an_old_file_does_not_block_the_agent_for_a_new_text_message(monkeypatch
         {"role": "user", "content": "now a question without a file"},
     ]
 
-    answer = reply(make_replies(herdr_chat), "claude/claude-opus", events, turns=turns)
+    answer = reply(make_replies(claude_chat), "claude/claude-opus", events, turns=turns)
 
     assert answer == "from claude"
-    assert herdr_chat.calls == [(CONVERSATION, "now a question without a file", "opus")]
-    assert herdr_chat.histories == [turns[:2]]
+    assert claude_chat.calls == [(CONVERSATION, "now a question without a file", "opus")]
+    assert claude_chat.histories == [turns[:2]]
     assert first_token(events) == "from claude"
     assert model_loop.seen == []
 
 
 def test_only_the_files_of_the_new_message_are_given_to_the_agent(monkeypatch):
-    set_flags(monkeypatch, FeatureFlag.HERDR_CHAT)
-    herdr_chat = FakeHerdrChat()
+    set_flags(monkeypatch, FeatureFlag.CLAUDE_AGENT)
+    claude_chat = FakeClaudeChat()
     turns = [
         {"role": "user", "content": "first", "attachments": [{"file_name": "old.txt"}]},
         {"role": "assistant", "content": "hi"},
         {"role": "user", "content": "read it", "attachments": [{"file_name": "new.txt"}]},
     ]
 
-    reply(make_replies(herdr_chat), "claude/claude-opus", turns=turns)
+    reply(make_replies(claude_chat), "claude/claude-opus", turns=turns)
 
-    assert herdr_chat.attachments == [[{"file_name": "new.txt"}]]
+    assert claude_chat.attachments == [[{"file_name": "new.txt"}]]
 
 
 @pytest.mark.usefixtures("model_loop")
 def test_a_normal_model_gets_no_note(monkeypatch):
-    set_flags(monkeypatch, FeatureFlag.HERDR_CHAT)
+    set_flags(monkeypatch, FeatureFlag.CLAUDE_AGENT)
     events = Events()
 
-    reply(make_replies(FakeHerdrChat()), "m1", events)
+    reply(make_replies(FakeClaudeChat()), "m1", events)
 
     assert NOTE_START not in first_token(events)
 
 
 @pytest.mark.usefixtures("model_loop")
 def test_a_reply_from_the_claude_agent_has_no_note(monkeypatch):
-    set_flags(monkeypatch, FeatureFlag.HERDR_CHAT)
+    set_flags(monkeypatch, FeatureFlag.CLAUDE_AGENT)
     events = Events()
 
-    reply(make_replies(FakeHerdrChat()), "claude/claude-opus", events)
+    reply(make_replies(FakeClaudeChat()), "claude/claude-opus", events)
 
     assert first_token(events) == "from claude"
 
@@ -379,13 +403,13 @@ MEMORY = {
 
 
 def agent_prompt(settings=None, memory=None, flag_on=True) -> str:
-    herdr_chat = FakeHerdrChat()
-    flags = FeatureFlagService(Settings(), backend=FakeBackend({"herdr_chat": flag_on}))
+    claude_chat = FakeClaudeChat()
+    flags = FeatureFlagService(Settings(), backend=FakeBackend({"claude_agent": flag_on}))
 
     class LLM:
         catalog = ModelCatalog(additional_models=[catalog_model(True)])
 
-    replies = ChatReplyService(LLM(), None, settings or Settings(), flags=flags, herdr=herdr_chat)
+    replies = ChatReplyService(LLM(), None, settings or Settings(), flags=flags, claude=claude_chat)
     asyncio.run(
         replies.answer_with_tools(
             TURNS,
@@ -399,7 +423,7 @@ def agent_prompt(settings=None, memory=None, flag_on=True) -> str:
         )
     )
 
-    return herdr_chat.runs[0].system_prompt
+    return claude_chat.runs[0].system_prompt
 
 
 def test_the_agent_gets_the_persona_of_the_chat_with_the_names_of_its_tools():
@@ -453,11 +477,11 @@ def test_the_prompt_of_a_normal_model_is_not_changed_by_the_agent_route(model_lo
 # --- the flag is per user ---
 
 
-def replies_for_users(herdr_chat=None) -> ChatReplyService:
+def replies_for_users(claude_chat=None) -> ChatReplyService:
     """Alice has the flag; Bob and everyone else do not."""
     backend = FakeBackend(
-        {"herdr_chat": False},
-        per_user={"alice": {"herdr_chat": True}, "bob": {"herdr_chat": False}},
+        {"claude_agent": False},
+        per_user={"alice": {"claude_agent": True}, "bob": {"claude_agent": False}},
     )
     flags = FeatureFlagService(Settings(), backend=backend)
 
@@ -465,7 +489,7 @@ def replies_for_users(herdr_chat=None) -> ChatReplyService:
         catalog = ModelCatalog(additional_models=[catalog_model(True)])
 
     return ChatReplyService(
-        LLM(), None, Settings(), flags=flags, herdr=herdr_chat or FakeHerdrChat()
+        LLM(), None, Settings(), flags=flags, claude=claude_chat or FakeClaudeChat()
     )
 
 
@@ -497,8 +521,8 @@ def test_the_models_route_gives_the_list_of_the_user_in_the_query():
 
 @pytest.mark.usefixtures("model_loop")
 def test_a_user_the_flag_excludes_gets_the_default_model_with_the_note():
-    herdr_chat = FakeHerdrChat()
-    replies = replies_for_users(herdr_chat)
+    claude_chat = FakeClaudeChat()
+    replies = replies_for_users(claude_chat)
     events = Events()
 
     config = {"configurable": {"emit": events}}
@@ -515,13 +539,13 @@ def test_a_user_the_flag_excludes_gets_the_default_model_with_the_note():
     )
 
     assert answer == "from the model"
-    assert herdr_chat.calls == []
+    assert claude_chat.calls == []
     assert "the Claude agents are switched off" in first_token(events)
 
 
 def test_a_user_the_flag_includes_goes_to_the_agent(model_loop):
-    herdr_chat = FakeHerdrChat()
-    replies = replies_for_users(herdr_chat)
+    claude_chat = FakeClaudeChat()
+    replies = replies_for_users(claude_chat)
 
     config = {"configurable": {"emit": Events()}}
     answer = asyncio.run(

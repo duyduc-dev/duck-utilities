@@ -46,7 +46,7 @@ from tests.test_browser import (
 )
 from tests.test_chat_tools import FakeModel
 from tests.test_feature_flags import set_flags
-from tests.test_herdr_mcp import STEP, call_tool, make_server
+from tests.test_claude_mcp import STEP, call_tool, make_server
 
 TAB = {"id": 12, "title": "Docs", "url": "https://docs.test/"}
 
@@ -325,7 +325,7 @@ def test_a_run_without_a_browser_tool_logs_no_summary(monkeypatch):
 
 def run_of_the_claude_agent(chat_tools="calculator,browser_tabs"):
     """A server, and the run its agent is answering, with a browser that answers every request."""
-    server, herdr, builder = make_server(chat_tools=chat_tools)
+    server, claude, builder = make_server(chat_tools=chat_tools)
     registry = BrowserRequests()
 
     def emit(type_, **fields):
@@ -346,7 +346,7 @@ def run_of_the_claude_agent(chat_tools="calculator,browser_tabs"):
         )
     )
     run = ActiveRun(built=built, step_id=STEP, system_prompt="")
-    herdr.runs["11111111-2222-3333-4444-555555555555"] = run
+    claude.runs["11111111-2222-3333-4444-555555555555"] = run
 
     return server, run
 

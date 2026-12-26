@@ -1,7 +1,7 @@
-"""The Claude agent models: the user picks one, and a Claude agent in Herdr answers.
+"""The Claude agent models: the user picks one, and a Claude agent (Claude Code, headless) answers.
 
 They are not in the model catalog and never reach a provider. They are offered only while the
-backend flag herdr_chat is on. `alias` is what `claude --model` takes.
+backend flag claude_agent is on. `alias` is what `claude --model` takes.
 """
 
 from dataclasses import dataclass

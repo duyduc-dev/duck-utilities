@@ -14,4 +14,4 @@ from src.llm import LLMFactory
 class AppDeps:
     settings: Settings
     llm: LLMFactory | None = None  # only the chat agent uses it
-    herdr: Any = None  # the HerdrChatService shared with the MCP server; the chat agent only
+    claude: Any = None  # the ClaudeHeadlessChatService shared with the MCP server; the chat agent only

@@ -1,5 +1,5 @@
 #!/usr/local/bin/python3 -I
-"""Prepares the home of the user `claude`: the settings of Claude Code and of Herdr.
+"""Prepares the home of the user `claude`: the settings of Claude Code.
 
 The entrypoint runs it as `claude` on every start (the home is a volume that keeps the login).
 It only adds what the agents need and never touches the login (~/.claude/.credentials.json and the
@@ -44,13 +44,6 @@ def main(work_root: str) -> None:
     settings = read_json(settings_path)
     settings["skipDangerousModePermissionPrompt"] = True
     write_json(settings_path, settings)
-
-    # no first-run screen and no background calls to herdr.dev
-    herdr_config = home / ".config" / "herdr" / "config.toml"
-    herdr_config.parent.mkdir(parents=True, exist_ok=True)
-    herdr_config.write_text(
-        "onboarding = false\n\n[update]\nversion_check = false\nmanifest_check = false\n"
-    )
 
 
 if __name__ == "__main__":

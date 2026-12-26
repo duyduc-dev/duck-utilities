@@ -1,7 +1,8 @@
 #!/bin/bash
-# The entrypoint of the agent image. It runs as root, prepares the folders, starts the Herdr server
-# as the user `claude` (a different user from the agent, with a scrubbed environment: Claude's tools
-# can then not read the agent's secrets), and starts the agent as `app`. Root is gone after that.
+# The entrypoint of the agent image. It runs as root, prepares the folders, sets up Claude Code for
+# the user `claude` (a different user from the agent: Claude's tools can then not read the agent's
+# secrets), and starts the agent as `app`. Root is gone after that. The agent runs Claude as `claude`
+# through sudo for each message.
 set -eu
 umask 002
 
@@ -17,7 +18,7 @@ chmod 2770 "$WORK_DIR"
 chown app:app /data/upload /data/log
 chown claude:claude "$CLAUDE_HOME"
 
-# the environment of Claude and Herdr: only this, nothing of the agent's
+# the environment of the setup of Claude: only this, nothing of the agent's
 CLAUDE_ENV=(
     HOME="$CLAUDE_HOME"
     USER=claude
@@ -36,16 +37,9 @@ as_claude() {
 }
 
 # without HERDR_MCP_SECRET the Claude route cannot run (a one-off command such as the database
-# migration is the same image): no Herdr server then
+# migration is the same image): no setup then
 if [ -n "${HERDR_MCP_SECRET:-}" ]; then
     as_claude claude-setup "$WORK_DIR"
-
-    # the Herdr server runs again if it ends: the agent's route falls back while it is down
-    # (exec: no root shell is left behind to wait for it)
-    (
-        exec setpriv --reuid=claude --regid=claude --init-groups env -i "${CLAUDE_ENV[@]}" \
-            bash -c 'while true; do herdr server; sleep 2; done'
-    ) &
 fi
 
 # the agent, as app, under tini (it reaps the processes and passes the signals on)

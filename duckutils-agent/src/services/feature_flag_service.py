@@ -14,6 +14,7 @@ logger = get_logger(__name__)
 
 # how long the answer of the backend is kept before the backend is asked again
 _CACHE_SECONDS = 5
+_LEGACY_CLAUDE_AGENT_KEY = "herdr_chat"
 # how many users have their answer kept: the least recently asked is dropped first
 _MAX_USERS = 500
 
@@ -62,6 +63,11 @@ class FeatureFlagService:
             flags = {
                 FeatureFlag(key): enabled for key, enabled in read.items() if key in FeatureFlag
             }
+
+            # the flag herdr_chat is now claude_agent: until the backend lists the new key, the old
+            # one decides (remove this when the backend sends claude_agent)
+            if FeatureFlag.CLAUDE_AGENT not in flags and _LEGACY_CLAUDE_AGENT_KEY in read:
+                flags[FeatureFlag.CLAUDE_AGENT] = read[_LEGACY_CLAUDE_AGENT_KEY]
         except Exception as error:
             logger.warning("feature_flags_not_read", error=str(error)[:200])
 

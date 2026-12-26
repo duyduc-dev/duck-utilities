@@ -1,7 +1,7 @@
 #!/usr/local/bin/python3 -I
 """The PreToolUse hook of a chat agent: Claude may read only inside its own work folder.
 
-Claude Code runs it before every tool call of a chat agent (see herdr_chat_service.py), with and
+Claude Code runs it before every tool call of a chat agent (see claude_work_folder.py), with and
 without --dangerously-skip-permissions. It allows the tools of the chat (the service gives the start
 of their names, so the name of their MCP server is written in one place) and Read of a file that is really inside the folder, and blocks everything else. Exit code 0 lets
 the call go on, 2 blocks it and shows stderr to Claude.
