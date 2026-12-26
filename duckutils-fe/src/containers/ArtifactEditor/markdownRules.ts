@@ -6,7 +6,7 @@ import {
   type MdRules,
 } from "@platejs/markdown";
 import { KEYS, NodeApi, type Descendant, type TElement } from "platejs";
-import type { CalloutVariant } from "./Callout/constants";
+import type { CalloutVariant } from "./Callout/models";
 import { CALLOUT_VARIANTS } from "./Callout/constants";
 import { TOGGLE_SUMMARY } from "./Toggle/plugin";
 
@@ -111,7 +111,10 @@ export const markdownRules: MdRules = {
   },
   callout: {
     serialize: (node, options) => {
-      const { children, variant } = node as unknown as { children: Descendant[]; variant?: CalloutVariant };
+      const { children, variant } = node as unknown as {
+        children: Descendant[];
+        variant?: CalloutVariant;
+      };
       const kind = variant && variant in CALLOUT_VARIANTS ? variant : "note";
       return {
         type: "blockquote",

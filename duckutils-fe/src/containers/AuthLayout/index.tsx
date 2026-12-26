@@ -5,7 +5,7 @@ import { LanguageMenu } from "@/containers/LanguageMenu";
 
 const AuthLayout = ({ children }: PropsWithChildren) => (
   <div className="flex h-svh flex-col">
-    <header className="flex h-14 shrink-0 items-center justify-between border-b px-4">
+    <header className="glass mx-3 mt-3 flex h-[52px] shrink-0 items-center justify-between rounded-full px-4 md:mx-4 md:mt-4">
       <span className="flex items-center gap-2 text-sm font-semibold">
         <Logo className="size-6" />
         DuckAI

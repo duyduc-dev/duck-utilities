@@ -2,7 +2,7 @@ import { KEYS, type TElement } from "platejs";
 import type { PlateEditor } from "platejs/react";
 import type { TextKey } from "@/i18n/models";
 
-export interface TurnIntoOption {
+interface TurnIntoOption {
   value: string;
   labelKey: TextKey;
 }

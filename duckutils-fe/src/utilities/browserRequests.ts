@@ -1,58 +1,84 @@
 import { CONFIRM_SECONDS } from "@/lib/browser/constants";
-import type {
-  BrowserApproval,
-  BrowserDecision,
-  BrowserRequest,
-  BrowserResult,
-  BrowserTab,
+import {
+  BarState,
+  type BrowserApproval,
+  type BrowserDecision,
+  type BrowserRequest,
+  type BrowserResult,
+  type BrowserTab,
 } from "@/lib/browser/models";
 
 /** What answering a request needs from outside, so it can be tried without a browser. */
-export interface BrowserDeps {
+interface BrowserDeps {
   /** Hands the request to the extension; never rejects. */
   run: (request: BrowserRequest) => Promise<BrowserResult>;
   /** Shows the card for a click or typing and waits for the user. */
   ask: (approval: BrowserApproval) => Promise<BrowserDecision>;
   /** Answers the card from outside it, as the user's click would. */
   decide: (id: string, decision: "allow" | "deny") => void;
-  /** Whether the user chose auto mode; read for every request. */
+  /** Whether the user chose auto or full mode, which have no cards of ours; read for every request. */
   isAuto: () => boolean;
   /** Whether the live view shows the work of this reply, so its tabs need not come to the front. */
   isPreviewing: (messageId: string) => boolean;
   /** Gives the result to the server; a failure here is nobody's to fix. */
   post: (result: BrowserResult) => Promise<unknown>;
+  /** The bar over the controlled page: it asks for the user while a card waits. Fire and forget. */
+  bar: (state: BarState) => void;
   /** The page a step works on, to show beside the step. */
   onPage: (action: BrowserRequest["action"], tab: BrowserTab) => void;
 }
 
-export interface BrowserContext {
+interface BrowserContext {
   chatId: string;
   /** The reply that asked. */
   messageId: string;
 }
 
 /** What the model is told when the user said no. */
-export const REFUSED = "The user refused"; // i18n-ignore
-
-/** The page a click or typing is about, for the card: the tab asked for, else the one in front. */
-async function titleOf(request: BrowserRequest, deps: BrowserDeps, auto: boolean) {
-  const { tabs } = await deps.run({ id: `${request.id}:tabs`, action: "tabs", auto });
-  const tab =
-    tabs?.find((item) => item.id === request.tabId) ??
-    (request.tabId === undefined ? tabs?.find((item) => item.active) : undefined);
-  return tab?.title ?? "";
-}
+const REFUSED = "The user refused"; // i18n-ignore
 
 /** Only this page asks the extension to confirm or dismiss; a request from the stream never may. */
 const PAGE_ONLY = ["confirm", "dismiss"]; // i18n-ignore
-
 /** What the model is told when it asks for something only the page may ask. */
 const NOT_ALLOWED = "This request is not allowed"; // i18n-ignore
+
+/** What the card says about a click or typing: the page (tab asked for, else the one in front), its site and the element. */
+async function contextOf(request: BrowserRequest, deps: BrowserDeps, auto: boolean) {
+  const { tabs } = await deps.run({
+    id: `${request.id}:tabs`,
+    action: "tabs",
+    auto,
+    runId: request.runId,
+  });
+  const tab =
+    tabs?.find((item) => item.id === request.tabId) ??
+    (request.tabId === undefined ? tabs?.find((item) => item.active) : undefined);
+
+  // the name of the element comes from the list of the page; without it the card names the number
+  let label = "";
+  if (request.index !== undefined) {
+    const listed = await deps.run({
+      id: `${request.id}:list`,
+      action: "list",
+      tabId: request.tabId,
+      auto,
+      runId: request.runId,
+    });
+    label = listed.elements?.[request.index]?.label ?? "";
+  }
+  let host = "";
+  try {
+    host = tab?.url ? new URL(tab.url).hostname.replace(/^www\./, "") : "";
+  } catch {
+    host = "";
+  }
+  return { title: tab?.title ?? "", host, label };
+}
 
 /**
  * Does what the assistant asked in the user's browser and gives the result back. Reading goes at once. In
  * manual mode a click, typing or opening waits for the user, who can answer on the card or, for a click
- * and typing, on the page itself; in auto mode it goes at once and the extension asks about risky steps.
+ * and typing, on the page itself; in auto and full mode it goes at once and the extension asks about the steps it finds risky (full: only secrets).
  * Nothing of the result is kept here: it goes to the server and is gone.
  */
 export async function answerBrowserRequest(
@@ -91,7 +117,9 @@ export async function answerBrowserRequest(
   if (!auto && needsCard) {
     // an address is the whole subject of these two: there is no page to name or to ask on yet
     const isAddress = action === "open" || action === "navigate";
-    const title = isAddress ? "" : await titleOf(request, deps, auto);
+    const { title, host, label } = isAddress
+      ? { title: "", host: "", label: "" }
+      : await contextOf(request, deps, auto);
 
     // only a click and typing are asked on the page too, as they name an element of it
     const isAskedOnPage = action === "click" || action === "type";
@@ -110,6 +138,7 @@ export async function answerBrowserRequest(
           text: action === "type" ? request.text : undefined,
           seconds: CONFIRM_SECONDS,
           auto,
+          runId: request.runId,
         });
         if (!isCardOpen) return;
 
@@ -127,6 +156,8 @@ export async function answerBrowserRequest(
     }
     if (isAskedOnPage) void askOnPage();
 
+    // the page says it too: the bar over it asks for the user until the card is answered
+    deps.bar(BarState.NeedsYou);
     const decision = await deps.ask({
       id: request.id,
       chatId,
@@ -136,12 +167,22 @@ export async function answerBrowserRequest(
       text: request.text,
       url: request.url,
       title,
+      host,
+      label,
+      why: request.why,
     });
     isCardOpen = false;
+    deps.bar(BarState.Working);
 
     // the question on the page goes away before anything runs
     if (isAskedOnPage) {
-      await deps.run({ id: `${request.id}:dismiss`, action: "dismiss", tabId: request.tabId, auto });
+      await deps.run({
+        id: `${request.id}:dismiss`,
+        action: "dismiss",
+        tabId: request.tabId,
+        auto,
+        runId: request.runId,
+      });
     }
 
     // the run ended while the card was open: there is nobody to answer

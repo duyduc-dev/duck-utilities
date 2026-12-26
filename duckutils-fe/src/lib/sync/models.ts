@@ -26,3 +26,18 @@ export type HubMessage =
   /** The server refused this token. */
   | { type: "expired"; scope: string; token: string }
   | { type: "relay"; scope: string; relay: Relay };
+
+/** What a tab holds of its line to the hub. */
+export interface SyncClient {
+  post: (message: TabMessage) => void;
+  /** Returns what stops listening. */
+  listen: (listener: (message: HubMessage) => void) => () => void;
+}
+
+/** One account's event stream. */
+export interface SyncConnection {
+  /** A token of the same account: the one that lasts longest is kept. */
+  use: (next: string) => void;
+  wake: () => void;
+  close: () => void;
+}

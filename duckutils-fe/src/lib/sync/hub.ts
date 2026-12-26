@@ -1,11 +1,11 @@
 import { openConnection } from "./connection";
-import type { HubMessage, TabMessage } from "./models";
+import type { HubMessage, SyncConnection, TabMessage } from "./models";
 
 type Post = (message: HubMessage) => void;
 
 interface Account {
   tabs: Set<Post>;
-  connection: ReturnType<typeof openConnection>;
+  connection: SyncConnection;
 }
 
 /**

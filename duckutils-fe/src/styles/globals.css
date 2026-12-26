@@ -1,9 +1,13 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/500.css";
+@import "@fontsource/inter/600.css";
 @import "@fontsource-variable/jetbrains-mono";
 
-@custom-variant dark (&:is(.dark *));
+/* the paper of a document stays white in both themes: inside it the dark variant never applies */
+@custom-variant dark (&:is(.dark *):not(:is(.paper, .paper *)));
 
 @theme inline {
     /* the walking duck of "Thinking": a foot goes back on the ground, then forward in the air */
@@ -25,14 +29,29 @@
         0%, 100% { transform: translateY(0); }
         50% { transform: translateY(-5px); }
     }
-    /* the app is set in 12px: text-sm is that size too; a heading that must stand out sets its own */
-    --text-sm: 0.75rem;
-    --text-sm--line-height: calc(1 / 0.75);
-    /* headings and titles; a new name here must also be given to cn() in lib/utils */
-    --text-title: 0.875rem;
+    /* UI 13/20 (text-sm), meta 12/16 (text-xs, the default of Tailwind), titles 15/20, composer 15/24, chat prose 16/26 */
+    --text-sm: 0.8125rem;
+    --text-sm--line-height: 1.25rem;
+    /* headings and titles, the composer and the chat text; a new name here must also be given to cn() in lib/utils */
+    --text-title: 0.9375rem;
     --text-title--line-height: 1.25rem;
-    --font-heading: var(--font-mono);
+    --text-composer: 0.9375rem;
+    --text-composer--line-height: 1.5rem;
+    --text-chat: 1rem;
+    --text-chat--line-height: 1.625rem;
+    /* Inter for the interface and the chat; JetBrains Mono only for what came from a machine (code, tool arguments, flag keys) */
+    --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+    --font-heading: var(--font-sans);
     --font-mono: 'JetBrains Mono Variable', monospace;
+    /* calm liquid glass (docs/design/GLASS.md) */
+    --color-glass: var(--glass);
+    --color-glass-strong: var(--glass-strong);
+    --color-edge: var(--edge);
+    --color-ink: var(--ink);
+    --color-ink-foreground: var(--ink-foreground);
+    --color-success: var(--success);
+    --color-bubble: var(--bubble);
+    --shadow-glass: var(--highlight), var(--glass-shadow);
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -67,83 +86,131 @@
     --radius-sm: calc(var(--radius) * 0.6);
     --radius-md: calc(var(--radius) * 0.8);
     --radius-lg: var(--radius);
-    --radius-xl: 0.75rem;
-    --radius-2xl: 1rem;
-    --radius-3xl: calc(var(--radius) * 2.2);
-    --radius-4xl: calc(var(--radius) * 2.6);
+    /* controls 12-16, cards 20, dialogs 24, floating panels 28 */
+    --radius-xl: 1rem;
+    --radius-2xl: 1.25rem;
+    --radius-3xl: 1.5rem;
+    --radius-4xl: 1.75rem;
 }
 
-:root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
+:root,
+.paper {
+    --field: radial-gradient(70% 60% at 15% 0%, #e9eef7 0%, transparent 65%), radial-gradient(60% 60% at 100% 100%, #eef3f1 0%, transparent 65%), #f6f7f9;
+    --glass: rgba(255, 255, 255, 0.62);
+    --glass-strong: rgba(255, 255, 255, 0.85);
+    /* what a glass surface falls back to without blur or transparency: opaque, the same edge and shadow */
+    --glass-solid: #ffffff;
+    --edge: rgba(20, 22, 26, 0.07);
+    --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    --glass-shadow: 0 6px 20px rgba(20, 30, 50, 0.07);
+    --ink: #14161a;
+    --ink-foreground: #ffffff;
+    --bubble: rgba(255, 255, 255, 0.9);
+    --success: #0f7a52;
+    --background: #f6f7f9;
+    --foreground: #14161a;
+    --card: rgba(255, 255, 255, 0.72);
+    --card-foreground: #14161a;
+    --popover: #ffffff;
+    --popover-foreground: #14161a;
+    --primary: #14161a;
+    --primary-foreground: #ffffff;
+    --secondary: rgba(255, 255, 255, 0.62);
+    --secondary-foreground: #14161a;
+    --muted: rgba(20, 22, 26, 0.045);
+    --muted-foreground: rgba(20, 22, 26, 0.66);
+    --accent: rgba(20, 22, 26, 0.06);
+    --accent-foreground: #14161a;
+    --destructive: oklch(0.52 0.22 27);
+    --border: rgba(20, 22, 26, 0.07);
+    --input: rgba(20, 22, 26, 0.14);
+    --ring: rgba(20, 22, 26, 0.4);
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
-    --radius: 0.5rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
-    --scrollbar-thumb: oklch(0.87 0 0);
-    --scrollbar-thumb-hover: oklch(0.708 0 0);
+    --radius: 0.75rem;
+    --sidebar: rgba(255, 255, 255, 0.62);
+    --sidebar-foreground: #14161a;
+    --sidebar-primary: #14161a;
+    --sidebar-primary-foreground: #ffffff;
+    --sidebar-accent: rgba(20, 22, 26, 0.06);
+    --sidebar-accent-foreground: #14161a;
+    --sidebar-border: rgba(20, 22, 26, 0.07);
+    --sidebar-ring: rgba(20, 22, 26, 0.4);
+    --scrollbar-thumb: rgba(20, 22, 26, 0.25);
+    --scrollbar-thumb-hover: rgba(20, 22, 26, 0.4);
 }
 
 .dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
+    --field: radial-gradient(70% 60% at 20% 0%, #2a3140 0%, transparent 65%), radial-gradient(60% 60% at 100% 100%, #25303a 0%, transparent 65%), #14161a;
+    --glass: rgba(255, 255, 255, 0.055);
+    --glass-strong: rgba(255, 255, 255, 0.1);
+    --glass-solid: #20242b;
+    --edge: rgba(255, 255, 255, 0.1);
+    --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    --glass-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    --ink: #eef0f3;
+    --ink-foreground: #14161a;
+    --bubble: rgba(255, 255, 255, 0.1);
+    --success: #6ee7b7;
+    --background: #14161a;
+    --foreground: #eef0f3;
+    --card: rgba(255, 255, 255, 0.06);
+    --card-foreground: #eef0f3;
+    --popover: #20242b;
+    --popover-foreground: #eef0f3;
+    --primary: #eef0f3;
+    --primary-foreground: #14161a;
+    --secondary: rgba(255, 255, 255, 0.07);
+    --secondary-foreground: #eef0f3;
+    --muted: rgba(255, 255, 255, 0.06);
+    --muted-foreground: rgba(238, 240, 243, 0.6);
+    --accent: rgba(255, 255, 255, 0.08);
+    --accent-foreground: #eef0f3;
     --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
+    --border: rgba(255, 255, 255, 0.1);
+    --input: rgba(255, 255, 255, 0.16);
+    --ring: rgba(238, 240, 243, 0.45);
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
-    --scrollbar-thumb: oklch(1 0 0 / 15%);
-    --scrollbar-thumb-hover: oklch(1 0 0 / 30%);
+    --sidebar: rgba(255, 255, 255, 0.055);
+    --sidebar-foreground: #eef0f3;
+    --sidebar-primary: #eef0f3;
+    --sidebar-primary-foreground: #14161a;
+    --sidebar-accent: rgba(255, 255, 255, 0.08);
+    --sidebar-accent-foreground: #eef0f3;
+    --sidebar-border: rgba(255, 255, 255, 0.1);
+    --sidebar-ring: rgba(238, 240, 243, 0.45);
+    --scrollbar-thumb: rgba(238, 240, 243, 0.25);
+    --scrollbar-thumb-hover: rgba(238, 240, 243, 0.4);
+}
+
+/* a sheet of paper is white and its ink dark, whatever the theme (it is a printable page) */
+.paper {
+    color-scheme: light;
+    --background: #ffffff;
+    --card: #ffffff;
+    --popover: #ffffff;
+    color: var(--foreground);
+}
+
+/*
+ * No native spinner arrows on number inputs, anywhere. Arrow keys still step the value; where a stepper is wanted the
+ * page has its own - / + buttons.
+ */
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 @layer base {
@@ -152,11 +219,19 @@
     }
   body {
     @apply bg-background text-foreground;
-    /* the default text size; rem stays 16px, so spacing and icons keep their size */
-    font-size: 0.75rem;
+    /* the soft field the glass floats over; it stays while the page scrolls */
+    background: var(--field);
+    background-attachment: fixed;
+    min-height: 100svh;
+    /* the default text size (UI 13/20); rem stays 16px, so spacing and icons keep their size */
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
     }
   html {
-    @apply overflow-hidden font-mono;
+    @apply overflow-hidden font-sans antialiased;
+    }
+  code, kbd, samp, pre {
+    @apply font-mono;
     }
   button:not(:disabled, [aria-disabled="true"]),
   [role="button"]:not([aria-disabled="true"]) {
@@ -165,9 +240,10 @@
 }
 
 /*
- * Every scrollbar is one thin rounded thumb with no track and no arrow buttons.
- * Chrome drops ::-webkit-scrollbar once scrollbar-width or scrollbar-color is set, so those two are only for
- * browsers without it (Firefox). A utility such as no-scrollbar wins over these, being in a later layer.
+ * Every scrollbar is one thin overlay thumb: 6px, rounded, ink at 25% opacity, with no track and no arrow buttons. The
+ * box is 10px with a 2px transparent border, so the thumb is 6px and floats off the edge. Chrome drops
+ * ::-webkit-scrollbar once scrollbar-width or scrollbar-color is set, so those two are only for browsers without it
+ * (Firefox). A utility such as no-scrollbar wins over these, being in a later layer.
  */
 @layer base {
   @supports not selector(::-webkit-scrollbar) {
@@ -177,15 +253,22 @@
     }
   }
   ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: 10px;
+    height: 10px;
   }
   ::-webkit-scrollbar-track,
-  ::-webkit-scrollbar-corner {
+  ::-webkit-scrollbar-corner,
+  ::-webkit-scrollbar-button {
     background: transparent;
+    width: 0;
+    height: 0;
+  }
+  ::-webkit-scrollbar-track {
+    width: 10px;
+    height: 10px;
   }
   ::-webkit-scrollbar-thumb {
-    border: 1px solid transparent;
+    border: 2px solid transparent;
     border-radius: 9999px;
     background-color: var(--scrollbar-thumb);
     background-clip: content-box;
@@ -198,4 +281,90 @@
 /* The room of the scrollbar is kept, so that nothing moves when it appears. */
 @utility scroll-quiet {
   scrollbar-gutter: stable;
+}
+
+/*
+ * Calm liquid glass: a translucent panel with a light blur, a hairline edge and a small shadow. Only for a few large
+ * floating surfaces (sidebar, header, composer, menus, dialogs, the preview card, toasts), never for rows or anything
+ * repeated or virtualised. Without blur or with reduced transparency it is a solid surface with the same edge and shadow.
+ */
+/* a utility, so that a variant can switch it on: group-data-[variant=floating]:glass */
+@utility glass {
+  border: 1px solid var(--edge);
+  background-color: var(--glass);
+  box-shadow: var(--highlight), var(--glass-shadow);
+  -webkit-backdrop-filter: blur(16px) saturate(1.1);
+  backdrop-filter: blur(16px) saturate(1.1);
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--glass-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    background-color: var(--glass-solid);
+  }
+}
+@utility glass-strong {
+  border: 1px solid var(--edge);
+  background-color: var(--glass-strong);
+  box-shadow: var(--highlight), var(--glass-shadow);
+  -webkit-backdrop-filter: blur(16px) saturate(1.1);
+  backdrop-filter: blur(16px) saturate(1.1);
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--glass-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    background-color: var(--glass-solid);
+  }
+}
+
+/*
+ * Menus, popovers, selects, dialogs and sheets: effectively opaque (the solid glass colour at 97%) with a light blur
+ * for the edge, so the page behind never shows through the text. Translucency is for large calm surfaces only.
+ */
+@utility glass-menu {
+  border: 1px solid var(--edge);
+  background-color: color-mix(in srgb, var(--glass-solid) 97%, transparent);
+  box-shadow: var(--highlight), var(--glass-shadow);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--glass-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/*
+ * For a header that content scrolls under (the outline of a document, the header of a long page): glass that is nearly
+ * opaque, so the text below cannot show through it. Give it a z-index above the content, and the content its own
+ * stacking context (isolate), or its handles and marks paint above it.
+ */
+@utility glass-sticky {
+  border: 1px solid var(--edge);
+  background-color: color-mix(in srgb, var(--glass-solid) 94%, transparent);
+  box-shadow: var(--highlight), var(--glass-shadow);
+  -webkit-backdrop-filter: blur(16px) saturate(1.1);
+  backdrop-filter: blur(16px) saturate(1.1);
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--glass-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* motion: 120/180/240 ms, one easing, none for those who ask for less */
+:root {
+  --ease-calm: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

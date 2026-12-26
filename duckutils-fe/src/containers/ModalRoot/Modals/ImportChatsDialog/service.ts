@@ -2,7 +2,15 @@ import type { ImportConversation, ImportResult } from "@/api/chat/models";
 import type { TextKey } from "@/i18n/models";
 import { ApiError } from "@/lib/http";
 import { sayError } from "@/utilities/errorText";
-import type { ChatPreview, ReadReply, Report, Unzipped, Uploaded, WorkerRequest } from "./models";
+import type {
+  ChatPreview,
+  ExportReader,
+  ReadReply,
+  Report,
+  Unzipped,
+  Uploaded,
+  WorkerRequest,
+} from "./models";
 
 const BATCH_CHATS = 20;
 const BATCH_BYTES = 4 * 1024 * 1024;
@@ -22,7 +30,7 @@ const REASONS: Record<string, TextKey> = {
 };
 
 /** The export is held by a worker; one question at a time. */
-export function createExportReader() {
+export function createExportReader(): ExportReader {
   const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
   let last: Promise<unknown> = Promise.resolve();
 
@@ -51,10 +59,8 @@ export function createExportReader() {
   };
 }
 
-export type ExportReader = ReturnType<typeof createExportReader>;
-
 /** At most 20 chats a request, and about 4 MB; a bigger chat goes alone. */
-export function planBatches(chats: ChatPreview[]) {
+function planBatches(chats: ChatPreview[]) {
   const batches: ChatPreview[][] = [];
   let bytes = 0;
   for (const chat of chats) {

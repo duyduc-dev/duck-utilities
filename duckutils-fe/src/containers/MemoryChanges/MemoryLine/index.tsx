@@ -9,7 +9,10 @@ import { useRemoveDocument } from "@/queries/memory/remove-document";
 import { useUpdateDocument } from "@/queries/memory/update-document";
 import { memoryError } from "@/utilities/memory";
 import { messageText } from "@/utilities/message";
-import { useResolvedChanges, type Resolution } from "../useResolvedChanges";
+import {
+  useResolvedChanges,
+  type Resolution,
+} from "@/containers/MemoryChanges/hooks/useResolvedChanges";
 
 export function MemoryLine({ changeKey, change }: { changeKey: string; change: MemoryChange }) {
   const { t } = useT();
@@ -96,7 +99,12 @@ export function MemoryLine({ changeKey, change }: { changeKey: string; change: M
           </>
         ) : null}
         {undo ? (
-          <Button variant="ghost" size="xs" disabled={busy} onClick={() => void run(undo, "undone")}>
+          <Button
+            variant="ghost"
+            size="xs"
+            disabled={busy}
+            onClick={() => void run(undo, "undone")}
+          >
             {t("chat:memory.undo")}
           </Button>
         ) : null}

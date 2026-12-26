@@ -35,8 +35,8 @@ export function StylesGallery({ active, onSelect }: StylesGalleryProps) {
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => onSelect?.(type)}
           className={cn(
-            "flex h-12 w-16 shrink-0 flex-col items-center justify-center gap-0.5 rounded-md border bg-background outline-none hover:bg-muted focus-visible:border-ring disabled:pointer-events-none disabled:opacity-50 max-sm:h-8 max-sm:w-14",
-            active === type && "border-primary bg-muted ring-1 ring-primary",
+            "flex h-12 w-16 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl border border-edge bg-card outline-none hover:bg-accent focus-visible:border-ring disabled:pointer-events-none disabled:opacity-50 max-sm:h-8 max-sm:w-14",
+            active === type && "border-ink bg-card ring-1 ring-ink",
           )}
         >
           <span aria-hidden className={cn("leading-none max-sm:hidden", sample)}>

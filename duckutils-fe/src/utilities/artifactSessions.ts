@@ -2,7 +2,7 @@
  * An open editor of a document, so the rest of the screen can reach it: the chat saves what is typed before it
  * sends a message, and tells the editor when the assistant changed the document.
  */
-export interface ArtifactSession {
+interface ArtifactSession {
   /** Hands over what is typed and waits until it is saved. False when it could not be saved. */
   flush: () => Promise<boolean>;
   /** The assistant changed the document. */

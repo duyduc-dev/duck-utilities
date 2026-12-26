@@ -1,6 +1,5 @@
 import type { Icon } from "@phosphor-icons/react";
 import type { TextKey } from "@/i18n/models";
-import type { SettingsSection } from "./sections";
 
 export interface SectionEntry {
   id: SettingsSection;
@@ -12,3 +11,5 @@ export interface SectionEntry {
 
 /** Whether a setting of the section on screen passes the search. */
 export type Shows = (labelKey: TextKey) => boolean;
+
+export type SettingsSection = "account" | "appearance" | "memory" | "usage" | "data";

@@ -1,13 +1,5 @@
 /* The HTML a DOCX is turned into (headings, paragraphs, lists, tables, emphasis, links), as Markdown. */
 
-const escape = (value: string) => value.replace(/[\\`*_[\]<>~]/g, "\\$&");
-
-/** A paragraph that happens to start like a block stays a paragraph. */
-const escapeStart = (value: string) =>
-  value.replace(/^(\s*)([#>+-]|\d+(?=[.)]))/, (_, space: string, mark: string) =>
-    /\d/.test(mark) ? `${space}${mark}\\` : `${space}\\${mark}`,
-  );
-
 const MARKS: Record<string, string> = {
   STRONG: "**",
   B: "**",
@@ -16,6 +8,14 @@ const MARKS: Record<string, string> = {
   S: "~~",
   DEL: "~~",
 };
+
+const escape = (value: string) => value.replace(/[\\`*_[\]<>~]/g, "\\$&");
+
+/** A paragraph that happens to start like a block stays a paragraph. */
+const escapeStart = (value: string) =>
+  value.replace(/^(\s*)([#>+-]|\d+(?=[.)]))/, (_, space: string, mark: string) =>
+    /\d/.test(mark) ? `${space}${mark}\\` : `${space}\\${mark}`,
+  );
 
 /** Emphasis marks must touch the words, so the spaces go outside them. */
 function wrap(value: string, mark: string) {

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, lazy, Suspense } from "react";
-import { Button } from "@/components/Button";
 import {
   Dialog,
   DialogContent,
@@ -13,18 +12,30 @@ import { useCreateArtifact } from "@/queries/artifacts/create";
 import { useFindArtifacts } from "@/queries/artifacts/list";
 import { useImportAttachments, useImportChats } from "@/queries/chat/import";
 import type { Message } from "@/utilities/message";
-import { FileList } from "./FileList";
-import { FilesStep } from "./FilesStep";
-import { ImportReport } from "./ImportReport";
-import type { ExportContents, FileResult, ReadFailure, Report, Unused } from "./models";
+import type {
+  ExportContents,
+  ExportReader,
+  FileResult,
+  ImportCounts,
+  ReadFailure,
+  Report,
+  Unused,
+} from "./models";
+import { ImportProgress } from "./ImportProgress";
 import { PickStep } from "./PickStep";
 import { addFiles, planFiles } from "./plan";
-import { createExportReader, runImport, type ExportReader } from "./service";
+import { createExportReader, runImport } from "./service";
 import { createDocuments, createUploader } from "./uploads";
 import { Skeleton } from "@/components/Skeleton";
 
 const ChatPicker = lazy(() =>
   import("./ChatPicker").then((module) => ({ default: module.ChatPicker })),
+);
+const FilesStep = lazy(() =>
+  import("./FilesStep").then((module) => ({ default: module.FilesStep })),
+);
+const ImportReport = lazy(() =>
+  import("./ImportReport").then((module) => ({ default: module.ImportReport })),
 );
 
 export default function ImportChatsDialog({ onClose }: BaseModalProps) {
@@ -37,7 +48,7 @@ export default function ImportChatsDialog({ onClose }: BaseModalProps) {
   const [failure, setFailure] = useState<ReadFailure | null>(null);
   const [contents, setContents] = useState<ExportContents | null>(null);
   const [selected, setSelected] = useState(new Set<string>());
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [progress, setProgress] = useState<ImportCounts | null>(null);
   const [stopping, setStopping] = useState(false);
   const [report, setReport] = useState<Report | null>(null);
   const [onFiles, setOnFiles] = useState(false);
@@ -140,6 +151,11 @@ export default function ImportChatsDialog({ onClose }: BaseModalProps) {
     setSelected(new Set());
   };
 
+  const handleClear = () => {
+    setAdded([]);
+    setProblems([]);
+  };
+
   const handleStop = () => {
     stoppedRef.current = true;
     setStopping(true);
@@ -157,42 +173,40 @@ export default function ImportChatsDialog({ onClose }: BaseModalProps) {
   let step;
   if (progress) {
     step = (
-      <div className="flex flex-col gap-3 p-5 pt-0">
-        <p role="status">{t("chat:import.importing", progress)}</p>
-        <progress value={progress.done} max={progress.total} className="w-full accent-primary" />
-        <FileList results={results} />
-        <p className="text-muted-foreground">{t("chat:import.keepOpen")}</p>
-        <Button variant="outline" disabled={stopping} onClick={handleStop}>
-          {stopping ? t("chat:import.stopping") : t("chat:import.stop")}
-        </Button>
-      </div>
+      <ImportProgress
+        progress={progress}
+        results={results}
+        isStopping={stopping}
+        onStop={handleStop}
+      />
     );
   } else if (report) {
     step = (
-      <ImportReport
-        report={report}
-        files={results}
-        unused={unused}
-        onBack={() => setReport(null)}
-        onClose={onClose}
-      />
+      <Suspense fallback={<Skeleton className="m-5 mt-0 h-64" />}>
+        <ImportReport
+          report={report}
+          files={results}
+          unused={unused}
+          onBack={() => setReport(null)}
+          onClose={onClose}
+        />
+      </Suspense>
     );
   } else if (contents && onFiles) {
     step = (
-      <FilesStep
-        plan={plan}
-        added={added.length}
-        chats={selected.size}
-        reading={unzipping}
-        problems={problems}
-        onAdd={(files) => void handleAdd(files)}
-        onClear={() => {
-          setAdded([]);
-          setProblems([]);
-        }}
-        onBack={() => setOnFiles(false)}
-        onImport={() => void handleImport()}
-      />
+      <Suspense fallback={<Skeleton className="m-5 mt-0 h-64" />}>
+        <FilesStep
+          plan={plan}
+          added={added.length}
+          chats={selected.size}
+          reading={unzipping}
+          problems={problems}
+          onAdd={(files) => void handleAdd(files)}
+          onClear={handleClear}
+          onBack={() => setOnFiles(false)}
+          onImport={() => void handleImport()}
+        />
+      </Suspense>
     );
   } else if (contents) {
     step = (

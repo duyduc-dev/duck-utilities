@@ -12,7 +12,7 @@ export function DashboardPage() {
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 p-4 lg:p-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">
+        <h1 className="text-[28px]/9 font-semibold tracking-[-0.02em]">
           {name ? t("dashboard:welcomeNamed", { name }) : t("dashboard:welcome")}
         </h1>
         <p className="text-muted-foreground">{t("dashboard:hint")}</p>

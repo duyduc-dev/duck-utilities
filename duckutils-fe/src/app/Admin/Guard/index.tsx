@@ -1,7 +1,7 @@
 import { Navigate, Outlet } from "@tanstack/react-router";
 import { Skeleton } from "@/components/Skeleton";
 import { useCurrentUser } from "@/queries/auth/authUser";
-import { AdminTabs } from "@/app/Admin/components/AdminTabs";
+import { AdminTabs } from "@/app/Admin/Guard/AdminTabs";
 import { ADMIN_ROLE } from "@/app/Admin/constants";
 import { useT } from "@/i18n";
 

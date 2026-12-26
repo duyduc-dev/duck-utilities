@@ -1,23 +1,25 @@
 import { useRef, useState } from "react";
-import { Group, Panel, Separator, type Layout } from "react-resizable-panels";
+import { Group, Panel, type Layout } from "react-resizable-panels";
 import type { ChatMessage } from "@/api/chat/models";
 import type { LimitReached } from "@/api/usage/models";
-import { ChatHeader } from "@/app/Chat/components/ChatHeader";
-import { Composer } from "@/app/Chat/components/Composer";
-import type { ComposerHandle } from "@/app/Chat/components/Composer/models";
+import { ChatHeader } from "@/app/Chat/components/ChatView/ChatHeader";
+import { Composer } from "@/app/Chat/components/ChatView/Composer";
+import type { ComposerHandle } from "@/app/Chat/components/ChatView/Composer/models";
 import { EmptySuggestions } from "@/app/Chat/components/EmptyState";
-import { MessageList } from "@/app/Chat/components/MessageList";
+import { MessageList } from "@/app/Chat/components/ChatView/MessageList";
 import { DEFAULT_PANEL_SIZE, PANEL_SIZE_STORAGE_KEY } from "@/app/Chat/constants";
 import type { History, ModelChoice, PanelFile, SendInput } from "@/app/Chat/models";
 import { cn } from "@/lib/utils";
-import { Sheet, SheetContent, SheetTitle } from "@/components/Sheet";
 import type { AssistantEdit } from "@/containers/ArtifactView/models";
 import type { BrowserConnection } from "@/hooks/useBrowserConnection";
+import { useFileDrop } from "@/hooks/useFileDrop";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { ChatBody } from "./ChatBody";
+import { DropOverlay } from "./DropOverlay";
+import { SidePanelColumn } from "./SidePanelColumn";
+import { SidePanelSheet } from "./SidePanelSheet";
 import { SidePanel } from "./SidePanel";
-import { useT } from "@/i18n";
 import type { Message } from "@/utilities/message";
 
 interface ChatViewProps {
@@ -81,11 +83,12 @@ export function ChatView({
   onOpenArtifact,
   onCloseArtifact,
 }: ChatViewProps) {
-  const { t } = useT();
   const [codeFile, setCodeFile] = useState<PanelFile | null>(null);
   // the composer cannot send while a file is uploading, so neither can a widget
   const uploading = useRef(false);
   const composer = useRef<ComposerHandle>(null);
+  // files dropped anywhere over the conversation go in as the attach button's do
+  const drop = useFileDrop((files) => composer.current?.attach(files));
   const [seed, setSeed] = useState({ text: "", count: 0 });
   const [panelSize, setPanelSize] = useLocalStorage<number>(
     PANEL_SIZE_STORAGE_KEY,
@@ -178,7 +181,8 @@ export function ChatView({
         onLayoutChanged={handleLayoutChanged}
       >
         <Panel id="chat" minSize="30%" style={{ overflow: "hidden" }}>
-          <div className="flex h-full min-h-0 min-w-0 flex-col">
+          <div className="relative flex h-full min-h-0 min-w-0 flex-col" {...drop.handlers}>
+            {drop.isOver ? <DropOverlay /> : null}
             <ChatHeader title={title} onChooseArtifact={handleChooseArtifact} />
             {/* one column for the messages and the box: with no messages it sits in the middle of the page */}
             <div
@@ -234,31 +238,12 @@ export function ChatView({
           </div>
         </Panel>
         {hasSidePanel && isWide ? (
-          <>
-            <Separator className="w-px bg-border transition-colors hover:bg-ring data-[separator=active]:bg-ring" />
-            <Panel
-              id="side"
-              defaultSize={`${panelSize}%`}
-              minSize="25%"
-              maxSize="70%"
-              style={{ overflow: "hidden" }}
-            >
-              <div className="flex h-full min-h-0 flex-col bg-sidebar">{sidePanel}</div>
-            </Panel>
-          </>
+          <SidePanelColumn size={panelSize}>{sidePanel}</SidePanelColumn>
         ) : null}
       </Group>
-      {/* too narrow for two columns: the panel covers the page */}
-      <Sheet open={hasSidePanel && !isWide} onOpenChange={handleSheetOpenChange}>
-        <SheetContent
-          side="right"
-          showCloseButton={false}
-          className="data-[side=right]:w-full data-[side=right]:sm:max-w-full"
-        >
-          <SheetTitle className="sr-only">{t("chat:sidePanel")}</SheetTitle>
-          <div className="flex min-h-0 flex-1 flex-col bg-sidebar">{sidePanel}</div>
-        </SheetContent>
-      </Sheet>
+      <SidePanelSheet open={hasSidePanel && !isWide} onOpenChange={handleSheetOpenChange}>
+        {sidePanel}
+      </SidePanelSheet>
     </>
   );
 }

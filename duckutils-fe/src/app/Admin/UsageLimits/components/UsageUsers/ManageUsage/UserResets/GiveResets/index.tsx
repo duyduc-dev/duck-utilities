@@ -3,7 +3,7 @@ import { lazy, Suspense, useState, type SubmitEvent } from "react";
 import type { ResetScope } from "@/api/usage/models";
 import { Button } from "@/components/Button";
 import { Skeleton } from "@/components/Skeleton";
-import { localInput } from "@/containers/DateTimePicker/service";
+import { localInput } from "@/app/Admin/UsageLimits/components/UsageUsers/ManageUsage/UserResets/GiveResets/DateTimePicker/service";
 import { useT } from "@/i18n";
 import { useGiveResets } from "@/queries/admin/usage-change";
 import { messageText } from "@/utilities/message";
@@ -17,7 +17,10 @@ const QUICK_DAYS: ExpiryChoice[] = ["1", "7", "30"];
 const MAX_AT_ONCE = 20;
 
 // the calendar is loaded once a date of their own is asked for
-const DateTimePicker = lazy(() => import("@/containers/DateTimePicker"));
+const DateTimePicker = lazy(
+  () =>
+    import("@/app/Admin/UsageLimits/components/UsageUsers/ManageUsage/UserResets/GiveResets/DateTimePicker"),
+);
 
 interface GiveResetsProps {
   userId: string;

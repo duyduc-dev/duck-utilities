@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import type { JobApi } from "@/api/jobs";
+import type { JobApi } from "@/api/jobs/models";
 import type { Job } from "@/api/jobs/models";
 
 export const listKey = <T extends Job>(api: JobApi<T>) => [api.key, "list"];

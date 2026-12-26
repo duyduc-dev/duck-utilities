@@ -30,7 +30,7 @@ export function ChatBody({ loadError, loading, empty, onNew, children }: ChatBod
   if (loading) {
     return (
       <div className="flex-1 p-6">
-        <Skeleton className="mx-auto h-32 w-full max-w-3xl" aria-label={t("chat:loading")} />
+        <Skeleton className="mx-auto h-32 w-full max-w-[720px] rounded-3xl" aria-label={t("chat:loading")} />
       </div>
     );
   }

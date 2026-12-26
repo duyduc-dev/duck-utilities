@@ -4,6 +4,9 @@ const VERBATIM =
 const FENCE = /^[ \t]*(?:>[ \t]*)*(`{3,}|~{3,})/;
 const LIST_ITEM = /^[ \t]*(?:>[ \t]*)*(?:[-*+]|\d{1,9}[.)])\s/;
 
+const MATH_ENV = /^(?:aligned|split|gathered|align|alignat|multline|eqnarray)\*?$/;
+const MATH_TOKEN = /(`+)[\s\S]*?\1|(?<!\\)\$\$|\\begin\{([a-z]+\*?)\}|\\end\{([a-z]+\*?)\}/g;
+
 /** Runs `change` on the prose between the verbatim parts of a stretch of lines. */
 function inProse(text: string, change: (prose: string) => string) {
   // split() also hands back the run of backticks of a code span, which is dropped
@@ -56,9 +59,6 @@ function outsideCode(
     .map(({ code, lines }) => (code ? lines.join("\n") : inProse(repair(lines.join("\n")), change)))
     .join("\n");
 }
-
-const MATH_ENV = /^(?:aligned|split|gathered|align|alignat|multline|eqnarray)\*?$/;
-const MATH_TOKEN = /(`+)[\s\S]*?\1|(?<!\\)\$\$|\\begin\{([a-z]+\*?)\}|\\end\{([a-z]+\*?)\}/g;
 
 /**
  * A reply can lose the opening of a display formula: it starts at the first row and only has

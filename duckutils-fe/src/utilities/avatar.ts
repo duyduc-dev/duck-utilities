@@ -3,7 +3,7 @@ import type { Message } from "@/utilities/message";
 
 /** The kinds of picture that can be chosen. */
 export const AVATAR_TYPES = ["image/png", "image/jpeg", "image/webp"];
-export const MAX_AVATAR_BYTES = 10 * 1024 * 1024;
+const MAX_AVATAR_BYTES = 10 * 1024 * 1024;
 
 /**
  * Where an `avatarUrl` is: an address of its own (Google), or a path on the API's host, which is not

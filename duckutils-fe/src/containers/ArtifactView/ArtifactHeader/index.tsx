@@ -1,3 +1,4 @@
+import { cn } from "@/lib/utils";
 import { Link } from "@tanstack/react-router";
 import {
   ChatCircleIcon,
@@ -77,9 +78,9 @@ export function ArtifactHeader({
   }
 
   return (
-    <div className="@container flex min-h-12 shrink-0 items-center justify-between gap-2 border-b pr-2 pl-4 max-sm:flex-wrap max-sm:py-1">
+    <div className={cn("@container mx-3 flex min-h-12 shrink-0 items-center justify-between gap-2 border-b border-edge pr-1 pl-2 max-sm:flex-wrap max-sm:py-1", variant === "page" && "mt-3")}>
       <ArtifactTitle artifact={artifact} />
-      <div className="flex shrink-0 gap-0.5 max-sm:ml-auto max-sm:max-w-full max-sm:flex-wrap max-sm:justify-end">
+      <div className="flex shrink-0 items-center gap-1 max-sm:ml-auto max-sm:max-w-full max-sm:flex-wrap max-sm:justify-end">
         <ModeToggle mode={mode} onModeChange={onModeChange} />
         {variant === "page" ? <ArtifactChats artifactId={artifact.id} /> : null}
         <ArtifactHistory artifact={artifact} onRestored={onRestored} />

@@ -46,20 +46,20 @@ interface RestoredEntry extends CaptureEntryView {
 }
 
 /** The picture kept when the extension is asked for screenshots, and for the large preview. */
-export const FRAME_WIDTH = 960;
+const FRAME_WIDTH = 960;
 /** The small picture of the card once the reply has ended: what is saved for a reload, some 15 to 30 KB. */
-export const THUMBNAIL_WIDTH = 320;
-export const THUMBNAIL_QUALITY = 0.6;
+const THUMBNAIL_WIDTH = 320;
+const THUMBNAIL_QUALITY = 0.6;
 /** The larger picture saved for the newest card of a chat. */
-export const LARGE_WIDTH = 900;
+const LARGE_WIDTH = 900;
 /** The most it may be, as the length of its data URL: about 120 KB of image. */
 const MAX_LARGE_LENGTH = 164_000;
 /** Asking for screenshots: at most one this often. */
-export const CAPTURE_EVERY_MS = 1500;
+const CAPTURE_EVERY_MS = 1500;
 /** Asking for screenshots: a browser step that ended this recently still keeps them coming. */
-export const AFTER_STEP_MS = 3000;
+const AFTER_STEP_MS = 3000;
 /** The title and icon of the page are read again this often while the stream runs. */
-export const INFO_EVERY_MS = 3000;
+const INFO_EVERY_MS = 3000;
 /** Screenshots that fail this many times, before one works, mean the preview cannot be shown. */
 const GIVE_UP_AFTER = 3;
 /** A stream that sends no picture in this time is given up on: screenshots take over. */
@@ -69,10 +69,18 @@ const REOPEN_MS = 1500;
 /** How often the loop looks again. */
 const TICK_MS = 300;
 
+/** The browser steps of a message that run now or ended a moment ago, to know when to ask for screenshots. */
+const activity = new Map<string, { running: number; lastEndAt: number }>();
+/** The messages whose card is on screen: nothing is streamed or captured for one nobody sees. */
+const viewers = new Map<string, number>();
+/** Messages whose preview could not be had by any way: their work is not hidden from the user. */
+const unavailable = new Set<string>();
+const loops = new Map<string, Loop>();
+
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The address of a site as people say it: no "www."; empty when it is not an address. */
-export function hostOf(url: string): string {
+function hostOf(url: string): string {
   try {
     return new URL(url).hostname.replace(/^www\./, "");
   } catch {
@@ -81,7 +89,7 @@ export function hostOf(url: string): string {
 }
 
 /** Only the site's own icon is used, and only as a picture: never a script or a page. Else empty. */
-export function iconOf(favIconUrl: string | undefined): string {
+function iconOf(favIconUrl: string | undefined): string {
   if (!favIconUrl) return "";
   try {
     const { protocol } = new URL(favIconUrl);
@@ -104,7 +112,11 @@ async function lookUp(messageId: string, deps: CaptureDeps) {
   const entry = deps.store.get(messageId);
   if (!entry) return { outcome: "failed" as const };
 
-  const tabs = await deps.run({ id: `${messageId}:capture-tabs`, action: "tabs", auto: deps.isAuto() });
+  const tabs = await deps.run({
+    id: `${messageId}:capture-tabs`,
+    action: "tabs",
+    auto: deps.isAuto(),
+  });
   if (!tabs.ok) return { outcome: "failed" as const };
 
   const tab = tabs.tabs?.find((item) => item.id === entry.tab.id);
@@ -112,7 +124,11 @@ async function lookUp(messageId: string, deps: CaptureDeps) {
   const host = hostOf(tab.url);
   if (!host) return { outcome: "failed" as const };
 
-  deps.store.setInfo(messageId, { host, title: tab.title || host, iconUrl: iconOf(tab.favIconUrl) });
+  deps.store.setInfo(messageId, {
+    host,
+    title: tab.title || host,
+    iconUrl: iconOf(tab.favIconUrl),
+  });
   return { outcome: "ok" as const, tab };
 }
 
@@ -122,7 +138,7 @@ async function lookUp(messageId: string, deps: CaptureDeps) {
  * otherwise: either is taken. It only looks, so it needs no approval in either mode. A failed try changes
  * nothing, so the last good picture stays; "gone" means the tab is not there any more.
  */
-export async function grabFrame(messageId: string, deps: CaptureDeps): Promise<"ok" | "failed" | "gone"> {
+async function grabFrame(messageId: string, deps: CaptureDeps): Promise<"ok" | "failed" | "gone"> {
   const found = await lookUp(messageId, deps);
   if (found.outcome !== "ok") return found.outcome;
 
@@ -144,9 +160,6 @@ export async function grabFrame(messageId: string, deps: CaptureDeps): Promise<"
   }
 }
 
-/** The browser steps of a message that run now or ended a moment ago, to know when to ask for screenshots. */
-const activity = new Map<string, { running: number; lastEndAt: number }>();
-
 export function stepStarted(messageId: string) {
   const now = activity.get(messageId) ?? { running: 0, lastEndAt: 0 };
   activity.set(messageId, { ...now, running: now.running + 1 });
@@ -157,9 +170,6 @@ export function stepEnded(messageId: string) {
   activity.set(messageId, { running: Math.max(0, now.running - 1), lastEndAt: Date.now() });
 }
 
-/** The messages whose card is on screen: nothing is streamed or captured for one nobody sees. */
-const viewers = new Map<string, number>();
-
 /** A card of the message is on screen; the returned function says it is not any more. */
 export function attachViewer(messageId: string) {
   viewers.set(messageId, (viewers.get(messageId) ?? 0) + 1);
@@ -167,9 +177,6 @@ export function attachViewer(messageId: string) {
     viewers.set(messageId, Math.max(0, (viewers.get(messageId) ?? 1) - 1));
   };
 }
-
-/** Messages whose preview could not be had by any way: their work is not hidden from the user. */
-const unavailable = new Set<string>();
 
 /**
  * Whether the user watches the work in the card, so the agent's tabs need not come to the front. It is
@@ -184,8 +191,6 @@ interface Loop {
   /** Closes the stream of pictures, if one is open. */
   closePort: () => void;
 }
-
-const loops = new Map<string, Loop>();
 
 /**
  * Brings the pictures of the tab to the card while the reply is written. The stream of the extension is
@@ -377,7 +382,11 @@ export async function restoreCards(chatId: string, deps: CaptureDeps, isStale: (
   const saved = (await deps.cards.load(chatId)).filter((card) => !deps.store.get(card.messageId));
   if (saved.length === 0 || isStale()) return;
 
-  const tabs = await deps.run({ id: `${chatId}:restore-tabs`, action: "tabs", auto: deps.isAuto() });
+  const tabs = await deps.run({
+    id: `${chatId}:restore-tabs`,
+    action: "tabs",
+    auto: deps.isAuto(),
+  });
   const open = tabs.ok ? (tabs.tabs ?? []) : [];
   if (isStale()) return;
 

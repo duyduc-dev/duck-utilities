@@ -7,7 +7,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/Dialog";
-import { useModalStore } from "@/containers/ModalRoot/useModalStore";
+import { useModalStore } from "@/hooks/useModalStore";
 import { useT } from "@/i18n";
 import { useRemoveUserLimits, useSetUserLimits } from "@/queries/admin/usage-change";
 import { messageText } from "@/utilities/message";

@@ -46,20 +46,19 @@ export interface ReferencedFile {
   times: number;
 }
 
-/** Two spellings of one file name: ZIPs made on a Mac write accents apart. */
-export const fileKey = (name: string) => name.normalize("NFC").toLowerCase();
-
-type Raw = Record<string, unknown>;
-
 /** The most a title can hold in the database. */
 const TITLE_LENGTH = 255;
 const FALLBACK_TITLE_LENGTH = 60;
 /** The most the server takes in one message. */
 const MESSAGE_LENGTH = 100_000;
 const TRUNCATED = "[… truncated]";
-
 /** What the export writes where it could not put a block into `text`. */
 const UNSUPPORTED = /```\s*This block is not supported on your current device yet\.\s*```/g;
+
+/** Two spellings of one file name: ZIPs made on a Mac write accents apart. */
+export const fileKey = (name: string) => name.normalize("NFC").toLowerCase();
+
+type Raw = Record<string, unknown>;
 
 const isObject = (value: unknown): value is Raw =>
   typeof value === "object" && value !== null && !Array.isArray(value);

@@ -31,17 +31,17 @@ export function AuthCard({
   const { t } = useT();
 
   return (
-    <Card className="w-full max-w-[380px] py-6">
+    <Card className="glass-strong w-full max-w-[380px] rounded-3xl py-6">
       <CardContent className="flex flex-col gap-5 px-6">
         <div>
-          <h1 className="text-xl font-bold">{title}</h1>
+          <h1 className="text-xl font-semibold">{title}</h1>
           <p className="mt-1 text-muted-foreground">{description}</p>
         </div>
         <form onSubmit={onSubmit} noValidate className="flex flex-col gap-3.5">
           {serverError ? (
             <div
               role="alert"
-              className="rounded-lg border border-destructive px-2.5 py-2 text-destructive"
+              className="rounded-xl border border-destructive px-3 py-2 text-destructive"
             >
               {messageText(serverError, t)}
             </div>

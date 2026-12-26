@@ -1,7 +1,7 @@
 import { idsInOrder, rememberId, runtime, type ChromePort } from "./service.ts"; // with the extension: the tests run this file in Node
 
 /** One picture of the tab, as the extension streams them. */
-export interface PreviewFrame {
+interface PreviewFrame {
   tabId?: number;
   mime: string;
   /** base64 */
@@ -21,7 +21,7 @@ export interface PreviewPort {
 }
 
 /** The extension needs a sign of life this often, or its worker may be stopped. */
-export const PING_EVERY_MS = 20_000;
+const PING_EVERY_MS = 20_000;
 
 /** A message of the extension, if it is one of the shapes it sends. */
 function readMessage(message: unknown): { type: string; frame?: PreviewFrame } | undefined {
@@ -29,7 +29,8 @@ function readMessage(message: unknown): { type: string; frame?: PreviewFrame } |
   const { type, tabId, mime, data } = message as Record<string, unknown>;
   if (typeof type !== "string") return undefined;
   if (type !== "frame") return { type };
-  if (typeof mime !== "string" || !mime.startsWith("image/") || typeof data !== "string") return undefined;
+  if (typeof mime !== "string" || !mime.startsWith("image/") || typeof data !== "string")
+    return undefined;
   return { type, frame: { tabId: typeof tabId === "number" ? tabId : undefined, mime, data } };
 }
 

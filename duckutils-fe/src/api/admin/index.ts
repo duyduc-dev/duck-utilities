@@ -17,6 +17,8 @@ import type {
   UserFilter,
 } from "./models";
 
+export const USAGE_PAGE_SIZE = 20;
+
 const userPath = (id: string) => `/v1/admin/users/${encodeURIComponent(id)}`;
 
 export const listUsers = ({ query, active, role, page }: UserFilter) =>
@@ -76,8 +78,6 @@ export async function leaveImpersonation(): Promise<void> {
   window.location.assign("/admin/users");
 }
 
-export const USAGE_PAGE_SIZE = 20;
-
 const usageUserPath = (id: string) => `/v1/admin/usage/users/${encodeURIComponent(id)}`;
 
 export const getUsageSettings = () => apiFetch<TokenLimits>("/v1/admin/usage/settings");
@@ -103,4 +103,3 @@ export const removeReset = (id: string) =>
   apiFetch<void>(`/v1/admin/usage/resets/${encodeURIComponent(id)}`, { method: "DELETE" });
 
 export const getServerHealth = () => apiFetch<ServerHealth>("/v1/admin/server-health");
-

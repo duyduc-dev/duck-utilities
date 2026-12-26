@@ -30,20 +30,23 @@ export function formatSize(bytes: number, language: string): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   const isGigabytes = bytes >= 1024 * 1024 * 1024;
-  const amount = (bytes / (isGigabytes ? 1024 * 1024 * 1024 : 1024 * 1024)).toLocaleString(language, {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  });
+  const amount = (bytes / (isGigabytes ? 1024 * 1024 * 1024 : 1024 * 1024)).toLocaleString(
+    language,
+    {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+    },
+  );
   return `${amount} ${isGigabytes ? "GB" : "MB"}`;
 }
 
 export const attachmentUrl = (id: string) =>
   `/v1/conversation-attachments/${encodeURIComponent(id)}`;
 
-export const isImage = (attachment: Attachment) => attachment.kind === "image";
+const isImage = (attachment: Attachment) => attachment.kind === "image";
 
 /** An SVG source file. It is a download, never shown as a picture: the server may call it an image. */
-export const isSvg = (attachment: Attachment) =>
+const isSvg = (attachment: Attachment) =>
   attachment.contentType.toLowerCase().startsWith("image/svg") ||
   extensionOf(attachment.fileName) === "svg";
 

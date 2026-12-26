@@ -10,7 +10,7 @@ import { ArtifactTitle } from "../ArtifactHeader/ArtifactTitle";
 import type { ArtifactMode, ArtifactViewVariant } from "../models";
 
 const ArtifactEditing = lazy(() =>
-  import("../ArtifactEditing").then((module) => ({ default: module.ArtifactEditing })),
+  import("./ArtifactEditing").then((module) => ({ default: module.ArtifactEditing })),
 );
 
 interface ArtifactDocumentProps {
@@ -37,7 +37,7 @@ export function ArtifactDocument({
   const { t } = useT();
 
   return (
-    <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto bg-muted [--surface:var(--muted)] dark:bg-background dark:[--surface:var(--background)]">
+    <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
       <article className={variant === "page" ? "w-full pt-4" : ""}>
         {variant === "page" ? (
           <h1

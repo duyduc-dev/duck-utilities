@@ -1,8 +1,8 @@
 import { createHub } from "./hub";
-import type { HubMessage, TabMessage } from "./models";
+import type { HubMessage, SyncClient, TabMessage } from "./models";
 
 /** This tab's line to the hub: the shared worker, or a hub of its own where the browser has none. */
-function open() {
+function open(): SyncClient {
   const listeners = new Set<(message: HubMessage) => void>();
   const hear = (message: HubMessage) => listeners.forEach((listener) => listener(message));
   let joined: TabMessage | null = null;
@@ -48,6 +48,6 @@ function open() {
   };
 }
 
-let client: ReturnType<typeof open> | null = null;
+let client: SyncClient | null = null;
 
 export const syncClient = () => (client ??= open());

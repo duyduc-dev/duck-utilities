@@ -14,7 +14,7 @@ export type HashSegments<Name extends HashRouteName> = ValuesOf<
   (typeof HASH_ROUTES)[Name]["segments"]
 >;
 
-export type HashMatch = {
+type HashMatch = {
   [Name in HashRouteName]: { name: Name; segments: HashSegments<Name> };
 }[HashRouteName];
 

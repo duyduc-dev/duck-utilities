@@ -4,7 +4,7 @@ import { GoogleSignIn } from "@/app/Auth/components/GoogleSignIn";
 import { FormField } from "@/app/Auth/components/FormField";
 import { useRegister } from "@/queries/auth/register";
 import { registerSchema } from "@/app/Auth/service";
-import { useAuthForm } from "@/app/Auth/useAuthForm";
+import { useAuthForm } from "@/app/Auth/hooks/useAuthForm";
 import { useT } from "@/i18n";
 
 export const Route = createFileRoute("/_auth/register")({

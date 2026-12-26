@@ -7,8 +7,8 @@ export const statusBadge = ({ status }: Conversion, t: Translate) =>
   status === "running" ? t("jobs:conversion.running") : t(`jobs:status.${status}`);
 
 function historyStatus(conversion: Conversion, t: Translate): string {
-  if (conversion.status === "completed") return `✓ ${t("jobs:status.completed")}`;
-  if (conversion.status === "failed") return `! ${t("jobs:status.failed")}`;
+  if (conversion.status === "completed") return t("jobs:status.completed");
+  if (conversion.status === "failed") return t("jobs:status.failed");
   return statusBadge(conversion, t);
 }
 

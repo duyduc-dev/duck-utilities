@@ -7,6 +7,8 @@ import { TOGGLE_SUMMARY } from "../Toggle/plugin";
 
 const LIST_TYPES: string[] = [KEYS.ul, KEYS.ol, KEYS.listTodo];
 
+const CONTAINER_TYPES: string[] = [KEYS.blockquote, KEYS.callout, KEYS.toggle];
+
 function insertList(editor: PlateEditor, type: string) {
   editor.tf.insertNodes(editor.api.create.block({ indent: 1, listStyleType: type }), {
     select: true,
@@ -29,8 +31,6 @@ function insertContainer(editor: PlateEditor, type: string, at: number[]) {
   const start = editor.api.start(at.concat([0]));
   if (start) editor.tf.select(start);
 }
-
-const CONTAINER_TYPES: string[] = [KEYS.blockquote, KEYS.callout, KEYS.toggle];
 
 /** The kind a block counts as when it is compared with the one being inserted: lists are told apart by style. */
 function blockKind(block: TElement): string {

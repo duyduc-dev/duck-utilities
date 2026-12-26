@@ -103,7 +103,7 @@ export function ArtifactEditor({
   return (
     <ImageUploadContext value={uploader}>
       <Plate editor={editor} onValueChange={handleChange}>
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b bg-(--surface) px-2 py-1">
+        <div className="glass-sticky sticky top-0 z-30 mx-3 mt-2 flex items-center justify-between rounded-full px-2 py-1">
           <Outline items={outline} />
           <span role="status" className="pr-2 text-xs text-muted-foreground">
             {message ? messageText(message, t) : status}

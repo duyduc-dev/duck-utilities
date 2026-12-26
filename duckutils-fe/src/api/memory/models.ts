@@ -8,8 +8,9 @@ export interface MemorySettings {
   includeSensitive: boolean;
 }
 
-export const MEMORY_CATEGORIES = ["you", "topic", "area", "person"] as const;
-export type MemoryCategory = (typeof MEMORY_CATEGORIES)[number];
+type MemoryCategory = "you" | "topic" | "area" | "person";
+
+export const MEMORY_CATEGORIES: MemoryCategory[] = ["you", "topic", "area", "person"];
 
 export interface DocumentInput {
   category: MemoryCategory;

@@ -1,10 +1,9 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { impersonate } from "@/api/admin";
-import { Button } from "@/components/Button";
 import { ModalId } from "@/containers/ModalRoot/models";
 import { selectOpenModal } from "@/containers/ModalRoot/selectors";
-import { useModalStore } from "@/containers/ModalRoot/useModalStore";
+import { useModalStore } from "@/hooks/useModalStore";
 import { Skeleton } from "@/components/Skeleton";
 import { useAdminUser, useAdminUserChats } from "@/queries/admin/user";
 import { useSetUserActive } from "@/queries/admin/set-active";
@@ -13,13 +12,15 @@ import { useCurrentUser } from "@/queries/auth/authUser";
 import { OnlineBadge } from "@/app/Admin/components/OnlineBadge";
 import { UserCell } from "@/app/Admin/components/UserCell";
 import { ADMIN_ROLE } from "@/app/Admin/constants";
-import { dateTime, fullName, roleLabel } from "@/app/Admin/service";
-import { chatTitle, relativeTime } from "@/utilities/chat";
+import { fullName } from "@/app/Admin/service";
 import { useT } from "@/i18n";
 import { messageText } from "@/utilities/message";
+import { UserActions } from "./UserActions";
+import { UserChats } from "./UserChats";
+import { UserFacts } from "./UserFacts";
 
 export function UserDetailPage({ id }: { id: string }) {
-  const { t, language } = useT();
+  const { t } = useT();
   const { data, error, isPending } = useAdminUser(id);
   const { data: me } = useCurrentUser();
   const setActive = useSetUserActive();
@@ -77,6 +78,10 @@ export function UserDetailPage({ id }: { id: string }) {
     });
   }
 
+  function handleShowChats() {
+    setShowChats(true);
+  }
+
   function handleSignInAs() {
     openModal(ModalId.CONFIRM, {
       title: t("admin:signInAs.title", { name: fullName(user) }),
@@ -94,26 +99,21 @@ export function UserDetailPage({ id }: { id: string }) {
             ← {t("admin:users.title")}
           </Link>
           <div className="flex flex-wrap items-center gap-x-3">
-            <h1 className="text-2xl font-bold tracking-tight">{fullName(user)}</h1>
+            <h1 className="text-2xl font-semibold tracking-tight">{fullName(user)}</h1>
             {user.online ? <OnlineBadge /> : null}
           </div>
           <UserCell user={user} />
         </div>
-        {isMe ? (
-          <p className="text-muted-foreground">{t("admin:user.ownAccount")}</p>
-        ) : (
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" disabled={setActive.isPending} onClick={handleToggleActive}>
-              {user.active ? t("admin:user.deactivate") : t("admin:user.activate")}
-            </Button>
-            <Button variant="outline" disabled={setRoles.isPending} onClick={handleToggleAdmin}>
-              {isAdmin ? t("admin:user.removeAdmin") : t("admin:user.makeAdmin")}
-            </Button>
-            {user.active && !isAdmin ? (
-              <Button onClick={handleSignInAs}>{t("admin:user.signInAsThis")}</Button>
-            ) : null}
-          </div>
-        )}
+        <UserActions
+          user={user}
+          isMe={isMe}
+          isAdmin={isAdmin}
+          isActivePending={setActive.isPending}
+          isRolesPending={setRoles.isPending}
+          onToggleActive={handleToggleActive}
+          onToggleAdmin={handleToggleAdmin}
+          onSignInAs={handleSignInAs}
+        />
       </div>
 
       {mutationError ? (
@@ -122,65 +122,9 @@ export function UserDetailPage({ id }: { id: string }) {
         </p>
       ) : null}
 
-      <dl className="grid max-w-2xl grid-cols-[auto_1fr] gap-x-6 gap-y-2">
-        <dt className="text-muted-foreground">{t("admin:users.status")}</dt>
-        <dd className={user.active ? "" : "text-destructive"}>
-          {user.active ? t("admin:users.active") : t("admin:users.deactivated")}
-        </dd>
-        <dt className="text-muted-foreground">{t("admin:users.roles")}</dt>
-        <dd>{user.roles.map((role) => roleLabel(role, t)).join(", ")}</dd>
-        <dt className="text-muted-foreground">{t("admin:user.signIn")}</dt>
-        <dd>{user.googleLinked ? "Google" : t("admin:user.password")}</dd>
-        <dt className="text-muted-foreground">{t("admin:user.joined")}</dt>
-        <dd>{dateTime(user.createdAt, t, language)}</dd>
-        <dt className="text-muted-foreground">{t("admin:users.lastLogin")}</dt>
-        <dd>{dateTime(user.lastLoginAt, t, language)}</dd>
-        <dt className="text-muted-foreground">{t("admin:user.chats")}</dt>
-        <dd>{activity.conversations.toLocaleString(language)}</dd>
-        <dt className="text-muted-foreground">{t("admin:user.translations")}</dt>
-        <dd>{activity.pdfTranslations.toLocaleString(language)}</dd>
-        <dt className="text-muted-foreground">{t("jobs:conversion.title")}</dt>
-        <dd>{activity.pdfToWordJobs.toLocaleString(language)}</dd>
-      </dl>
+      <UserFacts user={user} activity={activity} />
 
-      <section aria-label={t("admin:user.chats")} className="flex max-w-2xl flex-col gap-2">
-        <h2 className="text-title font-semibold">{t("admin:user.chats")}</h2>
-        {showChats ? null : (
-          <div className="flex flex-col items-start gap-2">
-            <p className="text-muted-foreground">{t("admin:user.chatsNote")}</p>
-            <Button variant="outline" onClick={() => setShowChats(true)}>
-              {t("admin:user.showChats")}
-            </Button>
-          </div>
-        )}
-        {chats.isPending && showChats ? (
-          <Skeleton className="h-16" aria-label={t("chat:list.loading")} />
-        ) : null}
-        {chats.error ? (
-          <p role="alert" className="text-destructive">
-            {t("admin:user.chatsFailed")} {messageText(chats.error.message, t)}
-          </p>
-        ) : null}
-        {chats.data?.length === 0 ? (
-          <p className="text-muted-foreground">{t("admin:user.noChats")}</p>
-        ) : null}
-        <ul className="flex flex-col gap-1">
-          {chats.data?.map((chat) => (
-            <li key={chat.id}>
-              <Link
-                to="/admin/conversations/$id"
-                params={{ id: chat.id }}
-                className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2 hover:bg-muted"
-              >
-                <span className="truncate">{chatTitle(chat.title, t)}</span>
-                <span className="shrink-0 text-xs text-muted-foreground">
-                  {relativeTime(chat.updatedAt, t, language)}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <UserChats isShown={showChats} chats={chats} onShow={handleShowChats} />
 
       <Link
         to="/admin/audit-logs"

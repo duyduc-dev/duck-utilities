@@ -1,6 +1,14 @@
 import type { PageSettings } from "@/api/artifacts/models";
-import type { PRESETS, SIDES } from "./constants";
+import type { TextKey } from "@/i18n/models";
 
-export type Margins = Pick<PageSettings, (typeof SIDES)[number][0]>;
+export type MarginSide = "marginTop" | "marginBottom" | "marginLeft" | "marginRight";
 
-export type MarginPreset = (typeof PRESETS)[number];
+export type Margins = Pick<PageSettings, MarginSide>;
+
+/** A side of the page and the name of its field. */
+export type MarginSideRow = [MarginSide, TextKey];
+
+export interface MarginPreset {
+  labelKey: TextKey;
+  margins: Margins;
+}

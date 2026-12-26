@@ -73,6 +73,11 @@ export function SlashInputElement(props: PlateElementProps<TComboboxInputElement
     else insertBlock(editor, item.value);
   }
 
+  function handleChange(event: React.ChangeEvent<HTMLInputElement>) {
+    setSearch(event.target.value);
+    setActive(0);
+  }
+
   function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
@@ -104,10 +109,7 @@ export function SlashInputElement(props: PlateElementProps<TComboboxInputElement
             aria-controls="slash-list"
             aria-activedescendant={activeItem ? `slash-item-${activeItem.value}` : undefined}
             className="absolute top-0 left-0 size-full bg-transparent outline-none"
-            onChange={(event) => {
-              setSearch(event.target.value);
-              setActive(0);
-            }}
+            onChange={handleChange}
             onBlur={inputProps.onBlur}
             onKeyDown={handleKeyDown}
           />

@@ -27,7 +27,7 @@ export function AuditLogsPage({ entityId, onClearEntity }: AuditLogsPageProps) {
   return (
     <div className="flex min-w-0 flex-col gap-4 p-4 lg:p-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">{t("admin:audit.title")}</h1>
+        <h1 className="text-[28px]/9 font-semibold tracking-[-0.02em]">{t("admin:audit.title")}</h1>
         <p className="text-muted-foreground">{t("admin:audit.hint")}</p>
       </div>
 

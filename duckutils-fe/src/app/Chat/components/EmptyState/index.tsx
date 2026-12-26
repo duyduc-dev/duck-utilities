@@ -1,4 +1,4 @@
-import { ChatCircleIcon } from "@phosphor-icons/react";
+import { Logo } from "@/components/Logo";
 import { SUGGESTIONS } from "@/app/Chat/constants";
 import { useT } from "@/i18n";
 
@@ -7,11 +7,11 @@ export function EmptyHeading() {
   const { t } = useT();
   return (
     <div className="flex flex-col items-center gap-4 px-4 pb-6 text-center">
-      <div className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-        <ChatCircleIcon className="size-5" aria-hidden />
+      <div className="flex size-14 items-center justify-center rounded-full bg-ink text-ink-foreground shadow-glass">
+        <Logo className="size-9" />
       </div>
       <div>
-        <h2 className="text-2xl font-bold tracking-tight">{t("chat:empty.title")}</h2>
+        <h2 className="text-[28px]/9 font-semibold tracking-[-0.02em]">{t("chat:empty.title")}</h2>
         <p className="mt-1 text-sm text-muted-foreground">{t("chat:empty.hint")}</p>
       </div>
     </div>
@@ -34,7 +34,7 @@ export function EmptySuggestions({ onUse }: EmptySuggestionsProps) {
             key={id}
             type="button"
             onClick={() => onUse(text)}
-            className="flex flex-col gap-0.5 rounded-lg bg-card p-2.5 text-left text-sm ring-1 ring-foreground/10 hover:ring-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex flex-col gap-0.5 rounded-2xl border border-edge bg-card p-3 text-left text-sm shadow-[var(--highlight)] transition-colors duration-120 ease-calm hover:bg-glass-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <span className="font-medium">{t(`chat:suggestions.${id}.label`)}</span>
             <span className="text-muted-foreground">{text}</span>

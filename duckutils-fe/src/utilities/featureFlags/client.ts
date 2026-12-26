@@ -1,5 +1,5 @@
 // The client is built from the call that fetches the flags, so a test can give it a fake one.
-import type { FeatureFlagKey, FeatureFlags } from "../../api/featureFlags/models.ts";
+import type { FeatureFlagKey, FeatureFlags } from "@/api/featureFlags/models.ts";
 
 /** A flag of the answer. TODO remove once the server sends `claude_agent`: it still sends the old key `herdr_chat`. */
 export function flagValue(flags: FeatureFlags["flags"], key: FeatureFlagKey): boolean | undefined {

@@ -28,7 +28,7 @@ export interface SlashItem {
   inline?: boolean;
 }
 
-export interface SlashGroup {
+interface SlashGroup {
   group: TextKey;
   items: SlashItem[];
 }

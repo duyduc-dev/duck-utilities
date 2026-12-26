@@ -16,7 +16,7 @@ export interface AdminUser {
   online?: boolean;
 }
 
-interface UserActivity {
+export interface UserActivity {
   conversations: number;
   pdfTranslations: number;
   pdfToWordJobs: number;

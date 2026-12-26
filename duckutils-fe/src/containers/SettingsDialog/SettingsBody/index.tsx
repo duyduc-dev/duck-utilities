@@ -1,15 +1,15 @@
 import { useState } from "react";
 import { useT } from "@/i18n";
-import type { SettingsSection } from "../sections";
-import { AccountSection } from "../AccountSection";
-import { AppearanceSection } from "../AppearanceSection";
+import type { SettingsSection } from "../models";
+import { AccountSection } from "./AccountSection";
+import { AppearanceSection } from "./AppearanceSection";
 import { SECTIONS } from "../constants";
-import { DataSection } from "../DataSection";
-import { MemorySection } from "../MemorySection";
-import { Documents } from "../MemorySection/Documents";
-import { SectionNav } from "../SectionNav";
+import { DataSection } from "./DataSection";
+import { MemorySection } from "./MemorySection";
+import { Documents } from "./Documents";
+import { SectionNav } from "./SectionNav";
 import { searchSections, settingFilter } from "../service";
-import { UsageSection } from "../UsageSection";
+import { UsageSection } from "./UsageSection";
 
 const SECTION_VIEWS = {
   account: AccountSection,

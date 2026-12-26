@@ -15,8 +15,8 @@ import { useBrowserApprovals } from "@/hooks/useBrowserApprovals";
 import { browserCaptureDeps } from "@/hooks/browserCaptureDeps";
 import { useBrowserCaptures } from "@/hooks/useBrowserCaptures";
 import { useBrowserMode } from "@/hooks/useBrowserMode";
-import { BrowserMode } from "@/lib/browser/models";
-import { askExtension } from "@/lib/browser/service";
+import { BarState, BrowserMode } from "@/lib/browser/models";
+import { askExtension, setBar } from "@/lib/browser/service";
 import { ApiError } from "@/lib/http";
 import {
   artifactKey,
@@ -39,6 +39,8 @@ import {
   settle,
   withBrowserPage,
 } from "@/utilities/chat";
+import i18n from "@/i18n";
+import { markArrival } from "@/utilities/arrivals";
 import { RELAY_REPEAT_MS, relayOf, startReceiving } from "@/utilities/chatSync";
 import {
   finishCapture,
@@ -242,6 +244,8 @@ export function useChatStream(
     let token = accessToken();
     let completed = false;
     let serverFailed = false;
+    // the run asked the extension for something: the bar over its page is set to idle when the run ends
+    let usedBrowser = false;
     // a reply can be silent for long: a tab that joins meanwhile still gets it
     const repeat = window.setInterval(() => {
       if (!completed) passOn(chatId, scope, sent.replyId);
@@ -260,6 +264,7 @@ export function useChatStream(
         // the assistant wants something in the user's browser; only the tab receiving the reply does it
         const messageId = sent.replyId;
         if (messageId) {
+          usedBrowser = true;
           // the pictures of the tab come while a step runs, and a moment after
           stepStarted(messageId);
           startLiveCapture(messageId, browserCaptureDeps);
@@ -270,8 +275,10 @@ export function useChatStream(
               run: askExtension,
               ask: useBrowserApprovals.getState().ask,
               decide: useBrowserApprovals.getState().decide,
-              isAuto: () => useBrowserMode.getState().mode === BrowserMode.Auto,
+              isAuto: () => useBrowserMode.getState().mode !== BrowserMode.Manual,
               isPreviewing,
+              bar: (state) =>
+                setBar(state, state === BarState.NeedsYou ? i18n.t("chat:browser.bar.needsYou") : undefined),
               post: (result) => postBrowserResult(chatId, messageId, result).catch(() => {}),
               onPage: (action, tab) => {
                 useBrowserCaptures.getState().noteTab(messageId, tab);
@@ -332,6 +339,7 @@ export function useChatStream(
 
     // the reply is over for good (a try to recover it returned above): the live pictures stop
     if (sent.replyId) void finishCapture(sent.replyId, chatId, browserCaptureDeps);
+    if (usedBrowser) setBar(BarState.Idle);
 
     if (controller.current === mine) {
       controller.current = null;
@@ -409,11 +417,16 @@ export function useChatStream(
       content: body.content,
       modelId: body.modelId,
       browserConnected: body.browserConnected,
-      begin: (messages) => [
-        ...(body.editMessageId ? messagesBefore(messages, body.editMessageId) : messages),
-        pendingMessage(PENDING_USER_ID, "user", body.content, attachments),
-        pendingMessage(PENDING_ASSISTANT_ID, "assistant", ""),
-      ],
+      begin: (messages) => {
+        // the two messages this adds fade in; the history does not
+        markArrival(PENDING_USER_ID);
+        markArrival(PENDING_ASSISTANT_ID);
+        return [
+          ...(body.editMessageId ? messagesBefore(messages, body.editMessageId) : messages),
+          pendingMessage(PENDING_USER_ID, "user", body.content, attachments),
+          pendingMessage(PENDING_ASSISTANT_ID, "assistant", ""),
+        ];
+      },
       open: (signal) => streamMessage(chatId, body, signal),
     });
 

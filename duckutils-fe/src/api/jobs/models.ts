@@ -36,3 +36,15 @@ export interface Job {
   createdAt: string;
   updatedAt: string;
 }
+
+/** The endpoints every file tool has: list, get, create, cancel, retry, download. */
+export interface JobApi<T extends Job> {
+  /** First part of the query keys. */
+  key: string;
+  list: () => Promise<T[]>;
+  get: (id: string) => Promise<T>;
+  create: (fields: Record<string, string | Blob>) => Promise<T>;
+  cancel: (id: string) => Promise<T>;
+  retry: (id: string) => Promise<T>;
+  download: (job: T) => Promise<void>;
+}

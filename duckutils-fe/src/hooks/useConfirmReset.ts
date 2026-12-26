@@ -1,6 +1,6 @@
 import { ModalId } from "@/containers/ModalRoot/models";
 import { selectOpenModal } from "@/containers/ModalRoot/selectors";
-import { useModalStore } from "@/containers/ModalRoot/useModalStore";
+import { useModalStore } from "@/hooks/useModalStore";
 import { useT } from "@/i18n";
 import { useApplyReset } from "@/queries/usage/apply-reset";
 import { useUsageLimits } from "@/queries/usage/limits";

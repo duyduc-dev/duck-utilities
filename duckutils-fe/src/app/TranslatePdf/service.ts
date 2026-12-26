@@ -15,8 +15,8 @@ const pageCountOf = (translation: Translation) =>
   translation.pageCount ?? translation.progress?.total ?? null;
 
 function historyStatus({ status, progress }: Translation, t: Translate): string {
-  if (status === "completed") return `✓ ${t("jobs:status.completed")}`;
-  if (status === "failed") return `! ${t("jobs:status.failed")}`;
+  if (status === "completed") return t("jobs:status.completed");
+  if (status === "failed") return t("jobs:status.failed");
   if (status !== "running") return t(`jobs:status.${status}`);
   return progress
     ? t("jobs:translation.progress", { completed: progress.completed, total: progress.total })

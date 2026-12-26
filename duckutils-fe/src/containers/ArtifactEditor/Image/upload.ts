@@ -6,7 +6,7 @@ import { ASSET_ACCEPT, assetProblem, assetUrl } from "@/utilities/artifactAssets
 import type { Message } from "@/utilities/message";
 
 /** What the editor can do with images, for the parts of it that start an upload (the block menu, paste, drop). */
-export interface ImageUploader {
+interface ImageUploader {
   /** Opens the file picker and puts the chosen image at the cursor. */
   choose: () => void;
   /** Puts the images among `files` at the cursor; anything else is left alone. */

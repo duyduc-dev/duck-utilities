@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/Button";
 import { Card, CardContent } from "@/components/Card";
-import { FileDropZone } from "@/containers/FileDropZone";
+import { FileDropZone } from "@/containers/UploadCard/FileDropZone";
 import { fileProblem, uploadMessage } from "@/utilities/jobs";
 import { useT } from "@/i18n";
+import type { TextKey } from "@/i18n/models";
 import { messageText } from "@/utilities/message";
 
 interface UploadCardProps {
@@ -30,7 +31,7 @@ export function UploadCard({
 }: UploadCardProps) {
   const { t } = useT();
   const [file, setFile] = useState<File>();
-  const [problem, setProblem] = useState<ReturnType<typeof fileProblem>>("");
+  const [problem, setProblem] = useState<TextKey | "">("");
   const error = problem || (serverError ? uploadMessage(serverError) : "");
 
   const handlePick = (picked: File) => {

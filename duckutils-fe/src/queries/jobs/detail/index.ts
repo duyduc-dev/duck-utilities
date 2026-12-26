@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import type { JobApi } from "@/api/jobs";
+import type { JobApi } from "@/api/jobs/models";
 import type { Job } from "@/api/jobs/models";
 import { isActive, POLL_INTERVAL_MS } from "@/utilities/jobs";
 import { itemKey } from "../service";

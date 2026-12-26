@@ -10,13 +10,13 @@ interface DocumentPageProps {
   children: ReactNode;
 }
 
-/** A document as a sheet of paper on a desk, set as its PDF will be. The colours follow the theme. */
+/** A document as a sheet of paper on a desk, set as its PDF will be. The paper is white in both themes; what is around it follows the theme. */
 export function DocumentPage({ settings, children }: DocumentPageProps) {
   return (
-    <div className="@container w-full px-3 pt-2 pb-6">
+    <div className="@container relative isolate z-0 w-full px-3 pt-2 pb-6">
       <style>{sheetCss(settings)}</style>
       {settings.pageWidth === "a4" ? <Ruler settings={settings} /> : null}
-      <div className="document-sheet mx-auto w-full border-border bg-background shadow-md ring-1 ring-foreground/5 dark:bg-card">
+      <div className="paper document-sheet mx-auto w-full border-border bg-background shadow-md ring-1 ring-foreground/5">
         {children}
       </div>
     </div>

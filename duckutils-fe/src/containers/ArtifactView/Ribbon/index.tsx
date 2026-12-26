@@ -1,3 +1,4 @@
+import { SEGMENTED_LIST, SEGMENTED_TAB, SEGMENTED_TAB_ACTIVE } from "@/components/Tabs/segmented";
 import { useState, type ReactNode } from "react";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -34,9 +35,10 @@ export function Ribbon({ shown, failed, home, layout }: RibbonProps) {
       )}
     >
       <div className="min-h-0 overflow-hidden">
-        <div data-ribbon className="border-b bg-card">
-          <div className="flex items-center gap-1 px-2">
-            <div role="tablist" className="flex gap-1">
+        <div className="px-3 pt-3">
+        <div data-ribbon className="overflow-hidden rounded-2xl border border-edge bg-card">
+          <div className="flex items-center gap-2 p-2">
+            <div role="tablist" className={SEGMENTED_LIST}>
               {TABS.map(({ name, labelKey, tour }) => (
                 <button
                   key={name}
@@ -47,8 +49,9 @@ export function Ribbon({ shown, failed, home, layout }: RibbonProps) {
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => setTab(name)}
                   className={cn(
-                    "border-b-2 border-transparent px-3 py-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:bg-muted",
-                    tab === name && "border-primary font-semibold text-foreground",
+                    SEGMENTED_TAB,
+                    "py-1 text-xs",
+                    tab === name && SEGMENTED_TAB_ACTIVE,
                   )}
                 >
                   {t(labelKey)}
@@ -64,10 +67,11 @@ export function Ribbon({ shown, failed, home, layout }: RibbonProps) {
           <div
             role="toolbar"
             aria-label={t("artifacts:pageSetup.title")}
-            className="flex items-stretch overflow-x-auto border-t py-1 whitespace-nowrap"
+            className="flex items-stretch overflow-x-auto border-t border-edge py-1 whitespace-nowrap"
           >
             {opened ? (tab === "home" ? home : layout) : null}
           </div>
+        </div>
         </div>
       </div>
     </div>

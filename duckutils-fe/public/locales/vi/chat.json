@@ -59,7 +59,10 @@
     "stop": "Dừng tạo câu trả lời",
     "send": "Gửi tin nhắn",
     "model": "Mô hình",
-    "agentGroup": "Agent Claude"
+    "agentGroup": "Agent Claude",
+    "waitUpload": "Đợi tải lên xong",
+    "dropFiles": "Thả tệp để đính kèm",
+    "dropKinds": "Ảnh, PDF và tài liệu"
   },
   "attachment": {
     "uploadFailed": "Tải lên không thành công.",
@@ -239,7 +242,8 @@
     "done": "Đã suy nghĩ xong",
     "tools_other": "Đã dùng {{count, number}} công cụ",
     "steps": "Các bước",
-    "failed": "thất bại"
+    "failed": "thất bại",
+    "tookOver": "Bạn đã tiếp quản tab này"
   },
   "tokens": {
     "short": "{{input}} vào · {{output}} ra",
@@ -389,25 +393,52 @@
     "week": "Bạn đã dùng hết hạn mức tuần."
   },
   "browser": {
-    "hint": "Duck có thể dùng trình duyệt của bạn để chụp màn hình và đọc trang khi đã cài tiện ích DuckAI.",
-    "hintClose": "Đóng gợi ý này",
     "waiting": "Đang chờ bạn trả lời…",
-    "allow": "Cho phép",
-    "deny": "Từ chối",
-    "click": "Duck muốn bấm phần tử {{number}} trên {{title}}",
-    "type": "Duck muốn gõ “{{text}}” vào phần tử {{number}} trên {{title}}",
+    "bar": {
+      "needsYou": "DuckAI cần bạn đồng ý"
+    },
     "thisPage": "trang này",
-    "open": "Duck muốn mở {{url}}",
     "install": "Cài tiện ích",
     "mode": {
       "title": "Chế độ cấp quyền",
       "manual": "Thủ công",
       "manualHint": "DuckAI hỏi trước khi nhấp, nhập hoặc mở một trang.",
       "auto": "Tự động",
-      "autoHint": "DuckAI tự chạy và dừng lại hỏi khi một bước có vẻ rủi ro."
+      "autoHint": "DuckAI tự chạy và dừng lại hỏi khi một bước có vẻ rủi ro.",
+      "full": "Toàn quyền",
+      "fullHint": "Không bao giờ hỏi, trừ mật khẩu và ô thẻ.",
+      "badge": "Toàn quyền",
+      "badgeLabel": "Đang bật Toàn quyền: DuckAI không hỏi trước khi làm trong trình duyệt của bạn",
+      "confirm": {
+        "title": "Bật Toàn quyền?",
+        "body": "DuckAI sẽ nhấp, gõ, gửi, xóa và thanh toán trong trình duyệt của bạn mà không hỏi. Một bước sai không thể hoàn tác. Mật khẩu và ô thẻ vẫn được hỏi.",
+        "on": "Bật",
+        "cancel": "Hủy"
+      }
     },
-    "navigate": "Duck muốn chuyển đến {{url}} trong tab này",
-    "press": "Duck muốn nhấn {{key}} trên {{title}}"
+    "ask": {
+      "why": "Lý do:",
+      "allowOnce": "Cho phép lần này",
+      "deny": "Không cho phép",
+      "send": "Gửi tin nhắn này?",
+      "sendNote": "Không thể hoàn tác, và người khác sẽ thấy.",
+      "delete": "Xóa mục này?",
+      "deleteNote": "Không thể hoàn tác.",
+      "pay": "Thanh toán hoặc mua?",
+      "payNote": "Việc này có thể tốn tiền của bạn.",
+      "submit": "Gửi biểu mẫu này?",
+      "submitNote": "Những gì đã điền sẽ được gửi đi.",
+      "click": "Bấm “{{label}}”?",
+      "clickNumber": "Bấm phần tử {{number}}?",
+      "type": "Gõ nội dung này?",
+      "typeInto": "Gõ vào “{{label}}”?",
+      "press": "Nhấn {{key}}?",
+      "open": "Mở trang này trong tab mới?",
+      "navigate": "Chuyển đến trang này trong tab này?",
+      "typedOn": "Nội dung sẽ gõ trên {{site}}",
+      "addressFrom": "Địa chỉ, từ {{site}}",
+      "onSite": "“{{label}}” trên {{site}}"
+    }
   },
   "herdrNotice": {
     "title": "Claude đã sẵn sàng",
@@ -426,6 +457,7 @@
   "browserPreview": {
     "alt": "Ảnh chụp màn hình {{title}}",
     "goToTab": "Đến tab",
+    "live": "Trực tiếp",
     "openTab": "Mở tab {{title}}",
     "show": "Hiện bản xem trước",
     "hide": "Ẩn bản xem trước"

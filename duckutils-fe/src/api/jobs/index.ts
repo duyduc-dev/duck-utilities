@@ -1,5 +1,5 @@
 import { apiDownload, apiFetch } from "@/lib/http";
-import type { Job } from "@/api/jobs/models";
+import type { Job, JobApi } from "@/api/jobs/models";
 import { saveBlob } from "@/utilities/jobs";
 
 interface JobApiOptions<T extends Job> {
@@ -12,7 +12,11 @@ interface JobApiOptions<T extends Job> {
 }
 
 /** The endpoints every file tool has: list, get, create, cancel, retry, download. */
-export function createJobApi<T extends Job>({ key, root, fallbackName }: JobApiOptions<T>) {
+export function createJobApi<T extends Job>({
+  key,
+  root,
+  fallbackName,
+}: JobApiOptions<T>): JobApi<T> {
   const itemPath = (id: string) => `${root}/${encodeURIComponent(id)}`;
 
   return {
@@ -32,5 +36,3 @@ export function createJobApi<T extends Job>({ key, root, fallbackName }: JobApiO
     },
   };
 }
-
-export type JobApi<T extends Job> = ReturnType<typeof createJobApi<T>>;

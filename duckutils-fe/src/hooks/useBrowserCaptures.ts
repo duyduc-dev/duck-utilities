@@ -4,7 +4,7 @@ import type { BrowserPageInfo, BrowserTab } from "@/lib/browser/models";
 /** The messages that keep their large picture in memory; the older ones keep their small one. */
 const MAX_FRAMES = 10;
 
-export interface CaptureEntry {
+interface CaptureEntry {
   /** The tab the last browser step of the reply worked on. */
   tab: BrowserTab;
   /** What the extension said about the page; until it does, the tab's own title and address are used. */

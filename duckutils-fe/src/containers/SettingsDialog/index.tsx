@@ -1,9 +1,9 @@
 import { useRef } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/Dialog";
-import { useModalStore } from "@/containers/ModalRoot/useModalStore";
-import { useHashRoute } from "@/hashRoutes/useHashRoute";
+import { useModalStore } from "@/hooks/useModalStore";
+import { useHashRoute } from "@/hooks/useHashRoute";
 import { useT } from "@/i18n";
-import type { SettingsSection } from "./sections";
+import type { SettingsSection } from "./models";
 import { SettingsBody } from "./SettingsBody";
 
 /** The settings, shown by the hash route "#settings/<section>". */
@@ -31,10 +31,10 @@ export default function SettingsDialog() {
         ref={popup}
         // not the search box, which would raise a phone's keyboard
         initialFocus={popup}
-        className="flex h-[min(40rem,calc(100dvh-2rem))] max-w-4xl flex-col gap-0 overflow-hidden max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:border-0"
+        className="flex h-[min(40rem,calc(100dvh-2rem))] max-w-4xl flex-col gap-0 overflow-hidden max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:border-0 sm:rounded-3xl"
       >
-        <header className="flex h-13 shrink-0 items-center border-b px-4">
-          <DialogTitle className="text-base">{t("settings:title")}</DialogTitle>
+        <header className="flex h-14 shrink-0 items-center border-b border-edge px-5 pr-14">
+          <DialogTitle className="text-title font-semibold">{t("settings:title")}</DialogTitle>
         </header>
         <SettingsBody
           section={section}

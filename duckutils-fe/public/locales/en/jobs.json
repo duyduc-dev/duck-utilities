@@ -58,7 +58,8 @@
     "pdfToWord": {
       "title": "PDF to Word",
       "description": "Turn a PDF into an editable Word file. The layout is approximate."
-    }
+    },
+    "back": "Back to Tools"
   },
   "translation": {
     "title": "Translate PDF",

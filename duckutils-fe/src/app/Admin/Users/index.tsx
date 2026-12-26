@@ -3,7 +3,7 @@ import { impersonate } from "@/api/admin";
 import type { AdminUser, UserFilter } from "@/api/admin/models";
 import { ModalId } from "@/containers/ModalRoot/models";
 import { selectOpenModal } from "@/containers/ModalRoot/selectors";
-import { useModalStore } from "@/containers/ModalRoot/useModalStore";
+import { useModalStore } from "@/hooks/useModalStore";
 import { Skeleton } from "@/components/Skeleton";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useAdminUsers } from "@/queries/admin/users";
@@ -52,7 +52,7 @@ export function UsersPage() {
   return (
     <div className="flex min-w-0 flex-col gap-4 p-4 lg:p-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">{t("admin:users.title")}</h1>
+        <h1 className="text-[28px]/9 font-semibold tracking-[-0.02em]">{t("admin:users.title")}</h1>
         <p className="text-muted-foreground">{t("admin:users.hint")}</p>
       </div>
 

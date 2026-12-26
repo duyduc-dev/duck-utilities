@@ -1,11 +1,15 @@
 import { useState } from "react";
-import { FeatureFlagAudience, type AdminFeatureFlag, type FlagUser } from "@/api/featureFlags/models";
+import {
+  FeatureFlagAudience,
+  type AdminFeatureFlag,
+  type FlagUser,
+} from "@/api/featureFlags/models";
 import { Button } from "@/components/Button";
 import { Switch } from "@/components/Switch";
 import { OptionSelect } from "@/containers/OptionSelect";
 import { useT } from "@/i18n";
 import { dateTime } from "@/app/Admin/service";
-import { UserPicker } from "../UserPicker";
+import { UserPicker } from "./UserPicker";
 
 interface FlagRowProps {
   flag: AdminFeatureFlag;
@@ -24,7 +28,8 @@ export function FlagRow({ flag, saving, onSave }: FlagRowProps) {
   const userIds = usesList ? users.map((user) => user.id) : [];
 
   // is the editor different from what is saved
-  const savedIds = flag.audience === FeatureFlagAudience.All ? [] : flag.users.map((user) => user.id);
+  const savedIds =
+    flag.audience === FeatureFlagAudience.All ? [] : flag.users.map((user) => user.id);
   const isSameList =
     userIds.length === savedIds.length && userIds.every((id) => savedIds.includes(id));
   const isChanged = audience !== flag.audience || !isSameList;

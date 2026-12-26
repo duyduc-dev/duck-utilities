@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { UsageLimits, UsageReset } from "@/api/usage/models";
 import { useSidebar } from "@/components/Sidebar";
-import { useHashRoute } from "@/hashRoutes/useHashRoute";
+import { useHashRoute } from "@/hooks/useHashRoute";
 import { useResetTourStore } from "@/hooks/useResetTourStore";
 import { useT } from "@/i18n";
 import type { EndTour } from "@/lib/tour/models";

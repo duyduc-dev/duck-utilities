@@ -15,6 +15,11 @@ export function TurnInto() {
   const editor = useEditorRef();
   const current = useEditorSelector((state) => currentOption(state), []);
 
+  function handleTurnInto(value: Parameters<typeof turnInto>[1]) {
+    turnInto(editor, value);
+    editor.tf.focus();
+  }
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -27,13 +32,7 @@ export function TurnInto() {
       </DropdownMenuTrigger>
       <DropdownMenuContent className="ignore-click-outside/toolbar">
         {turnIntoOptions.map((option) => (
-          <DropdownMenuItem
-            key={option.value}
-            onClick={() => {
-              turnInto(editor, option.value);
-              editor.tf.focus();
-            }}
-          >
+          <DropdownMenuItem key={option.value} onClick={() => handleTurnInto(option.value)}>
             {t(option.labelKey)}
           </DropdownMenuItem>
         ))}

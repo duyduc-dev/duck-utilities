@@ -9,7 +9,7 @@ import type { SavedBrowserCard } from "./models";
 const DB_NAME = "duckutils-browser-cards";
 const STORE = "cards";
 /** The newest cards kept; the older ones are removed. */
-export const MAX_SAVED_CARDS = 60;
+const MAX_SAVED_CARDS = 60;
 
 /** Waits for a request of the database. */
 const done = <T>(request: IDBRequest<T>) =>

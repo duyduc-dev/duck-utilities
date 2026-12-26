@@ -1,7 +1,7 @@
 // No `@/` imports here: node runs the test of this file.
 
 /** What the notice needs of a storage; `window.localStorage` fits. */
-export interface NoticeStorage {
+interface NoticeStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
 }

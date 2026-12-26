@@ -21,10 +21,10 @@ export function DuckWalker({ walking, className }: DuckWalkerProps) {
   return (
     // the negative margin keeps the line as high as its text
     <svg
-      viewBox="2 5 63 63"
+      viewBox="-4 -1 75 75"
       aria-hidden
       className={cn(
-        "-my-0.5 size-5 shrink-0 rounded-sm bg-sidebar-primary text-sidebar-primary-foreground",
+        "-my-0.5 size-[26px] shrink-0 rounded-full border border-edge bg-glass-strong text-foreground shadow-[var(--highlight)]",
         className,
       )}
     >

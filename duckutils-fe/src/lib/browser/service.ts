@@ -1,5 +1,21 @@
-import { EXTENSION_IDS, isBrowserEnabled, PING_TIMEOUT_MS, REQUEST_TIMEOUT_MS } from "./constants.ts"; // with the extension: the tests run this file in Node
-import type { BrowserRequest, BrowserResult } from "./models";
+import {
+  EXTENSION_IDS,
+  isBrowserEnabled,
+  PING_TIMEOUT_MS,
+  REQUEST_TIMEOUT_MS,
+} from "./constants.ts"; // with the extension: the tests run this file in Node
+import type { BarState, BrowserRequest, BrowserResult } from "./models";
+
+type ModeName = "manual" | "auto" | "full";
+let readMode: (() => ModeName) | undefined;
+
+// the errors below go to the assistant, not to the screen
+const NO_EXTENSION = "The Duck extension is not available."; // i18n-ignore
+
+/** Where the user's permission mode is read from; set once by the store, so this file needs no store. */
+export function provideMode(read: () => ModeName) {
+  readMode = read;
+}
 
 interface ChromeRuntime {
   lastError?: { message?: string };
@@ -20,10 +36,8 @@ export interface ChromePort {
 }
 
 /** The page's `chrome.runtime`: missing on a page the extension does not accept, or without it. */
-export const runtime = () => (globalThis as { chrome?: { runtime?: ChromeRuntime } }).chrome?.runtime;
-
-// the errors below go to the assistant, not to the screen
-const NO_EXTENSION = "The Duck extension is not available."; // i18n-ignore
+export const runtime = () =>
+  (globalThis as { chrome?: { runtime?: ChromeRuntime } }).chrome?.runtime;
 
 const failed = (id: string, error: string): BrowserResult => ({ id, ok: false, error });
 
@@ -96,8 +110,13 @@ export async function askExtension(
   request: BrowserRequest,
   timeoutMs = timeoutOf(request),
 ): Promise<BrowserResult> {
+  // the mode is the user's setting, never the model's: every request carries it, and `auto` for older extensions
+  const given = readMode?.();
+  const stamped: BrowserRequest = given
+    ? { ...request, mode: given, auto: given !== "manual" }
+    : request;
   for (const extensionId of idsInOrder()) {
-    const attempt = await sendTo(extensionId, request, timeoutMs);
+    const attempt = await sendTo(extensionId, stamped, timeoutMs);
     if ("result" in attempt) {
       answeringId = extensionId;
       return attempt.result;
@@ -106,6 +125,20 @@ export async function askExtension(
 
   answeringId = undefined;
   return failed(request.id, "The extension is not installed."); // i18n-ignore
+}
+
+let bars = 0;
+
+/**
+ * Tells the bar over the controlled page what DuckAI is doing. Fire and forget: the page never waits for it and an
+ * extension without the action, or none at all, changes nothing.
+ */
+export function setBar(state: BarState, label?: string) {
+  if (!isBrowserEnabled()) return;
+  bars += 1;
+  void askExtension({ id: `bar-${bars}`, action: "bar", state, label }, PING_TIMEOUT_MS).catch(
+    () => {},
+  );
 }
 
 let pings = 0;

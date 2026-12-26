@@ -54,7 +54,7 @@ export function ArtifactsPage() {
     <div className="flex flex-col gap-6 p-4 lg:p-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">{t("nav:library")}</h1>
+          <h1 className="text-[28px]/9 font-semibold tracking-[-0.02em]">{t("nav:library")}</h1>
           <p className="text-muted-foreground">{t("artifacts:hint")}</p>
         </div>
         <Button disabled={create.isPending} onClick={handleCreate}>

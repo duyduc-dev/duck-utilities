@@ -1,6 +1,6 @@
 import { lazy, Suspense } from "react";
 import type { PanelFile } from "@/app/Chat/models";
-import { ArtifactPicker } from "@/containers/ArtifactPicker";
+import { ArtifactPicker } from "@/app/Chat/components/ChatView/SidePanel/ArtifactPicker";
 import { ArtifactView } from "@/containers/ArtifactView";
 import type { AssistantEdit } from "@/containers/ArtifactView/models";
 import { Skeleton } from "@/components/Skeleton";

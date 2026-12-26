@@ -10,7 +10,7 @@ import type { CaptureDeps } from "@/utilities/browserCapture";
 /** What the live preview of the browser uses in the app: the extension, the user's mode and the store. */
 export const browserCaptureDeps: CaptureDeps = {
   run: askExtension,
-  isAuto: () => useBrowserMode.getState().mode === BrowserMode.Auto,
+  isAuto: () => useBrowserMode.getState().mode !== BrowserMode.Manual,
   shrink: shrinkImage,
   openPort: openPreviewPort,
   cards: { save: saveCard, load: loadCards },

@@ -21,18 +21,19 @@ const MAX_HEIGHT = 1200;
 
 type WidgetTheme = "light" | "dark";
 
-// The colors of the app (styles/globals.css), which the frame cannot read.
+// The colors of the app (styles/globals.css, the glass tokens), which the frame cannot read.
 // :where() has no specificity, so any style of the widget wins over these.
 // The app's font cannot be loaded under the CSP: it is used only if the system has it.
 const BASE_STYLE = `
-:where(html){color-scheme:light;--fg:oklch(.145 0 0);--bg:oklch(1 0 0);--muted:oklch(.97 0 0);--line:oklch(.922 0 0);--ring:oklch(.708 0 0);color:var(--fg);background:transparent}
-:where(html[data-theme="dark"]){color-scheme:dark;--fg:oklch(.985 0 0);--bg:oklch(.145 0 0);--muted:oklch(.269 0 0);--line:oklch(1 0 0/15%);--ring:oklch(.556 0 0)}
+:where(html){color-scheme:light;--fg:#14161a;--bg:#ffffff;--muted:rgba(20,22,26,.045);--line:rgba(20,22,26,.14);--ring:rgba(20,22,26,.4);color:var(--fg);background:transparent}
+:where(html[data-theme="dark"]){color-scheme:dark;--fg:#eef0f3;--bg:#20242b;--muted:rgba(255,255,255,.08);--line:rgba(255,255,255,.16);--ring:rgba(238,240,243,.45)}
 :where(*,*::before,*::after){box-sizing:border-box}
-:where(body){margin:0;padding:0;display:flow-root;font:12px/1.625 "JetBrains Mono Variable","JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+:where(body){margin:0;padding:0;display:flow-root;font:13px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+:where(code,kbd,pre,samp){font-family:"JetBrains Mono Variable","JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 :where(a){color:inherit}
 :where(button,input,select,textarea){font:inherit;color:inherit}
 :where(input[type="range"],input[type="checkbox"],input[type="radio"]){accent-color:var(--fg)}
-:where(button,input[type="button"],input[type="submit"],input[type="reset"],select,textarea,input:not([type="range"],[type="checkbox"],[type="radio"],[type="color"],[type="file"],[type="image"],[type="button"],[type="submit"],[type="reset"])){border:1px solid var(--line);border-radius:8px;background:transparent;padding:5px 12px;min-height:32px}
+:where(button,input[type="button"],input[type="submit"],input[type="reset"],select,textarea,input:not([type="range"],[type="checkbox"],[type="radio"],[type="color"],[type="file"],[type="image"],[type="button"],[type="submit"],[type="reset"])){border:1px solid var(--line);border-radius:12px;background:transparent;padding:5px 12px;min-height:32px}
 :where(button,input[type="button"],input[type="submit"],input[type="reset"],select){cursor:pointer}
 :where(button,input[type="button"],input[type="submit"],input[type="reset"],select):where(:hover:not(:disabled)){background:var(--muted)}
 :where(button,input,select,textarea):where(:focus-visible){border-color:var(--ring);outline:2px solid var(--ring);outline-offset:-2px}

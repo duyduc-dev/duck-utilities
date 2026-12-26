@@ -11,7 +11,7 @@ export function PrivacyPage() {
 
   return (
     <div className="h-svh overflow-auto">
-      <header className="flex h-14 items-center justify-between border-b px-4">
+      <header className="glass-sticky sticky top-3 z-30 mx-3 mt-3 flex h-[52px] items-center justify-between rounded-full px-4 md:mx-4 md:mt-4">
         <span className="flex items-center gap-2 text-sm font-semibold">
           <Logo className="size-6" />
           DuckAI
@@ -24,7 +24,7 @@ export function PrivacyPage() {
 
       <main className="mx-auto flex max-w-2xl flex-col gap-6 px-4 py-8 leading-relaxed">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">{t("privacy:title")}</h1>
+          <h1 className="text-[28px]/9 font-semibold tracking-[-0.02em]">{t("privacy:title")}</h1>
           <p className="text-muted-foreground">
             {t("privacy:updated", { date: formatDate(POLICY_UPDATED, "date", language) })}
           </p>

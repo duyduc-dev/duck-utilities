@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 
-export type ThemePreference = "light" | "dark" | "system";
+type ThemePreference = "light" | "dark" | "system";
 
 const STORAGE_KEY = "theme";
 const listeners = new Set<() => void>();

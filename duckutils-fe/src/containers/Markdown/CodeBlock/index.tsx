@@ -18,8 +18,8 @@ export function CodeBlock({ code, language, onOpen }: CodeBlockProps) {
   const name = codeFileName(language, 0);
 
   return (
-    <figure className="m-0 overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
-      <figcaption className="flex items-center justify-between gap-2 border-b py-1 pr-1 pl-3 text-muted-foreground">
+    <figure className="m-0 overflow-hidden rounded-2xl border border-edge bg-card">
+      <figcaption className="flex items-center justify-between gap-2 border-b border-edge py-1 pr-1 pl-3 font-mono text-xs text-muted-foreground">
         <span className="truncate">{language ?? name}</span>
         <span className="flex shrink-0 gap-0.5">
           {onOpen ? (

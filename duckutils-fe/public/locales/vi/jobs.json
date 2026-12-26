@@ -57,7 +57,8 @@
     "pdfToWord": {
       "title": "PDF sang Word",
       "description": "Chuyển PDF thành tệp Word sửa được. Bố cục chỉ giống tương đối."
-    }
+    },
+    "back": "Quay lại Công cụ"
   },
   "translation": {
     "title": "Dịch PDF",

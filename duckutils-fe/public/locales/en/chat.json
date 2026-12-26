@@ -59,7 +59,10 @@
     "stop": "Stop generating",
     "send": "Send message",
     "model": "Model",
-    "agentGroup": "Claude agent"
+    "agentGroup": "Claude agent",
+    "waitUpload": "Wait for the upload",
+    "dropFiles": "Drop files to attach",
+    "dropKinds": "Images, PDFs and documents"
   },
   "attachment": {
     "uploadFailed": "Upload failed.",
@@ -240,7 +243,8 @@
     "tools_one": "Used {{count, number}} tool",
     "tools_other": "Used {{count, number}} tools",
     "steps": "Steps",
-    "failed": "failed"
+    "failed": "failed",
+    "tookOver": "You took over this tab"
   },
   "tokens": {
     "short": "{{input}} in · {{output}} out",
@@ -395,25 +399,52 @@
     "week": "You have reached your weekly limit."
   },
   "browser": {
-    "hint": "Duck can use your own browser for screenshots and pages once the DuckAI extension is installed.",
-    "hintClose": "Close this hint",
     "waiting": "Waiting for your answer…",
-    "allow": "Allow",
-    "deny": "Deny",
-    "click": "Duck wants to click element {{number}} on {{title}}",
-    "type": "Duck wants to type “{{text}}” into element {{number}} on {{title}}",
+    "bar": {
+      "needsYou": "DuckAI needs your OK"
+    },
     "thisPage": "this page",
-    "open": "Duck wants to open {{url}}",
     "install": "Install the extension",
     "mode": {
       "title": "Permission mode",
       "manual": "Manual",
       "manualHint": "DuckAI asks before it clicks, types or opens a page.",
       "auto": "Auto",
-      "autoHint": "DuckAI runs on its own and pauses to ask if a step looks risky."
+      "autoHint": "DuckAI runs on its own and pauses to ask if a step looks risky.",
+      "full": "Full access",
+      "fullHint": "Never asks, except for passwords and card fields.",
+      "badge": "Full access",
+      "badgeLabel": "Full access is on: DuckAI does not ask before it acts in your browser",
+      "confirm": {
+        "title": "Turn on Full access?",
+        "body": "DuckAI will click, type, send, delete and pay in your browser without asking. One wrong step cannot be undone. Passwords and card fields still ask.",
+        "on": "Turn on",
+        "cancel": "Cancel"
+      }
     },
-    "navigate": "Duck wants to go to {{url}} in this tab",
-    "press": "Duck wants to press {{key}} on {{title}}"
+    "ask": {
+      "why": "Why:",
+      "allowOnce": "Allow once",
+      "deny": "Don't allow",
+      "send": "Send this message?",
+      "sendNote": "This can't be undone, and other people will see it.",
+      "delete": "Delete this?",
+      "deleteNote": "This can't be undone.",
+      "pay": "Pay or buy?",
+      "payNote": "This may cost you money.",
+      "submit": "Submit this form?",
+      "submitNote": "What is filled in will be sent.",
+      "click": "Click “{{label}}”?",
+      "clickNumber": "Click element {{number}}?",
+      "type": "Type this text?",
+      "typeInto": "Type into “{{label}}”?",
+      "press": "Press {{key}}?",
+      "open": "Open this page in a new tab?",
+      "navigate": "Go to this page in this tab?",
+      "typedOn": "Text to type on {{site}}",
+      "addressFrom": "Address, from {{site}}",
+      "onSite": "“{{label}}” on {{site}}"
+    }
   },
   "herdrNotice": {
     "title": "Claude is now available",
@@ -432,6 +463,7 @@
   "browserPreview": {
     "alt": "Screenshot of {{title}}",
     "goToTab": "Go to tab",
+    "live": "Live",
     "openTab": "Open the tab {{title}}",
     "show": "Show the preview",
     "hide": "Hide the preview"

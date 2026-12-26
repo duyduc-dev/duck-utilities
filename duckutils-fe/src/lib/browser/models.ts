@@ -1,4 +1,4 @@
-export type BrowserAction =
+type BrowserAction =
   | "ping"
   | "tabs"
   | "screenshot"
@@ -22,12 +22,23 @@ export type BrowserAction =
   | "dismiss"
   // put tabs in a named tab group, or take them out; cosmetic, so they never need approval
   | "group_tabs"
-  | "ungroup_tabs";
+  | "ungroup_tabs"
+  // sets the bar the extension shows over the controlled page; the answer is not waited for
+  | "bar";
+
+/** What the bar over the controlled page says: DuckAI works, waits for the user, or is done. */
+export enum BarState {
+  Working = "working",
+  NeedsYou = "needs_you",
+  Idle = "idle",
+}
 
 /** How much the assistant may do in the browser without asking. */
 export enum BrowserMode {
   Manual = "manual",
   Auto = "auto",
+  /** Never asks, except for passwords and card fields, which the extension still asks about. */
+  Full = "full",
 }
 
 /** What the page sends to the extension; also what the stream's `browser_request` event carries. */
@@ -53,10 +64,23 @@ export interface BrowserRequest {
   reuseKey?: string;
   /** The user's setting, never the model's: in auto mode the extension itself asks about risky steps. */
   auto?: boolean;
+  /** The same setting with three values; `auto` stays for an extension that does not know it. */
+  mode?: BrowserMode | `${BrowserMode}`;
+  /** Why the assistant does it, in one plain sentence, from the agent. Shown on the approval card; passed on unchanged. */
+  why?: string;
   /** "screenshot": the live view of the chat card, with the pointer and banner left in, as a small JPEG. Only the card asks. */
   preview?: boolean;
   /** "confirm": how long it waits for an answer on the page. "wait", "attach": how long. */
   seconds?: number;
+  /**
+   * The run of the agent this request belongs to, set by the agent. Passed on unchanged: the extension tells
+   * a new run from the same run by it (a take-over of a tab ends with a new one).
+   */
+  runId?: string;
+  /** "bar": what the bar shows. */
+  state?: BarState;
+  /** "bar": the short text of the bar for "needs_you". */
+  label?: string;
 }
 
 export interface BrowserTab {
@@ -109,6 +133,12 @@ export interface BrowserApproval {
   url?: string;
   /** Title of the page; empty when it is not known. */
   title: string;
+  /** The site, such as "linkedin.com"; empty when it is not known. */
+  host?: string;
+  /** What the element says, such as "Send"; empty when it is not known. */
+  label?: string;
+  /** Why the assistant asks, as it said. */
+  why?: string;
 }
 
 /** "gone": the run ended while the card was open, so there is nobody to answer. */

@@ -8,7 +8,7 @@ import {
 } from "@/components/DropdownMenu";
 import { ModalId } from "@/containers/ModalRoot/models";
 import { selectOpenModal } from "@/containers/ModalRoot/selectors";
-import { useModalStore } from "@/containers/ModalRoot/useModalStore";
+import { useModalStore } from "@/hooks/useModalStore";
 import { useT } from "@/i18n";
 import { useRemoveReset, useRemoveResets } from "@/queries/admin/usage-change";
 import { messageText } from "@/utilities/message";

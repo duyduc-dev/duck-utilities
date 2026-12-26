@@ -1,3 +1,4 @@
+import type { ImportConversation } from "@/api/chat/models";
 import type { TextKey } from "@/i18n/models";
 import type { ReferencedFile } from "@/utilities/claudeExport";
 import type { Message } from "@/utilities/message";
@@ -42,7 +43,7 @@ export interface Unzipped {
 
 export type ReadReply = ExportContents | { failure: ReadFailure };
 
-export interface ImportFailure {
+interface ImportFailure {
   id: string;
   title: string;
   /** A `Message` for `messageText`. */
@@ -90,4 +91,19 @@ export interface FileResult {
   status: "uploading" | "uploaded" | "attached" | "creating" | "created" | "exists" | "failed";
   /** A `Message` for `messageText`, when it failed. */
   reason?: Message;
+}
+
+/** The export is held by a worker; one question at a time. */
+export interface ExportReader {
+  read: (files: File[]) => Promise<ReadReply>;
+  take: (ids: string[], uploaded: Uploaded) => Promise<ImportConversation[]>;
+  /** Null when the ZIP cannot be read. */
+  unzip: (file: File) => Promise<Unzipped | null>;
+  close: () => void;
+}
+
+/** How far the import is, in chats. */
+export interface ImportCounts {
+  done: number;
+  total: number;
 }

@@ -7,7 +7,7 @@ export function ToolsPage() {
   return (
     <div className="flex flex-col gap-6 p-4 lg:p-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">{t("jobs:tools.title")}</h1>
+        <h1 className="text-[28px]/9 font-semibold tracking-[-0.02em]">{t("jobs:tools.title")}</h1>
         <p className="text-muted-foreground">{t("jobs:tools.hint")}</p>
       </div>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(280px,100%),1fr))] gap-4">

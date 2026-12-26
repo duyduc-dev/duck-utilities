@@ -1,11 +1,7 @@
 import { PlateElement, type PlateElementProps, useEditorRef, useReadOnly } from "platejs/react";
 import { cn } from "@/lib/utils";
-import {
-  CALLOUT_ORDER,
-  CALLOUT_VARIANTS,
-  DEFAULT_CALLOUT_VARIANT,
-  type CalloutVariant,
-} from "./constants";
+import { CALLOUT_ORDER, CALLOUT_VARIANTS, DEFAULT_CALLOUT_VARIANT } from "./constants";
+import type { CalloutVariant } from "./models";
 import { useT } from "@/i18n";
 
 interface CalloutNode {

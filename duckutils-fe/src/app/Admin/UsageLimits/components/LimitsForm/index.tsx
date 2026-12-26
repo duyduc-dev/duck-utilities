@@ -3,7 +3,7 @@ import type { TokenLimits } from "@/api/admin/models";
 import { Button } from "@/components/Button";
 import { Input } from "@/components/Input";
 import { useT } from "@/i18n";
-import { parseLimit } from "../../service";
+import { parseLimit } from "@/app/Admin/UsageLimits/service";
 
 interface LimitsFormProps {
   initial: TokenLimits;

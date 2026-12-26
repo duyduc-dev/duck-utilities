@@ -4,7 +4,7 @@ import { GoogleSignIn } from "@/app/Auth/components/GoogleSignIn";
 import { FormField } from "@/app/Auth/components/FormField";
 import { useLogin } from "@/queries/auth/login";
 import { loginSchema } from "@/app/Auth/service";
-import { useAuthForm } from "@/app/Auth/useAuthForm";
+import { useAuthForm } from "@/app/Auth/hooks/useAuthForm";
 import { SESSION_ENDED_KEY } from "@/lib/http";
 import { SIGNED_OUT } from "@/utilities/errorText";
 import { useT } from "@/i18n";

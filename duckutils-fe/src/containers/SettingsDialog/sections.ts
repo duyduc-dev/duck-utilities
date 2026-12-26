@@ -1,4 +1,10 @@
-/* Apart from the rest, so the list of hash routes can read it without loading the dialog. */
-export const SETTINGS_SECTIONS = ["account", "appearance", "memory", "usage", "data"] as const;
+import type { SettingsSection } from "./models";
 
-export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
+/* Apart from the rest, so the list of hash routes can read it without loading the dialog. */
+export const SETTINGS_SECTIONS: SettingsSection[] = [
+  "account",
+  "appearance",
+  "memory",
+  "usage",
+  "data",
+];

@@ -1,5 +1,5 @@
 /** Only documents can be made so far; the others are named so the types do not change later. */
-export type ArtifactType = "doc" | "sheet" | "slides" | "design" | "code";
+type ArtifactType = "doc" | "sheet" | "slides" | "design" | "code";
 
 export type DocumentFont = "app" | "times" | "arial" | "courier";
 
@@ -17,7 +17,7 @@ export interface PageSettings {
   indent: boolean;
 }
 
-export type ArtifactAction = "created" | "updated";
+type ArtifactAction = "created" | "updated";
 
 /** An artifact a reply made or changed: the card in the reply. `version` is the one the reply wrote. */
 export interface ArtifactRef {

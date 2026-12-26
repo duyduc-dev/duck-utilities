@@ -1,28 +1,17 @@
 import { useState, type KeyboardEvent } from "react";
 import { Link } from "@tanstack/react-router";
-import {
-  DotsThreeIcon,
-  FileTextIcon,
-  PencilSimpleIcon,
-  PushPinIcon,
-  TrashIcon,
-} from "@phosphor-icons/react";
+import { FileTextIcon } from "@phosphor-icons/react";
 import type { ArtifactSummary } from "@/api/artifacts/models";
-import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/DropdownMenu";
 import { Input } from "@/components/Input";
 import { useDeleteArtifact } from "@/queries/artifacts/remove";
 import { useUpdateArtifact } from "@/queries/artifacts/update";
 import { relativeTime } from "@/utilities/chat";
-import { previewText } from "../../service";
+import { previewText } from "@/app/Artifacts/service";
 import { useT } from "@/i18n";
 import { messageText } from "@/utilities/message";
+import { CardActions } from "./CardActions";
+import { DeleteConfirm } from "./DeleteConfirm";
 
 interface ArtifactCardProps {
   artifact: ArtifactSummary;
@@ -63,6 +52,10 @@ export function ArtifactCard({ artifact }: ArtifactCardProps) {
 
   const togglePin = () => update.mutate({ id: artifact.id, pinned: !artifact.pinned });
 
+  const handleAskDelete = () => setMode("confirm");
+
+  const handleCancel = () => setMode("view");
+
   const handleDelete = () =>
     remove.mutate(artifact.id, {
       onSettled: () => setMode("view"),
@@ -70,33 +63,12 @@ export function ArtifactCard({ artifact }: ArtifactCardProps) {
 
   if (mode === "confirm") {
     return (
-      <Card
-        size="sm"
-        role="alertdialog"
-        aria-label={t("artifacts:deleteNamed", { title: artifact.title })}
-        className="min-h-44 justify-center gap-3 px-(--card-spacing)"
-      >
-        <p className="font-medium">{t("artifacts:deleteTitle", { title: artifact.title })}</p>
-        <p className="text-muted-foreground">
-          {artifact.conversationCount > 0
-            ? `${t("artifacts:deleteFromChats", { count: artifact.conversationCount })} `
-            : ""}
-          {t("artifacts:noUndo")}
-        </p>
-        <div className="flex gap-2">
-          <Button
-            variant="destructive"
-            size="sm"
-            disabled={remove.isPending}
-            onClick={handleDelete}
-          >
-            {t("common:actions.delete")}
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => setMode("view")}>
-            {t("common:actions.cancel")}
-          </Button>
-        </div>
-      </Card>
+      <DeleteConfirm
+        artifact={artifact}
+        isPending={remove.isPending}
+        onDelete={handleDelete}
+        onCancel={handleCancel}
+      />
     );
   }
 
@@ -125,43 +97,13 @@ export function ArtifactCard({ artifact }: ArtifactCardProps) {
             {artifact.title}
           </Link>
         )}
-        <div className="relative z-10 flex shrink-0 items-center">
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-pressed={artifact.pinned}
-            aria-label={t(artifact.pinned ? "artifacts:unpin" : "artifacts:pin", {
-              title: artifact.title,
-            })}
-            disabled={update.isPending}
-            onClick={togglePin}
-          >
-            <PushPinIcon aria-hidden weight={artifact.pinned ? "fill" : "regular"} />
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={t("chat:list.options", { title: artifact.title })}
-                >
-                  <DotsThreeIcon aria-hidden />
-                </Button>
-              }
-            />
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={startRename}>
-                <PencilSimpleIcon />
-                {t("common:actions.rename")}
-              </DropdownMenuItem>
-              <DropdownMenuItem variant="destructive" onClick={() => setMode("confirm")}>
-                <TrashIcon />
-                {t("common:actions.delete")}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+        <CardActions
+          artifact={artifact}
+          isPinPending={update.isPending}
+          onTogglePin={togglePin}
+          onRename={startRename}
+          onDelete={handleAskDelete}
+        />
       </div>
 
       <p className="line-clamp-5 px-(--card-spacing) break-words text-muted-foreground">

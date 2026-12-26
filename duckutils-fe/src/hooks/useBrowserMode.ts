@@ -1,13 +1,14 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { BrowserMode } from "@/lib/browser/models";
+import { provideMode } from "@/lib/browser/service";
 
 interface BrowserModeState {
   mode: BrowserMode;
   setMode: (mode: BrowserMode) => void;
 }
 
-/** What the user chose for the browser, Auto until they pick; read outside React too, when a request arrives. */
+/** What the user chose for the browser, Auto until they pick (Full only after the user confirmed it); read outside React too, when a request arrives. */
 export const useBrowserMode = create<BrowserModeState>()(
   persist(
     (set) => ({
@@ -17,3 +18,5 @@ export const useBrowserMode = create<BrowserModeState>()(
     { name: "duckutils-browser-mode" },
   ),
 );
+
+provideMode(() => useBrowserMode.getState().mode);

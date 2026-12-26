@@ -83,6 +83,11 @@ export function FloatingToolbar({ onAskAi }: FloatingToolbarProps) {
   const linkOpen = !!usePluginOption({ key: KEYS.link }, "mode");
   const [showColors, setShowColors] = useState(false);
 
+  function handleAskAi() {
+    const text = selectionMarkdown(editor);
+    if (text) onAskAi?.(text.slice(0, MAX_SELECTION_CHARACTERS));
+  }
+
   const state = useFloatingToolbarState({
     editorId,
     focusedEditorId,
@@ -119,10 +124,7 @@ export function FloatingToolbar({ onAskAi }: FloatingToolbarProps) {
                   label={t("editor:format.askAbout")}
                   size="sm"
                   onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => {
-                    const text = selectionMarkdown(editor);
-                    if (text) onAskAi(text.slice(0, MAX_SELECTION_CHARACTERS));
-                  }}
+                  onClick={handleAskAi}
                 >
                   <SparkleIcon aria-hidden />
                   {t("editor:format.askAi")}

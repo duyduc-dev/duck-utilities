@@ -39,7 +39,7 @@ export function AssistantEditBar({ artifact, edit, onUndone, onDismiss }: Assist
   }
 
   return (
-    <div className="flex shrink-0 items-center justify-between gap-2 border-b bg-muted px-4 py-1.5 text-xs">
+    <div className="mx-3 mt-2 flex shrink-0 items-center justify-between gap-2 rounded-2xl border border-edge bg-card px-4 py-1.5 text-xs">
       <span role="status">
         {restore.error
           ? `${t("artifacts:undoFailed")} ${messageText(restore.error.message, t)}`

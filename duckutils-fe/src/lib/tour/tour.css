@@ -4,14 +4,15 @@
   min-width: min(250px, calc(100vw - 16px));
   padding: 12px;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: 20px;
   background: var(--popover);
   color: var(--popover-foreground);
-  font-family: var(--font-mono);
+  box-shadow: var(--highlight), var(--glass-shadow);
+  font-family: var(--font-sans);
 }
 .duck-tour .driver-popover-title {
   padding-right: 24px;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: 12px;
 }
 .duck-tour .driver-popover-description,

@@ -7,21 +7,22 @@ interface RulerProps {
   settings: PageSettings;
 }
 
-/** The width of the page in centimetres, with the margins shaded. Not on a phone, where they are not kept. */
+/** The width of the page in centimetres, with the margins marked. Not on a phone, where they are not kept. */
 export function Ruler({ settings }: RulerProps) {
   return (
     <div
       aria-hidden
       data-ruler
-      className="relative mx-auto mb-1 h-4 w-full max-w-[210mm] overflow-hidden bg-background text-[9px] text-muted-foreground select-none @max-[32rem]:hidden dark:bg-card"
+      className="relative mx-auto mb-1 h-5 w-full max-w-[210mm] overflow-hidden rounded-lg border border-edge bg-glass-strong text-[9px] text-muted-foreground select-none @max-[32rem]:hidden"
     >
+      {/* the margins are two thin marks, not shaded boxes, so the numbers stay on a plain track */}
       <div
-        className="absolute inset-y-0 left-0 bg-foreground/15"
-        style={{ width: percent(settings.marginLeft, A4_MM.width) }}
+        className="absolute inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-ink/40"
+        style={{ left: percent(settings.marginLeft, A4_MM.width) }}
       />
       <div
-        className="absolute inset-y-0 right-0 bg-foreground/15"
-        style={{ width: percent(settings.marginRight, A4_MM.width) }}
+        className="absolute inset-y-1 w-0.5 translate-x-1/2 rounded-full bg-ink/40"
+        style={{ right: percent(settings.marginRight, A4_MM.width) }}
       />
       {CENTIMETRES.map((cm) => (
         <span

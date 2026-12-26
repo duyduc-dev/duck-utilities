@@ -22,14 +22,12 @@ export interface BaseModalProps<T = unknown> {
 }
 
 /** Add an id here, its props below, and the modal to `registry.ts`. */
-export const ModalId = {
-  CONFIRM: "CONFIRM",
-  IMPORT_CHATS: "IMPORT_CHATS",
-  AVATAR_CROP: "AVATAR_CROP",
-  IMPORT_MEMORY: "IMPORT_MEMORY",
-} as const;
-
-export type ModalId = (typeof ModalId)[keyof typeof ModalId];
+export enum ModalId {
+  CONFIRM = "CONFIRM",
+  IMPORT_CHATS = "IMPORT_CHATS",
+  AVATAR_CROP = "AVATAR_CROP",
+  IMPORT_MEMORY = "IMPORT_MEMORY",
+}
 
 export interface ConfirmModalProps {
   title: string;

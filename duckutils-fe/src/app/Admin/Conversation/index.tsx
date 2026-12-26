@@ -30,7 +30,7 @@ export function ConversationPage({ id }: { id: string }) {
         >
           {t("admin:conversation.audited")} →
         </Link>
-        <h1 className="text-2xl font-bold tracking-tight">{chatTitle(data.title, t)}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{chatTitle(data.title, t)}</h1>
       </div>
 
       {data.messages.length === 0 ? (
