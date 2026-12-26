@@ -82,7 +82,7 @@ class ApiKeyAuthenticationFilterTest {
         assertThat(authenticated("GET", "/api/v1/internal/feature-flags", null)).isFalse();
 
         // only that exact path, not the user's or the admin's flags
-        assertThat(authenticated("GET", "/api/v1/internal/feature-flags/herdr_chat", KEY)).isFalse();
+        assertThat(authenticated("GET", "/api/v1/internal/feature-flags/claude_agent", KEY)).isFalse();
         assertThat(authenticated("GET", "/api/v1/feature-flags", KEY)).isFalse();
         assertThat(authenticated("GET", "/api/v1/admin/feature-flags", KEY)).isFalse();
     }

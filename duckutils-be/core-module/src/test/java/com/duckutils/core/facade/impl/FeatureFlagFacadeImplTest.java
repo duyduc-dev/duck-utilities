@@ -52,18 +52,18 @@ class FeatureFlagFacadeImplTest {
 
         herdr = FeatureFlag.builder()
                 .id(UUID.randomUUID())
-                .key("herdr_chat")
+                .key("claude_agent")
                 .enabled(false)
                 .description("Herdr route")
                 .build();
-        when(featureFlags.get(FeatureFlagKey.HERDR_CHAT)).thenReturn(herdr);
+        when(featureFlags.get(FeatureFlagKey.CLAUDE_AGENT)).thenReturn(herdr);
         when(users.findById(admin.id())).thenReturn(Optional.of(adminUser));
     }
 
     private FeatureFlag after(boolean enabled, FeatureFlagAudience audience, Set<UUID> userIds) {
         return FeatureFlag.builder()
                 .id(herdr.getId())
-                .key("herdr_chat")
+                .key("claude_agent")
                 .enabled(enabled)
                 .description("Herdr route")
                 .audience(audience)
@@ -79,11 +79,11 @@ class FeatureFlagFacadeImplTest {
         Set<UUID> wanted = Set.of(bob.getId());
         when(users.findAllById(wanted)).thenReturn(List.of(bob));
         when(users.findAllById(Set.of(bob.getId(), admin.id()))).thenReturn(List.of(bob, adminUser));
-        when(featureFlags.update(FeatureFlagKey.HERDR_CHAT, true, FeatureFlagAudience.ONLY_LISTED, wanted, admin.id()))
+        when(featureFlags.update(FeatureFlagKey.CLAUDE_AGENT, true, FeatureFlagAudience.ONLY_LISTED, wanted, admin.id()))
                 .thenReturn(after(true, FeatureFlagAudience.ONLY_LISTED, wanted));
 
         FeatureFlagResponse response = facade.update(
-                admin, FeatureFlagKey.HERDR_CHAT, true, FeatureFlagAudience.ONLY_LISTED, wanted);
+                admin, FeatureFlagKey.CLAUDE_AGENT, true, FeatureFlagAudience.ONLY_LISTED, wanted);
 
         verify(audit).record(
                 admin,
@@ -98,7 +98,7 @@ class FeatureFlagFacadeImplTest {
                         "enabled", true,
                         "audience", FeatureFlagAudience.ONLY_LISTED,
                         "userIds", List.of(bob.getId().toString())));
-        assertThat(response.key()).isEqualTo(FeatureFlagKey.HERDR_CHAT);
+        assertThat(response.key()).isEqualTo(FeatureFlagKey.CLAUDE_AGENT);
         assertThat(response.enabled()).isTrue();
         assertThat(response.audience()).isEqualTo(FeatureFlagAudience.ONLY_LISTED);
         assertThat(response.updatedBy()).isEqualTo("ann@example.com");
@@ -112,7 +112,7 @@ class FeatureFlagFacadeImplTest {
         when(users.findAllById(wanted)).thenReturn(List.of(bob));
 
         assertThatThrownBy(() -> facade.update(
-                admin, FeatureFlagKey.HERDR_CHAT, true, FeatureFlagAudience.ONLY_LISTED, wanted))
+                admin, FeatureFlagKey.CLAUDE_AGENT, true, FeatureFlagAudience.ONLY_LISTED, wanted))
                 .isInstanceOfSatisfying(ApiException.class,
                         e -> assertThat(e.getResponseStatus()).isEqualTo(ResponseStatus.BAD_REQUEST));
 
@@ -123,14 +123,14 @@ class FeatureFlagFacadeImplTest {
     @Test
     void forAllTheUserIdsAreIgnoredEvenWhenUnknown() {
         Set<UUID> unknown = Set.of(UUID.randomUUID());
-        when(featureFlags.update(FeatureFlagKey.HERDR_CHAT, true, FeatureFlagAudience.ALL, Set.of(), admin.id()))
+        when(featureFlags.update(FeatureFlagKey.CLAUDE_AGENT, true, FeatureFlagAudience.ALL, Set.of(), admin.id()))
                 .thenReturn(after(true, FeatureFlagAudience.ALL, Set.of()));
 
         FeatureFlagResponse response = facade.update(
-                admin, FeatureFlagKey.HERDR_CHAT, true, FeatureFlagAudience.ALL, unknown);
+                admin, FeatureFlagKey.CLAUDE_AGENT, true, FeatureFlagAudience.ALL, unknown);
 
         assertThat(response.users()).isEmpty();
-        verify(featureFlags).update(FeatureFlagKey.HERDR_CHAT, true, FeatureFlagAudience.ALL, Set.of(), admin.id());
+        verify(featureFlags).update(FeatureFlagKey.CLAUDE_AGENT, true, FeatureFlagAudience.ALL, Set.of(), admin.id());
     }
 
     @Test
@@ -148,7 +148,7 @@ class FeatureFlagFacadeImplTest {
     void listShowsAudienceUsersAndTheAdminEmailOrNull() {
         FeatureFlag changed = FeatureFlag.builder()
                 .id(UUID.randomUUID())
-                .key("herdr_chat")
+                .key("claude_agent")
                 .description("changed by an admin")
                 .audience(FeatureFlagAudience.ONLY_LISTED)
                 .userIds(new HashSet<>(Set.of(cat.getId(), bob.getId())))
@@ -179,15 +179,15 @@ class FeatureFlagFacadeImplTest {
     @Test
     void getFlagsIsTheServiceMapForThatUser() {
         UUID userId = UUID.randomUUID();
-        when(featureFlags.enabledFlags(userId)).thenReturn(Map.of(FeatureFlagKey.HERDR_CHAT, true));
+        when(featureFlags.enabledFlags(userId)).thenReturn(Map.of(FeatureFlagKey.CLAUDE_AGENT, true));
 
-        assertThat(facade.getFlags(userId).flags()).isEqualTo(Map.of(FeatureFlagKey.HERDR_CHAT, true));
+        assertThat(facade.getFlags(userId).flags()).isEqualTo(Map.of(FeatureFlagKey.CLAUDE_AGENT, true));
     }
 
     @Test
     void getFlagsWithoutAUserAsksForAUserInNoList() {
-        when(featureFlags.enabledFlags(null)).thenReturn(Map.of(FeatureFlagKey.HERDR_CHAT, false));
+        when(featureFlags.enabledFlags(null)).thenReturn(Map.of(FeatureFlagKey.CLAUDE_AGENT, false));
 
-        assertThat(facade.getFlags(null).flags()).isEqualTo(Map.of(FeatureFlagKey.HERDR_CHAT, false));
+        assertThat(facade.getFlags(null).flags()).isEqualTo(Map.of(FeatureFlagKey.CLAUDE_AGENT, false));
     }
 }

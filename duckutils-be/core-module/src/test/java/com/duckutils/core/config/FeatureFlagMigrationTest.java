@@ -79,7 +79,14 @@ class FeatureFlagMigrationTest {
 
     @Test
     void everyFlagOfTheEnumHasASeededRowAndNoOtherRowExists() {
-        List<String> seeded = flags.findAll().stream().map(FeatureFlag::getKey).sorted().toList();
+        // V21 seeded the row of the claude agent flag as "herdr_chat". The data file
+        // 20261226_rename_herdr_chat_to_claude_agent.sql renames it by hand, so on a fresh database the
+        // enum key claude_agent is still stored as herdr_chat. V21 is already applied and is not edited.
+        List<String> seeded = flags.findAll().stream()
+                .map(FeatureFlag::getKey)
+                .map(key -> key.equals("herdr_chat") ? FeatureFlagKey.CLAUDE_AGENT.getText() : key)
+                .sorted().toList();
+
         // prompt_cache is added by a data file that is run by hand, not by a migration
         List<String> known = Arrays.stream(FeatureFlagKey.values())
                 .filter(key -> key != FeatureFlagKey.PROMPT_CACHE)

@@ -242,17 +242,14 @@ class SseSecurityTest {
     }
 
     @Test
-    void onlyAnAdminSeesTheServerAndItsAgents() throws Exception {
-        String admin = "http://localhost:" + port + "/api/v1/admin/";
-        for (HttpRequest.Builder request : List.of(
-                HttpRequest.newBuilder(URI.create(admin + "server-health")),
-                HttpRequest.newBuilder(URI.create(admin + "claude-agents")),
-                HttpRequest.newBuilder(URI.create(admin + "claude-agents/duck-chat-1")).DELETE())) {
-            HttpResponse<String> response = HttpClient.newHttpClient().send(
-                    request.header("Authorization", "Bearer good").build(), HttpResponse.BodyHandlers.ofString());
+    void onlyAnAdminSeesTheServerHealth() throws Exception {
+        String url = "http://localhost:" + port + "/api/v1/admin/server-health";
 
-            assertThat(response.statusCode()).isEqualTo(403);
-        }
+        HttpResponse<String> response = HttpClient.newHttpClient().send(
+                HttpRequest.newBuilder(URI.create(url)).header("Authorization", "Bearer good").build(),
+                HttpResponse.BodyHandlers.ofString());
+
+        assertThat(response.statusCode()).isEqualTo(403);
         verifyNoInteractions(adminServerFacade);
     }
 

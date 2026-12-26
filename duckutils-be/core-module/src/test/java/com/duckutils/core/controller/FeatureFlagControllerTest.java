@@ -94,12 +94,12 @@ class FeatureFlagControllerTest {
     @Test
     void userGetsTheValuesOfTheLoggedInUser() throws Exception {
         when(facade.getFlags(loggedInId)).thenReturn(new FeatureFlagsResponse(Map.of(
-                FeatureFlagKey.HERDR_CHAT, true,
+                FeatureFlagKey.CLAUDE_AGENT, true,
                 FeatureFlagKey.BROWSER_TOOLS, false)));
 
         user.perform(get("/api/v1/feature-flags"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.flags.herdr_chat").value(true))
+                .andExpect(jsonPath("$.data.flags.claude_agent").value(true))
                 .andExpect(jsonPath("$.data.flags.browser_tools").value(false))
                 .andExpect(jsonPath("$.data.flags.length()").value(2));
     }
@@ -107,22 +107,22 @@ class FeatureFlagControllerTest {
     @Test
     void internalWithAUserIdGetsTheValuesOfThatUser() throws Exception {
         when(facade.getFlags(bobId)).thenReturn(new FeatureFlagsResponse(Map.of(
-                FeatureFlagKey.HERDR_CHAT, true,
+                FeatureFlagKey.CLAUDE_AGENT, true,
                 FeatureFlagKey.BROWSER_TOOLS, false)));
 
         internal.perform(get("/api/v1/internal/feature-flags").param("userId", bobId.toString()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.flags.herdr_chat").value(true))
+                .andExpect(jsonPath("$.data.flags.claude_agent").value(true))
                 .andExpect(jsonPath("$.data.flags.browser_tools").value(false));
     }
 
     @Test
     void internalWithoutAUserIdAsksForAUserInNoList() throws Exception {
-        when(facade.getFlags(null)).thenReturn(new FeatureFlagsResponse(Map.of(FeatureFlagKey.HERDR_CHAT, false)));
+        when(facade.getFlags(null)).thenReturn(new FeatureFlagsResponse(Map.of(FeatureFlagKey.CLAUDE_AGENT, false)));
 
         internal.perform(get("/api/v1/internal/feature-flags"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.flags.herdr_chat").value(false));
+                .andExpect(jsonPath("$.data.flags.claude_agent").value(false));
     }
 
     @Test
@@ -137,7 +137,7 @@ class FeatureFlagControllerTest {
     void adminListsTheFlagsWithAudienceAndUsers() throws Exception {
         when(facade.list()).thenReturn(List.of(
                 flag(FeatureFlagKey.BROWSER_TOOLS, true, FeatureFlagAudience.ONLY_LISTED, "ann@example.com"),
-                flag(FeatureFlagKey.HERDR_CHAT, false, FeatureFlagAudience.ALL, null)));
+                flag(FeatureFlagKey.CLAUDE_AGENT, false, FeatureFlagAudience.ALL, null)));
 
         admin.perform(get("/api/v1/admin/feature-flags"))
                 .andExpect(status().isOk())
@@ -149,7 +149,7 @@ class FeatureFlagControllerTest {
                 .andExpect(jsonPath("$.data[0].users[0].email").value("bob@example.com"))
                 .andExpect(jsonPath("$.data[0].users[0].name").value("Bob Lee"))
                 .andExpect(jsonPath("$.data[0].updatedBy").value("ann@example.com"))
-                .andExpect(jsonPath("$.data[1].key").value("herdr_chat"))
+                .andExpect(jsonPath("$.data[1].key").value("claude_agent"))
                 .andExpect(jsonPath("$.data[1].audience").value("ALL"))
                 .andExpect(jsonPath("$.data[1].users.length()").value(0))
                 .andExpect(jsonPath("$.data[1].description").value("Description"))
@@ -158,14 +158,14 @@ class FeatureFlagControllerTest {
 
     @Test
     void adminReplacesAFlag() throws Exception {
-        when(facade.update(any(), eq(FeatureFlagKey.HERDR_CHAT), eq(true), eq(FeatureFlagAudience.ONLY_LISTED), eq(Set.of(bobId))))
-                .thenReturn(flag(FeatureFlagKey.HERDR_CHAT, true, FeatureFlagAudience.ONLY_LISTED, "ann@example.com"));
+        when(facade.update(any(), eq(FeatureFlagKey.CLAUDE_AGENT), eq(true), eq(FeatureFlagAudience.ONLY_LISTED), eq(Set.of(bobId))))
+                .thenReturn(flag(FeatureFlagKey.CLAUDE_AGENT, true, FeatureFlagAudience.ONLY_LISTED, "ann@example.com"));
 
-        admin.perform(put("/api/v1/admin/feature-flags/herdr_chat")
+        admin.perform(put("/api/v1/admin/feature-flags/claude_agent")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"enabled\": true, \"audience\": \"ONLY_LISTED\", \"userIds\": [\"" + bobId + "\"]}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.key").value("herdr_chat"))
+                .andExpect(jsonPath("$.data.key").value("claude_agent"))
                 .andExpect(jsonPath("$.data.enabled").value(true))
                 .andExpect(jsonPath("$.data.audience").value("ONLY_LISTED"))
                 .andExpect(jsonPath("$.data.users[0].email").value("bob@example.com"))
@@ -197,10 +197,10 @@ class FeatureFlagControllerTest {
 
     @Test
     void anUnknownUserIdIsABadRequest() throws Exception {
-        when(facade.update(any(), eq(FeatureFlagKey.HERDR_CHAT), eq(true), eq(FeatureFlagAudience.ONLY_LISTED), any()))
+        when(facade.update(any(), eq(FeatureFlagKey.CLAUDE_AGENT), eq(true), eq(FeatureFlagAudience.ONLY_LISTED), any()))
                 .thenThrow(new ApiException(ResponseStatus.BAD_REQUEST, "Some of the user ids are not users"));
 
-        admin.perform(put("/api/v1/admin/feature-flags/herdr_chat")
+        admin.perform(put("/api/v1/admin/feature-flags/claude_agent")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"enabled\": true, \"audience\": \"ONLY_LISTED\", \"userIds\": [\"" + UUID.randomUUID() + "\"]}"))
                 .andExpect(status().isBadRequest());
@@ -214,7 +214,7 @@ class FeatureFlagControllerTest {
                 "{\"audience\": \"ALL\"}",
                 "{\"enabled\": true, \"audience\": \"EVERYONE\"}",
                 "{\"enabled\": true, \"audience\": \"ONLY_LISTED\", \"userIds\": [\"not-a-uuid\"]}")) {
-            admin.perform(put("/api/v1/admin/feature-flags/herdr_chat")
+            admin.perform(put("/api/v1/admin/feature-flags/claude_agent")
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(body))
                     .andExpect(status().isBadRequest());

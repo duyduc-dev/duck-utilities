@@ -11,7 +11,7 @@ class FeatureFlagKeyTest {
 
     @Test
     void readsAKeyFromItsText() {
-        assertThat(FeatureFlagKey.fromText("herdr_chat")).contains(FeatureFlagKey.HERDR_CHAT);
+        assertThat(FeatureFlagKey.fromText("claude_agent")).contains(FeatureFlagKey.CLAUDE_AGENT);
         assertThat(FeatureFlagKey.fromText("browser_tools")).contains(FeatureFlagKey.BROWSER_TOOLS);
         assertThat(FeatureFlagKey.fromText("prompt_cache")).contains(FeatureFlagKey.PROMPT_CACHE);
     }
@@ -19,7 +19,7 @@ class FeatureFlagKeyTest {
     @Test
     void anUnknownTextIsEmpty() {
         assertThat(FeatureFlagKey.fromText("nope")).isEmpty();
-        assertThat(FeatureFlagKey.fromText("HERDR_CHAT")).isEmpty();
+        assertThat(FeatureFlagKey.fromText("CLAUDE_AGENT")).isEmpty();
         assertThat(FeatureFlagKey.fromText(null)).isEmpty();
     }
 
@@ -27,13 +27,13 @@ class FeatureFlagKeyTest {
     void jsonShowsTheTextAsValueAndAsMapKey() throws Exception {
         ObjectMapper json = new ObjectMapper();
 
-        assertThat(json.writeValueAsString(FeatureFlagKey.HERDR_CHAT)).isEqualTo("\"herdr_chat\"");
+        assertThat(json.writeValueAsString(FeatureFlagKey.CLAUDE_AGENT)).isEqualTo("\"claude_agent\"");
         assertThat(json.writeValueAsString(FeatureFlagKey.BROWSER_TOOLS)).isEqualTo("\"browser_tools\"");
         assertThat(json.writeValueAsString(FeatureFlagKey.PROMPT_CACHE)).isEqualTo("\"prompt_cache\"");
         assertThat(json.writeValueAsString(new java.util.TreeMap<>(Map.of(
-                FeatureFlagKey.HERDR_CHAT, false,
+                FeatureFlagKey.CLAUDE_AGENT, false,
                 FeatureFlagKey.BROWSER_TOOLS, true,
                 FeatureFlagKey.PROMPT_CACHE, true))))
-                .isEqualTo("{\"herdr_chat\":false,\"browser_tools\":true,\"prompt_cache\":true}");
+                .isEqualTo("{\"claude_agent\":false,\"browser_tools\":true,\"prompt_cache\":true}");
     }
 }

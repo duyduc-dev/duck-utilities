@@ -7,7 +7,8 @@ import java.util.Optional;
 /** The flags the code knows. A new flag is added here and in a migration that inserts its row. */
 public enum FeatureFlagKey {
 
-    HERDR_CHAT("herdr_chat"),
+    /** On: the chat model picker shows the Claude models and the chat is answered with Claude Code (the Claude agent). */
+    CLAUDE_AGENT("claude_agent"),
     BROWSER_TOOLS("browser_tools"),
     /** On unless an admin turns it off; the agent also takes a missing or unreachable flag as on. */
     PROMPT_CACHE("prompt_cache");
@@ -18,7 +19,7 @@ public enum FeatureFlagKey {
         this.text = text;
     }
 
-    /** The text stored in the database and shown in JSON, such as "herdr_chat". */
+    /** The text stored in the database and shown in JSON, such as "claude_agent". */
     @JsonValue
     public String getText() {
         return text;

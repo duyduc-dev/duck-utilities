@@ -4,6 +4,6 @@ import com.duckutils.featureflag.enums.FeatureFlagKey;
 
 import java.util.Map;
 
-/** Every flag key with its value: {"flags": {"herdr_chat": false}}. */
+/** Every flag key with its value: {"flags": {"claude_agent": false}}. */
 public record FeatureFlagsResponse(Map<FeatureFlagKey, Boolean> flags) {
 }
