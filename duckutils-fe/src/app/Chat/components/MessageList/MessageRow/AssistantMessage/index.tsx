@@ -4,6 +4,7 @@ import { FileChip } from "@/app/Chat/components/MessageList/UserMessage/Attachme
 import { Markdown } from "@/containers/Markdown";
 import { hasOpenWidget } from "@/containers/Markdown/service";
 import { useBrowserApprovals } from "@/hooks/useBrowserApprovals";
+import { isPicture } from "@/utilities/attachments";
 import { isWriting } from "@/utilities/chat";
 import { ArtifactCard } from "./ArtifactCard";
 import { BrowserApproval } from "./BrowserApproval";
@@ -65,8 +66,9 @@ export function AssistantMessage({
   // the one duck: at the end of the text, unless a step, the review or a widget being built has it
   const toolRunning = streaming && calls.some((call) => call.status === "running");
   const writing = streaming && hasContent && !reviewing && !hasOpenWidget(message.content);
-  const images = message.attachments.filter((attachment) => attachment.kind === "image");
-  const files = message.attachments.filter((attachment) => attachment.kind === "file");
+  // an .svg is offered as a file to download, never drawn, whatever kind the server gave it
+  const images = message.attachments.filter(isPicture);
+  const files = message.attachments.filter((attachment) => !isPicture(attachment));
 
   // the clicks and typing of this reply that wait for the user
   const approvals = useBrowserApprovals((state) => state.approvals).filter(

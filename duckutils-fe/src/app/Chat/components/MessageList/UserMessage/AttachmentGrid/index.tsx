@@ -4,7 +4,7 @@ import { downloadAttachment } from "@/api/chat";
 import type { Attachment } from "@/api/chat/models";
 import { Button } from "@/components/Button";
 import { useAttachmentUrl } from "@/hooks/useAttachmentUrl";
-import { formatSize } from "@/utilities/attachments";
+import { formatSize, isPicture } from "@/utilities/attachments";
 import { useT } from "@/i18n";
 
 export function Lightbox({
@@ -111,8 +111,8 @@ export function FileChip({ file }: { file: Attachment }) {
 
 export function AttachmentGrid({ attachments }: { attachments: Attachment[] }) {
   const list = attachments ?? [];
-  const images = list.filter((attachment) => attachment.kind === "image");
-  const files = list.filter((attachment) => attachment.kind === "file");
+  const images = list.filter(isPicture);
+  const files = list.filter((attachment) => !isPicture(attachment));
   return (
     <div className="flex max-w-[85%] flex-col items-end gap-1.5">
       {images.length > 0 ? (

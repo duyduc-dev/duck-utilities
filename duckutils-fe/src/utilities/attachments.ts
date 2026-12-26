@@ -41,3 +41,11 @@ export const attachmentUrl = (id: string) =>
   `/v1/conversation-attachments/${encodeURIComponent(id)}`;
 
 export const isImage = (attachment: Attachment) => attachment.kind === "image";
+
+/** An SVG source file. It is a download, never shown as a picture: the server may call it an image. */
+export const isSvg = (attachment: Attachment) =>
+  attachment.contentType.toLowerCase().startsWith("image/svg") ||
+  extensionOf(attachment.fileName) === "svg";
+
+/** An attachment shown as a picture: an image that is not an SVG. */
+export const isPicture = (attachment: Attachment) => isImage(attachment) && !isSvg(attachment);
