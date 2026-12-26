@@ -32,7 +32,7 @@ export function MessageList({ messages, busy, onSuggest }: MessageListProps) {
               key={command}
               type="button"
               onClick={() => onSuggest(command)}
-              className="flex items-center gap-2 rounded-xl border bg-muted/40 px-3 py-2 text-left outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex items-center h-10.5 gap-2 rounded-full border bg-glass px-4 text-left outline-none transition-colors hover:bg-glass-strong focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
               {label}
@@ -49,7 +49,7 @@ export function MessageList({ messages, busy, onSuggest }: MessageListProps) {
         message.role === "user" ? (
           <div
             key={message.id}
-            className="max-w-[85%] self-end rounded-2xl bg-muted px-3.5 py-2.5 leading-relaxed wrap-anywhere whitespace-pre-wrap"
+            className="max-w-[85%] self-end rounded-[22px] border bg-bubble px-3.5 py-2.5 leading-relaxed wrap-anywhere whitespace-pre-wrap"
           >
             {message.text}
           </div>
@@ -57,10 +57,10 @@ export function MessageList({ messages, busy, onSuggest }: MessageListProps) {
           <div key={message.id} className="flex flex-col gap-2 leading-relaxed">
             <p className={`whitespace-pre-wrap ${message.failed ? "text-destructive" : ""}`}>{message.text}</p>
             {message.image ? (
-              <img src={message.image} alt="Screenshot of the tab" onLoad={() => end.current?.scrollIntoView({ block: "end" })} className="rounded-xl border bg-muted" />
+              <img src={message.image} alt="Screenshot of the tab" onLoad={() => end.current?.scrollIntoView({ block: "end" })} className="rounded-[20px] border bg-muted" />
             ) : null}
             {message.elements?.length ? (
-              <ol className="max-h-64 overflow-y-auto rounded-xl border bg-muted/40 px-3 py-2">
+              <ol className="max-h-64 overflow-y-auto rounded-[20px] border bg-glass-strong px-3 py-2">
                 {message.elements.map((element, index) => (
                   <li key={index} className="flex gap-2 py-0.5">
                     <span className="w-6 shrink-0 text-right text-muted-foreground">{index + 1}</span>

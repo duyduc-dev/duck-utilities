@@ -20,7 +20,7 @@ export function App() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
+      <header className="glass mx-3 mt-3 flex h-13 shrink-0 items-center gap-2 rounded-full pr-2.5 pl-4">
         <Logo className="size-5" />
         <h1 className="flex-1 text-title font-semibold">DuckAI</h1>
         <button
@@ -29,7 +29,7 @@ export function App() {
           title="New chat"
           disabled={busy || messages.length === 0}
           onClick={() => setMessages([])}
-          className="inline-flex size-7 items-center justify-center rounded-lg outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+          className="inline-flex size-8 items-center justify-center rounded-full outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
         >
           <NotePencilIcon aria-hidden className="size-4" />
         </button>

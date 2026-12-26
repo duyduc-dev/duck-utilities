@@ -27,7 +27,8 @@ You stay in control:
 
 - Auto mode (default): DuckAI works on its own, clicking, typing and opening pages without asking, and asks before steps its rules find risky, such as buttons that send, delete or pay, and password or card fields. The rules look at names and field types, so they can miss a risky step.
 - Manual mode: DuckAI asks before every click, typing or page open.
-- While it works on a tab you see a banner and a pointer showing what it is doing. Press Stop to end it.
+- Full access mode (off unless you choose it): DuckAI works without asking, including sending, posting, deleting, paying and submitting forms. It still asks before typing into password, card number or one-time code fields that the page marks as such, and before opening an address that contains a user name or password.
+- While it works on a tab you see a frame around the page, a strip at the top and a bar at the bottom saying what it is doing. Pause it, take the tab over, or press Stop or Esc to end it.
 
 The extension needs a DuckAI account and only takes requests from the DuckAI website.
 
@@ -39,15 +40,15 @@ Productivity > Tools
 
 ## Single purpose
 
-Let the DuckAI assistant see and operate web pages in the user's browser, on the user's request, with the user in control of what it does.
+Let the DuckAI assistant see and operate web pages in the user's browser, on the user's request, with the user in control of what it does: the user picks how much it may do without asking (Manual: asks before clicks, typing and opening pages; Auto: asks before risky steps; Full access: asks only for secret fields and addresses with credentials), and can pause, take over or stop it at any time.
 
 ## Permission justifications
 
 **debugger**
-Reads the page, takes screenshots and sends real mouse clicks and key presses to the tab DuckAI is working on, including a tab in the background. It is attached for one action and then detached, or for a time the request names (at most 5 minutes); while the user's DuckAI web page shows a live preview of that tab, it stays attached and sends that page pictures of the tab. Chrome shows its debugging bar meanwhile.
+Reads the page, takes screenshots and sends real mouse clicks and key presses to the tab DuckAI is working on, including a tab in the background, asking the user first as the chosen permission mode (Manual, Auto or Full access) says. It is attached for one action and then detached, or for a time the request names (at most 5 minutes); while the user's DuckAI web page shows a live preview of that tab, it stays attached and sends that page pictures of the tab. Chrome shows its debugging bar meanwhile.
 
 **scripting**
-Draws the banner, pointer and approval dialog on the page, and lists, reads, clicks and types when the debugger cannot attach to the tab.
+Draws the frame, control bar, pointer and approval dialog on the page, and lists, reads, clicks and types when the debugger cannot attach to the tab.
 
 **sidePanel**
 The side panel opens from the toolbar icon, for running screenshot, list, click and type on the current tab.

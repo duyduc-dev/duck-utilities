@@ -2,10 +2,12 @@
 // screencast gives frames while the tab paints; a tab in the background may not, so it is captured instead.
 
 import * as actions from "../lib/actions.ts";
+import * as attach from "../lib/attach.ts";
 import { isAllowedOrigin } from "../lib/config.ts";
 import * as indicator from "../lib/indicator.ts";
 import { PREVIEW_PORT } from "../lib/protocol.ts";
 import type { PreviewEvent, PreviewMessage } from "../lib/protocol.ts";
+import * as debuggers from "../lib/session.ts";
 import { defaultTab, isWebUrl } from "./tabs.ts";
 
 const SIDE = 900;
@@ -20,7 +22,7 @@ interface Stream {
   tabId: number;
   ports: Set<chrome.runtime.Port>;
   closed: boolean;
-  session?: { target: chrome.debugger.Debuggee; send: actions.Send };
+  session?: { target: chrome.debugger.Debuggee; send: debuggers.Send };
   /** When the screencast last gave a frame; 0 if it never has. */
   castAt: number;
   sentAt: number;
@@ -97,7 +99,7 @@ function close(stream: Stream) {
   clearInterval(stream.poll);
   streams.delete(stream.tabId);
   void stream.session?.send("Page.stopScreencast").catch(() => {});
-  void actions.unwatch(stream.tabId);
+  void debuggers.unwatch(stream.tabId);
 }
 
 function fail(stream: Stream, message: string) {
@@ -111,7 +113,7 @@ function fail(stream: Stream, message: string) {
 
 async function begin(stream: Stream) {
   try {
-    const session = await actions.watch(stream.tabId, (reason) => fail(stream, reason));
+    const session = await debuggers.watch(stream.tabId, (reason) => fail(stream, reason));
     if (stream.closed) return; // its unwatch is already queued behind the watch
     stream.session = session;
     await session.send("Page.enable");
@@ -129,7 +131,7 @@ async function join(port: chrome.runtime.Port, wanted: unknown) {
   const tab = wanted === undefined ? await defaultTab(own) : await chrome.tabs.get(wanted as number).catch(() => undefined);
   if (!tab) throw new Error(wanted === undefined ? "No web page tab is open" : "That tab does not exist");
   if (tab.id === own) throw new Error("Cannot control the tab that sent the request");
-  if (!isWebUrl(tab.url || tab.pendingUrl) && !actions.isOurs(tab.id!)) throw new Error("That tab is not a web page");
+  if (!isWebUrl(tab.url || tab.pendingUrl) && !attach.isOurs(tab.id!)) throw new Error("That tab is not a web page");
 
   let stream = streams.get(tab.id!);
   if (!stream) {

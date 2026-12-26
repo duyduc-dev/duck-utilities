@@ -1,4 +1,5 @@
-import type { PageElement } from "../../lib/actions.ts";
+import type { PageElement } from "../../lib/page/list.ts";
+
 
 export interface Reply {
   text: string;

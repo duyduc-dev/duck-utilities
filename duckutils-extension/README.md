@@ -16,7 +16,7 @@ Pages listed in `ALLOWED_MATCHES` (`src/lib/config.ts`, currently `http://localh
 chrome.runtime.sendMessage("klggplicefmehhpbaclogmkejbhompjb", { id: "1", action: "ping" }, (result) => {});
 ```
 
-Request: `{ id, action: "ping"|"tabs"|"open"|"screenshot"|"read"|"list"|"click"|"type", tabId?, index?, text?, url? }`
+Request: `{ id, action: "ping"|"tabs"|"open"|"screenshot"|"read"|"list"|"click"|"type", tabId?, index?, text?, url?, runId? }`
 (`index` counts from 0 in the array returned by `list`).
 
 `open` needs `url` (http(s), at most 2000 characters). It opens it in a new tab, brought to the front unless `background` is true, of the current
@@ -61,9 +61,52 @@ web tab that is not one of the allowed origins.
 | `group_tabs` | `tabIds?` (default the default tab), `title?` (1-50, default DuckAI) | `groupId`, `groupTitle`, `tabIds` changed, `skipped: [{ tabId, reason }]` |
 | `ungroup_tabs` | `tabIds?` (default the default tab) | `tabIds` changed, `skipped` |
 
-All but `group_tabs` and `ungroup_tabs`, which take `tabIds`, take an optional `tabId`. `navigate`, `back`, `press`, `select` and `close` ask the user on the page first (15 s, else denied).
+All but `group_tabs` and `ungroup_tabs`, which take `tabIds`, take an optional `tabId`. When a step asks (see Permission mode), it asks on the page (15 s, else denied).
 
-While it works on a tab, the page shows a banner (**Open chat**, **Stop**), water along the bottom and a pointer that goes where DuckAI acts, with a tag naming the action (texts in `src/lib/tags.ts`) that fades 2 s after it. Stop releases the tab and refuses actions on it for 60 seconds.
+### Controls on the page
+
+While DuckAI works on a tab, a frame and a top strip (**DuckAI is controlling this tab**, **Esc to stop**) lie over the
+page without moving anything in it, with a bar at the bottom: what is being done, the step number, **Pause**, **Take
+over** and **Stop**. Its duck collapses it to a small pill. A pointer with a `DuckAI · <action>` chip goes where DuckAI
+acts and the target is outlined. It all stays 15 s after the last action. It is left out of `read`, `list` and the
+model's screenshots.
+
+- **Stop** or **Esc**: releases the tab and refuses actions on it for 60 seconds.
+- **Pause**: actions that read or change the tab wait until **Resume**, for at most 295 s, then answer
+  `paused_timeout`. The bar stays up. The live preview goes on.
+- **Take over**: ends the run on this tab. Pending and later actions that read or change it (preview screenshots too)
+  answer `{ ok: false, error: "user_took_over", message }`; the live preview ends; the tab keeps its group. A request
+  with a different `runId` (1-100 characters, the web app's id of one reply) lets the tab go again. A request without a
+  `runId` is refused, except an `open` that returns that tab (`reuseKey`).
+
+`ping`, `tabs`, `switch`, `detach`, `dismiss`, `group_tabs` and `ungroup_tabs` are neither held nor refused.
+
+### When it asks
+
+A question has a plain title ("Send this message?", "Delete this?", "Pay or buy?", "Submit this form?", "Confirm this
+change?", else "Click “label”?"), `Why:` with the request's `why` (optional on `click`, `type`, `select`, `press` and
+`navigate`: the AI's sentence about its intent, plain text, cut at 160 characters), and what will happen: the button, the
+site and page title, the dialog's name and, for a send or submit, the text in the message box (300 characters; secret
+fields are never read). **Allow once** (Enter, not in the first second) or **Don't allow** (Esc, which here does not
+stop DuckAI). It sits above the bar, away from the target, and keeps the keyboard focus. The countdown (15 s; for
+`confirm`, its `seconds`) pauses while the pointer is over the dialog or a button has the focus, for at most 25 s in all.
+A no shows "Declined: DuckAI did not …". `run`, a new tab's address and a tab that cannot show it are asked in a
+DuckAI window with the same wording, light or dark with the system (20 s, paused by hovering or a focused button for at
+most 25 s in all; Enter does not run code).
+
+### Asking in the chat
+
+A web app that sends `chatAsk: true` gets the question itself when the user is not on the tab (not the active tab of the
+focused window), when there is no tab yet (a new tab's address) or when the page cannot show the dialog. The answer comes
+at once: `{ ok: false, error: "needs_approval", message, approval: { id, ask: { title, why?, chip?, host, pageTitle,
+where?, textLabel?, text?, verb }, until } }`. Show `ask` in the chat. On yes, send the same request again with
+`approval: id`; on no, send nothing. The id works once, for 5 minutes, and only if the step, the page's address and what
+would be sent are unchanged. **Keep `approval` in the page: never post it to the server**, or the model could approve its
+own step. Without `chatAsk`, the DuckAI window asks as before. `run` always uses the window.
+
+`{ action: "bar", tabId?, state: "working"|"needs_you"|"idle", label? }` sets the bar from the web app, e.g. while its
+approval card waits (`label` at most 120 characters). `needs_you` shows **Waiting for your OK** and **Open chat**;
+`idle` takes back what was set. While paused, the bar stays **Paused**.
 
 ### Elements
 
@@ -114,7 +157,25 @@ The first time DuckAI acts on a tab, it joins the window's "DuckAI" group. A tab
 
 ### Permission mode
 
-The web app sends `auto` with each request. The web app's default is Auto; a request without `auto` is treated as Manual. Off (Manual): the web app asks about `click`, `type` and `open`, and the extension asks about `navigate`, `back`, `press`, `select` and `close`. On (Auto): only risky steps ask (`src/lib/risk.ts`): buttons that send, delete, pay or change an account, unnamed or form-sending buttons, password and card fields, typed new lines, Enter or Space outside a search box, and very long addresses. `run` always asks (unpacked and dev builds only).
+The web app sends the user's choice as `mode: "manual"|"auto"|"full"` with each request; the model never sets it. A
+request without `mode` uses the older boolean `auto` (`true` is Auto, else Manual). Only the origins in
+`ALLOWED_MATCHES` can send requests, so no other web page can turn a mode on.
+
+| | Manual | Auto (web app's default) | Full access |
+|---|---|---|---|
+| `click` | web app asks | risky buttons ask | no question |
+| `type` | web app asks | password and card fields, new lines | password, card and one-time code fields |
+| `open` | web app asks | very long addresses, credentials | credentials in the address |
+| `navigate` | asks | very long addresses, credentials | credentials in the address |
+| `back`, `select`, `close` | asks | no question | no question |
+| `press` | asks | Enter or Space outside a search box | no question |
+| `run` (unpacked and dev builds) | asks | asks | asks |
+
+In Full access DuckAI sends, posts, deletes, pays and submits forms without asking. Risky buttons in Auto are those that
+send, delete, pay or change an account, and unnamed or form-sending ones (`src/lib/risk.ts`, tested by `pnpm test`).
+A secret field is found by its type (password) or `autocomplete` (`cc-*`, `one-time-code`, password); a card or code
+field that a site does not mark that way is not recognised. `confirm` always asks, as it is the web app's own question.
+**Stop**, **Pause** and **Take over** work in every mode.
 
 ## Release
 
