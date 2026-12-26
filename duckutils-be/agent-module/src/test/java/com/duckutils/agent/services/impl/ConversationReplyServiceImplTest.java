@@ -38,6 +38,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -232,6 +233,19 @@ class ConversationReplyServiceImplTest {
     }
 
     @Test
+    void aMessageOfOnlyAttachmentsIsSavedWithEmptyText() {
+        ownConversationWith(List.of());
+        UUID a = UUID.randomUUID();
+        when(attachments.link(eq(userId), any(), eq(List.of(a)))).thenReturn(List.of(view(a, "a.png")));
+
+        PreparedReply reply = service.prepare(userId, conversationId, "", null, List.of(a));
+
+        assertThat(reply.userMessage().content()).isEmpty();
+        assertThat(reply.userMessage().attachments()).extracting("fileName").containsExactly("a.png");
+        assertThat(reply.request().messages().get(0).attachments()).extracting("id").containsExactly(a);
+    }
+
+    @Test
     void prepareFailsWhenAnAttachmentCannotBeLinked() {
         ownConversationWith(List.of());
         UUID a = UUID.randomUUID();
@@ -305,7 +319,7 @@ class ConversationReplyServiceImplTest {
         ownConversationWith(List.of());
         finishReturnsTheRow();
         when(conversations.setTitleIfDefault(any(), anyString(), anyString(), any())).thenReturn(1);
-        when(agent.suggestTitle(any(), eq("hi"), any())).thenReturn(Optional.of("\"Greeting\""));
+        when(agent.suggestTitle(any(), eq("hi"), anyList(), any())).thenReturn(Optional.of("\"Greeting\""));
         org.mockito.Mockito.doAnswer(call -> {
             java.util.function.Consumer<String> onDelta = call.getArgument(1);
             onDelta.accept("Hel");
@@ -478,7 +492,7 @@ class ConversationReplyServiceImplTest {
         ownConversationWith(List.of());
         finishReturnsTheRow();
         when(conversations.setTitleIfDefault(any(), anyString(), anyString(), any())).thenReturn(1);
-        when(agent.suggestTitle(userId, "hello", null)).thenReturn(Optional.empty());
+        when(agent.suggestTitle(userId, "hello", List.of(), null)).thenReturn(Optional.empty());
         PreparedReply reply = service.prepare(userId, conversationId, "hello", null);
         RecordingSink sink = new RecordingSink();
 
@@ -491,11 +505,44 @@ class ConversationReplyServiceImplTest {
     }
 
     @Test
+    void aFirstMessageOfOnlyAttachmentsAsksForATitleFromTheFileNames() {
+        ownConversationWith(List.of());
+        finishReturnsTheRow();
+        UUID a = UUID.randomUUID();
+        UUID b = UUID.randomUUID();
+        when(attachments.link(eq(userId), any(), eq(List.of(a, b)))).thenReturn(List.of(view(a, "a b.pdf"), view(b, "c.png")));
+        when(conversations.setTitleIfDefault(any(), anyString(), anyString(), any())).thenReturn(1);
+        when(agent.suggestTitle(userId, "", List.of("a b.pdf", "c.png"), null))
+                .thenReturn(Optional.of("Attached files: a b.pdf, c.png"));
+        PreparedReply reply = service.prepare(userId, conversationId, "", null, List.of(a, b));
+        RecordingSink sink = new RecordingSink();
+
+        service.start(reply, sink);
+
+        assertThat(sink.data.get(1)).isEqualTo(Map.of("title", "Attached files: a b.pdf, c.png"));
+        verify(conversations).setTitleIfDefault(eq(conversationId), eq("Attached files: a b.pdf, c.png"),
+                eq(AgentConversation.DEFAULT_TITLE), any());
+    }
+
+    @Test
+    void aFirstMessageWithNeitherTextNorFileNamesKeepsTheDefaultTitle() {
+        ownConversationWith(List.of());
+        finishReturnsTheRow();
+        PreparedReply reply = service.prepare(userId, conversationId, "", null);
+        RecordingSink sink = new RecordingSink();
+
+        service.start(reply, sink);
+
+        verify(agent, never()).suggestTitle(any(), anyString(), anyList(), any());
+        assertThat(sink.events).doesNotContain("title");
+    }
+
+    @Test
     void streamFallsBackToTheFirstMessageWhenTheTitleCallFails() {
         ownConversationWith(List.of());
         finishReturnsTheRow();
         when(conversations.setTitleIfDefault(any(), anyString(), anyString(), any())).thenReturn(1);
-        when(agent.suggestTitle(any(), anyString(), any())).thenThrow(new AgentCallException("down", false, null));
+        when(agent.suggestTitle(any(), anyString(), anyList(), any())).thenThrow(new AgentCallException("down", false, null));
         properties.setMaxTitleLength(10);
         PreparedReply reply = service.prepare(userId, conversationId, "  a very\nlong   question here ", null);
         RecordingSink sink = new RecordingSink();
@@ -510,7 +557,7 @@ class ConversationReplyServiceImplTest {
     void streamDoesNotEmitAnAutomaticTitleWhenTheConditionalWriteMisses() {
         ownConversationWith(List.of());
         finishReturnsTheRow();
-        when(agent.suggestTitle(userId, "hello", null)).thenReturn(Optional.of("Greeting"));
+        when(agent.suggestTitle(userId, "hello", List.of(), null)).thenReturn(Optional.of("Greeting"));
         when(conversations.setTitleIfDefault(eq(conversationId), eq("Greeting"),
                 eq(AgentConversation.DEFAULT_TITLE), any())).thenReturn(0);
         PreparedReply reply = service.prepare(userId, conversationId, "hello", null);
@@ -550,7 +597,7 @@ class ConversationReplyServiceImplTest {
         service.start(reply, sink);
 
         // the start of the first message first, then the model's title over it; no call to the title endpoint
-        verify(agent, never()).suggestTitle(any(), anyString(), any());
+        verify(agent, never()).suggestTitle(any(), anyString(), anyList(), any());
         var order = org.mockito.Mockito.inOrder(conversations);
         order.verify(conversations).setTitleIfDefault(eq(conversationId), eq("hello there"),
                 eq(AgentConversation.DEFAULT_TITLE), any());
@@ -580,7 +627,7 @@ class ConversationReplyServiceImplTest {
         // the browser is not told of a title that was not stored, and the title endpoint is not asked either
         assertThat(sink.events).containsExactly("message_started", "title", "delta", "completed");
         verify(conversations, org.mockito.Mockito.times(2)).setTitleIfDefault(any(), anyString(), anyString(), any());
-        verify(agent, never()).suggestTitle(any(), anyString(), any());
+        verify(agent, never()).suggestTitle(any(), anyString(), anyList(), any());
     }
 
     @Test
@@ -616,14 +663,14 @@ class ConversationReplyServiceImplTest {
         ownConversationWith(List.of());
         finishReturnsTheRow();
         when(conversations.setTitleIfDefault(any(), anyString(), anyString(), any())).thenReturn(1);
-        when(agent.suggestTitle(userId, "hello there", "claude/claude-opus")).thenReturn(Optional.of("Greeting"));
+        when(agent.suggestTitle(userId, "hello there", List.of(), "claude/claude-opus")).thenReturn(Optional.of("Greeting"));
         agentSendsTitleEvents();
         PreparedReply reply = service.prepare(userId, conversationId, "hello there", "claude/claude-opus");
         RecordingSink sink = new RecordingSink();
 
         service.start(reply, sink);
 
-        verify(agent, org.mockito.Mockito.times(1)).suggestTitle(any(), anyString(), any());
+        verify(agent, org.mockito.Mockito.times(1)).suggestTitle(any(), anyString(), anyList(), any());
         verify(conversations).setTitleIfDefault(eq(conversationId), eq("Greeting"), eq("hello there"), any());
         // after the answer, so a slow title call never holds it back
         assertThat(sink.events).containsExactly("message_started", "title", "delta", "completed", "title");
@@ -635,14 +682,14 @@ class ConversationReplyServiceImplTest {
         ownConversationWith(List.of());
         finishReturnsTheRow();
         when(conversations.setTitleIfDefault(any(), anyString(), anyString(), any())).thenReturn(1);
-        when(agent.suggestTitle(any(), anyString(), any())).thenReturn(Optional.of("Greeting"));
+        when(agent.suggestTitle(any(), anyString(), anyList(), any())).thenReturn(Optional.of("Greeting"));
         agentSendsTitleEvents(Map.of("title", "   "), Map.of("title", 5), Map.of());
         PreparedReply reply = service.prepare(userId, conversationId, "hello there", "claude/claude-opus");
 
         service.start(reply, new RecordingSink());
 
         verify(conversations, never()).setTitleIfDefault(any(), eq("5"), anyString(), any());
-        verify(agent, org.mockito.Mockito.times(1)).suggestTitle(any(), anyString(), any());
+        verify(agent, org.mockito.Mockito.times(1)).suggestTitle(any(), anyString(), anyList(), any());
         verify(conversations).setTitleIfDefault(eq(conversationId), eq("Greeting"), eq("hello there"), any());
     }
 
@@ -651,7 +698,7 @@ class ConversationReplyServiceImplTest {
         ownConversationWith(List.of());
         finishReturnsTheRow();
         when(conversations.setTitleIfDefault(any(), anyString(), anyString(), any())).thenReturn(1);
-        when(agent.suggestTitle(any(), anyString(), any())).thenThrow(new AgentCallException("down", false, null));
+        when(agent.suggestTitle(any(), anyString(), anyList(), any())).thenThrow(new AgentCallException("down", false, null));
         agentSendsTitleEvents();
         PreparedReply reply = service.prepare(userId, conversationId, "hello there", "claude/claude-opus");
         RecordingSink sink = new RecordingSink();
@@ -675,7 +722,7 @@ class ConversationReplyServiceImplTest {
 
         assertThat(sink.events).containsExactly("message_started", "delta", "completed");
         verify(conversations, never()).setTitleIfDefault(any(), anyString(), anyString(), any());
-        verify(agent, never()).suggestTitle(any(), anyString(), any());
+        verify(agent, never()).suggestTitle(any(), anyString(), anyList(), any());
     }
 
     @Test
@@ -683,7 +730,7 @@ class ConversationReplyServiceImplTest {
         ownConversationWith(List.of());
         finishReturnsTheRow();
         when(conversations.setTitleIfDefault(any(), anyString(), anyString(), any())).thenReturn(1);
-        when(agent.suggestTitle(userId, "hello there", "gpt")).thenReturn(Optional.of("Greeting"));
+        when(agent.suggestTitle(userId, "hello there", List.of(), "gpt")).thenReturn(Optional.of("Greeting"));
         agentSendsTitleEvents(Map.of("title", "Not for you"));
         PreparedReply reply = service.prepare(userId, conversationId, "hello there", "gpt");
         RecordingSink sink = new RecordingSink();
@@ -693,7 +740,7 @@ class ConversationReplyServiceImplTest {
         // titled before the reply by the title endpoint, once, and nothing after it
         assertThat(sink.events).containsExactly("message_started", "title", "delta", "completed");
         assertThat(sink.data.get(1)).isEqualTo(Map.of("title", "Greeting"));
-        verify(agent, org.mockito.Mockito.times(1)).suggestTitle(any(), anyString(), any());
+        verify(agent, org.mockito.Mockito.times(1)).suggestTitle(any(), anyString(), anyList(), any());
         verify(conversations, org.mockito.Mockito.times(1)).setTitleIfDefault(any(), anyString(), anyString(), any());
     }
 
@@ -708,7 +755,7 @@ class ConversationReplyServiceImplTest {
         service.start(reply, sink);
 
         assertThat(sink.events).doesNotContain("title");
-        verify(agent, never()).suggestTitle(any(), anyString(), any());
+        verify(agent, never()).suggestTitle(any(), anyString(), anyList(), any());
     }
 
     @Test

@@ -425,13 +425,9 @@ public class AgentConversationClient implements ConversationAgent {
     }
 
     @Override
-    public Optional<String> suggestTitle(UUID userId, String firstMessage, String modelId) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("first_message", firstMessage.length() > TITLE_SOURCE_LIMIT
-                ? firstMessage.substring(0, TITLE_SOURCE_LIMIT) : firstMessage);
-        if (modelId != null) {
-            body.put("model_id", modelId);
-        }
+    public Optional<String> suggestTitle(
+            UUID userId, String firstMessage, List<String> attachmentNames, String modelId) {
+        Map<String, Object> body = titleBody(firstMessage, attachmentNames, modelId);
         try {
             JsonNode response = agentWebClient.post()
                     .uri("/chat/conversations/title")
@@ -446,6 +442,20 @@ public class AgentConversationClient implements ConversationAgent {
             log.warn("No title from the agent service: {}", e.getMessage());
             return Optional.empty();
         }
+    }
+
+    /** The title request: the file names only when there are some, as the agent wants them. */
+    static Map<String, Object> titleBody(String firstMessage, List<String> attachmentNames, String modelId) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("first_message", firstMessage.length() > TITLE_SOURCE_LIMIT
+                ? firstMessage.substring(0, TITLE_SOURCE_LIMIT) : firstMessage);
+        if (attachmentNames != null && !attachmentNames.isEmpty()) {
+            body.put("attachment_names", attachmentNames);
+        }
+        if (modelId != null) {
+            body.put("model_id", modelId);
+        }
+        return body;
     }
 
     private JsonNode parse(String data) {

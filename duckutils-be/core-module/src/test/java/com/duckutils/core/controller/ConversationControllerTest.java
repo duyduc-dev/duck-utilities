@@ -230,6 +230,41 @@ class ConversationControllerTest {
                 .build();
     }
     @Test
+    void aMessageNeedsTextOrAnAttachment() throws Exception {
+        UUID userId = UUID.randomUUID();
+        UUID conversationId = UUID.randomUUID();
+        UUID attachmentId = UUID.randomUUID();
+        AuthenticatedUser user = new AuthenticatedUser(userId, "test@example.invalid", "unused", true, List.of());
+        ConversationFacade facade = mock(ConversationFacade.class);
+        MockMvc mvc = mvc(facade, user);
+        String path = "/api/v1/conversations/{id}/messages";
+
+        // both empty is refused, however the text is missing
+        for (String body : List.of(
+                "{\"content\":\"\"}",
+                "{\"content\":\"   \"}",
+                "{}",
+                "{\"content\":\"\",\"attachmentIds\":[]}")) {
+            mvc.perform(post(path, conversationId).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest());
+        }
+
+        // too long is still refused, even with an attachment
+        mvc.perform(post(path, conversationId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\":\"" + "a".repeat(32001) + "\",\"attachmentIds\":[\"" + attachmentId + "\"]}"))
+                .andExpect(status().isBadRequest());
+        verifyNoMoreInteractions(facade);
+
+        // an attachment alone is enough
+        mvc.perform(post(path, conversationId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\":\"\",\"attachmentIds\":[\"" + attachmentId + "\"]}"));
+        verify(facade).sendMessage(userId, conversationId,
+                new com.duckutils.agent.dto.SendMessageRequest("", null, List.of(attachmentId)));
+    }
+
+    @Test
     void takesTheGroupingFieldsOfABrowserResult() throws Exception {
         UUID userId = UUID.randomUUID();
         UUID conversationId = UUID.randomUUID();

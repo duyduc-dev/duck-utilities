@@ -371,16 +371,27 @@ class AgentConversationClientTest {
     void readsATitle() {
         var client = client(HttpStatus.OK, MediaType.APPLICATION_JSON, "{\"title\":\"  Trip to Rome \"}");
 
-        assertThat(client.suggestTitle(userId, "plan my trip", "m")).contains("Trip to Rome");
+        assertThat(client.suggestTitle(userId, "plan my trip", List.of(), "m")).contains("Trip to Rome");
         assertThat(requests.get(0).url().getPath()).isEqualTo("/api/v1/chat/conversations/title");
+    }
+
+    @Test
+    void theTitleRequestCarriesTheFileNamesOfAMessageWithoutText() {
+        assertThat(AgentConversationClient.titleBody("", List.of("a b.pdf", "c.png"), "m")).isEqualTo(java.util.Map.of(
+                "first_message", "",
+                "attachment_names", List.of("a b.pdf", "c.png"),
+                "model_id", "m"));
+        // no names: the key is left out, as before
+        assertThat(AgentConversationClient.titleBody("plan", List.of(), null)).isEqualTo(java.util.Map.of(
+                "first_message", "plan"));
     }
 
     @Test
     void anEmptyTitleOrAFailureGivesNoTitle() {
         assertThat(client(HttpStatus.OK, MediaType.APPLICATION_JSON, "{\"title\":\"\"}")
-                .suggestTitle(userId, "x", null)).isEmpty();
+                .suggestTitle(userId, "x", List.of(), null)).isEmpty();
         assertThat(client(HttpStatus.BAD_GATEWAY, MediaType.APPLICATION_JSON, "{}")
-                .suggestTitle(userId, "x", null)).isEmpty();
+                .suggestTitle(userId, "x", List.of(), null)).isEmpty();
     }
 
     // client tools

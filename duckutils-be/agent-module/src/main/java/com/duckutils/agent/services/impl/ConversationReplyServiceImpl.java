@@ -216,7 +216,8 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
         List<AgentConversationMessage> earlier = messages.findByAgentConversationIdOrderBySeqAsc(conversationId);
 
         AgentConversationMessage user = newMessage(conversationId, MessageRole.USER, MessageStatus.COMPLETED, null);
-        user.setContent(content);
+        // a message with only attachments has no text
+        user.setContent(content == null ? "" : content);
         if (artifactContext != null) {
             ObjectNode stored = JsonNodeFactory.instance.objectNode();
             if (artifactContext.artifactId() != null) {
@@ -581,8 +582,16 @@ public class ConversationReplyServiceImpl implements ConversationReplyService {
     private String getTitle(PreparedReply reply) {
         String firstMessage = reply.userMessage().content();
         Optional<String> suggested = Optional.empty();
+
+        // a first message of only attachments is named from the file names; with no names it keeps the default title
+        List<String> attachmentNames = firstMessage.isBlank()
+                ? reply.userMessage().attachments().stream().map(AttachmentResponse::fileName).toList()
+                : List.of();
+        if (firstMessage.isBlank() && attachmentNames.isEmpty()) {
+            return AgentConversation.DEFAULT_TITLE;
+        }
         try {
-            suggested = agent.suggestTitle(reply.userId(), firstMessage, reply.request().modelId());
+            suggested = agent.suggestTitle(reply.userId(), firstMessage, attachmentNames, reply.request().modelId());
         } catch (RuntimeException e) {
             log.warn("No title from the agent: {}", e.getMessage());
         }

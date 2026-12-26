@@ -63,6 +63,10 @@ public interface ConversationAgent {
      */
     MemoryEditResult editMemory(UUID userId, String instruction, String mode, AgentMemory memory);
 
-    /** A short title for a conversation that starts with {@code firstMessage}; empty when unavailable. */
-    Optional<String> suggestTitle(UUID userId, String firstMessage, String modelId);
+    /**
+     * A short title for a conversation that starts with {@code firstMessage}; empty when unavailable.
+     * {@code firstMessage} may be empty when the message has only attachments: then {@code attachmentNames}
+     * (their file names) says what it was.
+     */
+    Optional<String> suggestTitle(UUID userId, String firstMessage, List<String> attachmentNames, String modelId);
 }
