@@ -1,7 +1,8 @@
 # duckutils-extension
 
 Browser extension (CRXJS + React + TS, MV3). A side panel chat runs screenshot, list, click and type
-on the active tab, and the DuckAI web app can do the same on another tab through messages.
+on the active tab, and the DuckAI web app can do the same on another tab through messages, or the DuckAI desktop app
+through a local socket.
 
 ## Extension ID
 
@@ -30,7 +31,7 @@ the fragment is ignored. Otherwise a new tab is opened and added to the key's li
 oldest is then forgotten, not closed. A closed tab is forgotten, and so is everything when the browser restarts. The
 answer is the same either way.
 
-Permissions: `debugger`, `scripting`, `sidePanel`, `storage`, `tabGroups`, `tabs`, and host access to all
+Permissions: `alarms`, `debugger`, `scripting`, `sidePanel`, `storage`, `tabGroups`, `tabs`, and host access to all
 http(s) pages. An address that is not http(s) gets `Only http(s) pages can be opened`.
 
 Result, always answered: `{ id, ok, error?, tab?, image?, text?, elements?, tabs?, version? }`
@@ -176,6 +177,40 @@ send, delete, pay or change an account, and unnamed or form-sending ones (`src/l
 A secret field is found by its type (password) or `autocomplete` (`cc-*`, `one-time-code`, password); a card or code
 field that a site does not mark that way is not recognised. `confirm` always asks, as it is the web app's own question.
 **Stop**, **Pause** and **Take over** work in every mode.
+
+## Desktop link
+
+A desktop webview cannot call `chrome.runtime`, so the DuckAI desktop app runs a WebSocket server on
+`ws://127.0.0.1:47821` (the only address, hard-coded) and the extension connects to it. The user pairs once: side panel,
+**Settings**, **Connect to DuckAI desktop**, the 8-character code the app shows. No host permission or CSP change is
+needed for this.
+
+Every frame is JSON text `{ id, type, payload }`.
+
+| from | `type` | `payload` | |
+|---|---|---|---|
+| extension | `hello` | `{ version, extensionId, token? }` | first frame of every connection; `token` once paired |
+| extension | `pair` | `{ code }` | right after `hello`, when the user has just typed a code |
+| app | `paired` | `{ token }` | accepts the code; the token is kept in `chrome.storage.local` |
+| app | `ready` | | accepts the token |
+| app | `denied` | | refuses the code or token (then close code 1008, which alone counts too) |
+| app | `request` | an `ExternalRequest` | `payload.id` is the request's id; without it the frame's `id` |
+| extension | `response` | an `ExternalResult` | the frame's `id` is that of the `request` frame |
+| app | `ping` | | every 20 s, which keeps the worker alive; answered with `pong` and the same `id` |
+
+Requests are exactly those of a web page: same actions, checks, permission modes, approvals and controls on the page
+(`handle` in `src/background/external.ts`). The paired app is trusted like the allowed origins, including the `mode` it
+sends. The live preview port has no equivalent; use `screenshot` with `preview: true`. `status` frames are not used.
+
+Nothing is read as a request before `paired` or `ready`. With a token stored, a lost connection is retried after 1 s,
+doubling to 30 s, with random jitter, and an alarm every 30 s wakes a stopped worker. Without a token the extension never
+connects. A refused token is forgotten; **Disconnect** closes the socket and forgets it.
+
+The app's side is in `packages/platform/DESKTOP_CONTRACT.md`, "browser". It accepts only the Web Store ID and the
+unpacked ID above, so a build with any other ID (the zip loaded unpacked) is refused. The app does not prove itself to the extension: a
+program that takes the port while DuckAI desktop is closed gets the token in `hello` and can send requests.
+
+`pnpm test` runs the link against a fake app (`test/fake-desktop.ts`).
 
 ## Release
 

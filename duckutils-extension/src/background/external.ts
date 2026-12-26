@@ -1,4 +1,5 @@
-// Requests from web pages (chrome.runtime.sendMessage(EXTENSION_ID, request)).
+// Does what a request asks, whoever sent it: a web page (chrome.runtime.sendMessage(EXTENSION_ID, request))
+// or the DuckAI desktop app (see desktop.ts).
 
 import * as actions from "../lib/actions.ts";
 import { about, clean, MAX_WHY } from "../lib/ask.ts";
@@ -26,19 +27,24 @@ import { listenForPreviews } from "./stream.ts";
 import { infoNow, toInfo, withIcon } from "./tab-info.ts";
 import { defaultTab, isWebUrl, setDefaultTab } from "./tabs.ts";
 
-async function targetTab(request: ExternalRequest, sender: chrome.runtime.MessageSender) {
+/** Who asks. "web": a page of an allowed origin, in the tab `tabId`. "desktop": the paired app. */
+export type Sender = { kind: "web"; tabId?: number } | { kind: "desktop" };
+
+const ownTab = (sender: Sender) => (sender.kind === "web" ? sender.tabId : undefined);
+
+async function targetTab(request: ExternalRequest, sender: Sender) {
   // Never guess which tab to bring up or close.
   if ((request.action === "switch" || request.action === "close") && request.tabId === undefined) {
     throw new Error("tabId is required");
   }
   if (request.tabId === undefined) {
-    const tab = await defaultTab(sender.tab?.id);
+    const tab = await defaultTab(ownTab(sender));
     if (!tab) throw new Error("No web page tab is open");
     return tab;
   }
   const tab = Number.isInteger(request.tabId) ? await chrome.tabs.get(request.tabId).catch(() => undefined) : undefined;
   if (!tab) throw new Error("That tab does not exist");
-  if (tab.id === sender.tab?.id) throw new Error("Cannot control the tab that sent the request");
+  if (tab.id === ownTab(sender)) throw new Error("Cannot control the tab that sent the request");
   // A tab we opened may still show another extension's page; the action waits for it or re-navigates.
   // "navigate" is how a tab stuck on such a page gets out; "detach" needs no page.
   const anyPage = ["navigate", "detach", "dismiss", "switch", "close"].includes(request.action);
@@ -88,7 +94,7 @@ async function setBar(request: ExternalRequest, tabId: number): Promise<Answer> 
   return {};
 }
 
-async function run(request: ExternalRequest, sender: chrome.runtime.MessageSender): Promise<Answer> {
+async function run(request: ExternalRequest, sender: Sender): Promise<Answer> {
   if (request.front !== undefined && typeof request.front !== "boolean") throw new Error("front must be true or false");
   if (request.preview !== undefined && typeof request.preview !== "boolean") throw new Error("preview must be true or false");
   if (request.background !== undefined && typeof request.background !== "boolean") throw new Error("background must be true or false");
@@ -118,9 +124,9 @@ async function run(request: ExternalRequest, sender: chrome.runtime.MessageSende
   // Cosmetic, so neither asks.
   if (request.action === "group_tabs") {
     const title = needTitle(request.title);
-    return groups.group(await needTabIds(request, sender), title, sender.tab?.id);
+    return groups.group(await needTabIds(request, ownTab(sender)), title, ownTab(sender));
   }
-  if (request.action === "ungroup_tabs") return groups.ungroup(await needTabIds(request, sender), sender.tab?.id);
+  if (request.action === "ungroup_tabs") return groups.ungroup(await needTabIds(request, ownTab(sender)), ownTab(sender));
 
   const tab = await targetTab(request, sender);
   if (request.action === "bar") return { tab: toInfo(tab), ...(await setBar(request, tab.id!)) };
@@ -280,9 +286,11 @@ async function act(request: ExternalRequest, tab: chrome.tabs.Tab): Promise<Answ
   }
 }
 
-async function answer(request: ExternalRequest, sender: chrome.runtime.MessageSender): Promise<ExternalResult> {
-  const id = typeof request?.id === "string" ? request.id : "";
-  if (!isAllowedOrigin(sender.origin)) return { id, ok: false, error: "not allowed" };
+const idOf = (request: ExternalRequest) => (typeof request?.id === "string" ? request.id : "");
+
+/** The one way in: the caller has made sure that the sender may ask. Never rejects. */
+export async function handle(request: ExternalRequest, sender: Sender): Promise<ExternalResult> {
+  const id = idOf(request);
   try {
     return { id, ok: true, ...(await run(request, sender)) };
   } catch (error) {
@@ -301,7 +309,8 @@ export function listenForPages() {
   listenForPreviews();
   reuse.forgetClosedTabs();
   chrome.runtime.onMessageExternal.addListener((request, sender, sendResponse) => {
-    void answer(request, sender).then(sendResponse);
+    if (!isAllowedOrigin(sender.origin)) return void sendResponse({ id: idOf(request), ok: false, error: "not allowed" });
+    void handle(request, { kind: "web", tabId: sender.tab?.id }).then(sendResponse);
     return true;
   });
 }

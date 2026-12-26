@@ -30,7 +30,9 @@ You stay in control:
 - Full access mode (off unless you choose it): DuckAI works without asking, including sending, posting, deleting, paying and submitting forms. It still asks before typing into password, card number or one-time code fields that the page marks as such, and before opening an address that contains a user name or password.
 - While it works on a tab you see a frame around the page, a strip at the top and a bar at the bottom saying what it is doing. Pause it, take the tab over, or press Stop or Esc to end it.
 
-The extension needs a DuckAI account and only takes requests from the DuckAI website.
+It can also work for the DuckAI desktop app on the same computer, after you pair the two with a code the app shows (side panel > Settings). Press Disconnect there to end it.
+
+The extension needs a DuckAI account and only takes requests from the DuckAI website and from a desktop app you paired.
 
 Chrome shows a "DuckAI started debugging this browser" bar while DuckAI reads or acts on a tab.
 
@@ -44,6 +46,9 @@ Let the DuckAI assistant see and operate web pages in the user's browser, on the
 
 ## Permission justifications
 
+**alarms**
+Only while the user has paired the DuckAI desktop app: reconnects to it on their computer after Chrome has stopped the extension's worker.
+
 **debugger**
 Reads the page, takes screenshots and sends real mouse clicks and key presses to the tab DuckAI is working on, including a tab in the background, asking the user first as the chosen permission mode (Manual, Auto or Full access) says. It is attached for one action and then detached, or for a time the request names (at most 5 minutes); while the user's DuckAI web page shows a live preview of that tab, it stays attached and sends that page pictures of the tab. Chrome shows its debugging bar meanwhile.
 
@@ -51,10 +56,10 @@ Reads the page, takes screenshots and sends real mouse clicks and key presses to
 Draws the frame, control bar, pointer and approval dialog on the page, and lists, reads, clicks and types when the debugger cannot attach to the tab.
 
 **sidePanel**
-The side panel opens from the toolbar icon, for running screenshot, list, click and type on the current tab.
+The side panel opens from the toolbar icon, for running screenshot, list, click and type on the current tab, and for pairing with the DuckAI desktop app.
 
 **storage**
-Keeps, for the browser session only, the IDs of the tabs and groups DuckAI works with, so "this page" means the right tab and a chat can return to the tab it opened.
+Keeps, for the browser session only, the IDs of the tabs and groups DuckAI works with, so "this page" means the right tab and a chat can return to the tab it opened. If the user pairs the desktop app, keeps the pairing token on this device until they disconnect.
 
 **tabGroups**
 Puts the tabs DuckAI opens or works on into a group named "DuckAI", so the user can tell them apart, and groups or ungroups those tabs when the user asks. Tabs in the user's own groups are left alone.
@@ -77,7 +82,9 @@ What is handled, and only while DuckAI carries out a request from the user's cha
 - titles and addresses of the web tabs in the current window
 - the text DuckAI types
 
-It goes from the extension to the DuckAI web page that asked, and from there to the DuckAI server (https://api.duckai.asia) and the AI model that answers the chat. Screenshots are saved with the chat. It is not sold, not used for advertising and not used to judge creditworthiness.
+It goes from the extension to the DuckAI web page or paired DuckAI desktop app that asked, and from there to the DuckAI server (https://api.duckai.asia) and the AI model that answers the chat. Screenshots are saved with the chat. It is not sold, not used for advertising and not used to judge creditworthiness.
+
+Desktop link: it is off until the user types a pairing code from the DuckAI desktop app. The connection is a WebSocket to 127.0.0.1 (loopback) on the same computer, never to another machine; the desktop app then handles the data like the web page does. **Disconnect** closes it and deletes the token. The privacy policy should say this too.
 
 Data types to tick:
 

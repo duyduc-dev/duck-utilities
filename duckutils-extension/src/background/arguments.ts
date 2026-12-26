@@ -11,7 +11,7 @@ export function checkUrl(url: unknown): asserts url is string {
   if (url.length > MAX_URL) throw new Error(`The url is longer than ${MAX_URL} characters`);
 }
 
-// Only the allowed origins get this far, so the mode is the web app's word. Older ones send "auto" only.
+// Only the allowed origins and the paired desktop app get this far, so the mode is the app's word. Older ones send "auto" only.
 export const modeOf = (request: ExternalRequest): PermissionMode => request.mode ?? (request.auto === true ? "auto" : "manual");
 
 export function needIndex(request: ExternalRequest) {
@@ -20,10 +20,10 @@ export function needIndex(request: ExternalRequest) {
 }
 
 // Which tabs "group_tabs" and "ungroup_tabs" are about.
-export async function needTabIds(request: ExternalRequest, sender: chrome.runtime.MessageSender) {
+export async function needTabIds(request: ExternalRequest, senderTabId: number | undefined) {
   const given: unknown = request.tabIds ?? (request.tabId === undefined ? undefined : [request.tabId]);
   if (given === undefined) {
-    const tab = await defaultTab(sender.tab?.id);
+    const tab = await defaultTab(senderTabId);
     if (!tab) throw new Error("No web page tab is open");
     return [tab.id!];
   }
