@@ -17,17 +17,34 @@ class ChatAttachment(BaseModel):
     path: str = Field(min_length=1, max_length=1024)
 
 
+# what the model reads for a message that holds only attached files (the text is empty)
+ONLY_FILES_NOTE = "The user sent only the attached files."
+
+
 class ChatTurn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     role: Literal["user", "assistant"]
     content: str = Field(
-        min_length=1,
         max_length=100_000,
+        description="The text. May be empty only when the turn has attachments",
     )
     attachments: list[ChatAttachment] = Field(
         default_factory=list,
         max_length=10,
     )
+
+    @model_validator(mode="after")
+    def has_text_or_files(self):
+        if self.content.strip():
+            return self
+
+        # no text and no file: nothing to answer
+        if not self.attachments:
+            raise ValueError("a message needs text or an attached file")
+
+        # files only: the model, the history, the title and the memory all read this line instead of nothing
+        self.content = ONLY_FILES_NOTE
+        return self
 
 
 class ChatArtifact(BaseModel):

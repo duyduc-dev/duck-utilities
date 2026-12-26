@@ -209,6 +209,7 @@ class ChatRunService:
                             **{
                                 key: fields[name]
                                 for name, key in (
+                                    ("run_id", "runId"),
                                     ("tab_id", "tabId"),
                                     ("tab_ids", "tabIds"),
                                     ("reuse_key", "reuseKey"),
@@ -218,6 +219,7 @@ class ChatRunService:
                                     ("index", "index"),
                                     ("text", "text"),
                                     ("url", "url"),
+                                    ("why", "why"),
                                 )
                                 if name in fields
                             },

@@ -160,7 +160,11 @@ async def make_title(
 ):
     """A short title for a conversation, from its first message."""
     try:
-        title = await service.title(req.first_message, req.model_id)
+        # a first message of only files is titled from the file names
+        first_message = req.first_message
+        if not first_message.strip():
+            first_message = "Attached files: " + ", ".join(name[:100] for name in req.attachment_names)
+        title = await service.title(first_message, req.model_id)
     except ValueError as exc:
         raise HTTPException(
             status_code=400,

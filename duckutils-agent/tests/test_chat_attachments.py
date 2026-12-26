@@ -219,3 +219,54 @@ def test_images_go_out_as_data_urls_on_the_chat_endpoint():
         "image_url": {"url": "data:image/png;base64,QUJD"},
     }
     assert payload["messages"][0]["content"] == "be nice"
+
+
+# a message of only files
+
+
+def test_a_message_of_only_files_gets_a_neutral_line_and_the_model_gets_the_files():
+    item = attachment("notes.txt", content_type="text/plain")
+    payload = ChatPayload(messages=[{"role": "user", "content": "", "attachments": [item]}])
+
+    turns = [payload.messages[0].model_dump()]
+    messages = build({"notes.txt": b"hello"}, turns)
+
+    assert payload.messages[0].content == "The user sent only the attached files."
+    parts = messages[1].content
+    assert any("hello" in getattr(part, "text", "") for part in parts)
+    assert parts[-1].text == "The user sent only the attached files."
+
+
+def test_a_whitespace_only_message_with_a_file_is_also_files_only():
+    payload = ChatPayload(messages=[{"role": "user", "content": "  \n", "attachments": [attachment("a.txt")]}])
+
+    assert payload.messages[0].content == "The user sent only the attached files."
+
+
+@pytest.mark.parametrize("content", ["", "   "])
+def test_a_message_with_no_text_and_no_file_is_still_refused(content):
+    with pytest.raises(ValidationError):
+        ChatPayload(messages=[{"role": "user", "content": content}])
+    with pytest.raises(ValidationError):
+        ChatPayload(messages=[{"role": "user", "content": content, "attachments": []}])
+
+
+def test_an_assistant_turn_still_needs_text():
+    with pytest.raises(ValidationError):
+        ChatPayload(
+            messages=[
+                {"role": "assistant", "content": ""},
+                {"role": "user", "content": "hi"},
+            ]
+        )
+
+
+def test_a_title_for_a_first_message_of_only_files_uses_the_file_names():
+    from src.api.schemas import ChatTitleRequest
+
+    assert ChatTitleRequest(first_message="", attachment_names=["plan.pdf"]).attachment_names == ["plan.pdf"]
+    assert ChatTitleRequest(first_message="hi").first_message == "hi"
+    with pytest.raises(ValidationError):
+        ChatTitleRequest(first_message="")
+    with pytest.raises(ValidationError):
+        ChatTitleRequest(first_message="  ", attachment_names=[])

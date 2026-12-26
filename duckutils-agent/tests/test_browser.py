@@ -95,7 +95,7 @@ def test_a_request_leaves_out_what_is_not_set():
 
     asyncio.run(browser.session().call("tabs", 5, tab_id=None, index=None))
 
-    assert set(browser.events[0]) == {"id", "action"}
+    assert set(browser.events[0]) == {"id", "run_id", "action"}
 
 
 def test_a_request_that_gets_no_answer_times_out_and_is_removed():
@@ -105,6 +105,56 @@ def test_a_request_that_gets_no_answer_times_out_and_is_removed():
         asyncio.run(browser.session().call("read", 0.05))
 
     assert browser.registry._pending == {}
+
+
+def test_every_request_carries_the_run_id():
+    browser = FakeBrowser(lambda fields: {"ok": True})
+
+    asyncio.run(browser.session().call("tabs", 5))
+    asyncio.run(browser.session().call("read", 5, tab_id=3))
+
+    assert [event["run_id"] for event in browser.events] == [RUN, RUN]
+
+
+def test_a_take_over_is_told_to_the_model_and_no_browser_call_is_made_again():
+    browser = FakeBrowser(lambda fields: {"ok": False, "error": "user_took_over"})
+    session = browser.session()
+
+    first = run_tool(BrowserClickTool(session=session), index=1)
+    second = run_tool(BrowserReadTool(session=session))
+    third = run_tool(BrowserOpenTool(session=session), url="https://example.com")
+
+    assert first.startswith("The user took over this tab.")
+    assert "Stop using browser tools" in first and "ask the user what they want next" in first
+    assert second == third == first
+    # only the first call reached the extension
+    assert len(browser.events) == 1
+    assert session.took_over
+
+
+def test_a_take_over_of_one_run_does_not_stop_the_next_run():
+    browser = FakeBrowser(lambda fields: {"ok": False, "error": "user_took_over"})
+    run_tool(BrowserClickTool(session=browser.session()), index=1)
+
+    next_run = FakeBrowser(lambda fields: {"ok": True, "tabs": []})
+    run_tool(BrowserTabsTool(session=next_run.session()))
+
+    assert len(next_run.events) == 1
+
+
+def test_a_pause_that_ran_out_asks_the_user_and_does_not_stop_the_run():
+    answers = iter([{"ok": False, "error": "paused_timeout"}, {"ok": True, "tabs": []}])
+    browser = FakeBrowser(lambda fields: next(answers))
+    session = browser.session()
+
+    paused = run_tool(BrowserClickTool(session=session), index=1)
+    later = run_tool(BrowserTabsTool(session=session))
+
+    assert paused.startswith("The user paused for too long")
+    assert "Ask the user if you should continue" in paused
+    assert not session.took_over
+    assert len(browser.events) == 2
+    assert not later.startswith("The user")
 
 
 def test_a_refusal_of_the_browser_is_an_error():
@@ -372,6 +422,7 @@ def test_the_list_tool_numbers_the_elements_and_click_and_type_send_that_number(
     assert acts[0]["action"] == "click" and acts[0]["index"] == 0  # 0-based on the wire
     assert acts[1] == {
         "id": acts[1]["id"],
+        "run_id": RUN,
         "action": "type",
         "index": 1,
         "text": "ducks",
@@ -1277,3 +1328,70 @@ def test_the_claude_agent_route_fronts_once_per_message_and_starts_over_for_the_
 
     clicks = [event for event in sent if event["action"] == "click"]
     assert [event.get("front") for event in clicks] == [True, None, True]
+
+
+def test_a_whole_run_stops_acting_after_a_take_over_and_sends_the_run_id(monkeypatch):
+    set_flags(monkeypatch, FeatureFlag.BROWSER_TOOLS)
+    model = FakeModel(
+        call("browser_click", "1", index=1),
+        call("browser_click", "2", index=2),
+        AIMessageChunk(content="I clicked once; what would you like next?"),
+    )
+    service = make_service(monkeypatch, model, settings=Settings(chat_tools=ALL))
+
+    events = asyncio.run(drive(service, payload(True), lambda data: {"ok": False, "error": "user_took_over"}))
+
+    requests = [data for name, data in events if name == "browser_request" and data["action"] != "tabs"]
+    results = [data for name, data in events if name == "tool_result"]
+    # one request reached the frontend, and it names the run (the camelCase field of the event)
+    assert len(requests) == 1
+    assert uuid.UUID(requests[0]["runId"])
+    # both calls got the same message, the second one without asking the extension
+    assert len(results) == 2
+    assert all("The user took over this tab." in str(result) for result in results)
+
+
+def test_an_act_step_sends_why_for_the_approval_dialog_and_it_stays_optional():
+    browser = FakeBrowser(lambda fields: {"ok": True, "tab": {"id": 3, "title": "T", "url": "https://a.com/"}, "elements": []})
+    session = browser.session()
+    why = 'Send your reply "IU EM" to San Tram'
+
+    run_tool(BrowserClickTool(session=session), index=1, why=why)
+    run_tool(BrowserTypeTool(session=session), index=1, text="hi", why="  " + why + "  ")
+    run_tool(BrowserClickTool(session=session), index=1)
+    run_tool(BrowserClickTool(session=session), index=1, why="x" * 400)
+
+    acts = [event for event in browser.events if event["action"] in ("click", "type")]
+    assert acts[0]["why"] == why
+    assert acts[1]["why"] == why
+    assert "why" not in acts[2]
+    assert len(acts[3]["why"]) == 160
+
+
+def test_every_act_tool_has_an_optional_why_in_its_schema():
+    from src.tools.browser.chat_browser import BrowserNavigateTool, BrowserPressTool
+
+    session = FakeBrowser().session()
+    for tool in (BrowserClickTool, BrowserTypeTool, BrowserPressTool, BrowserNavigateTool, BrowserOpenTool):
+        schema = tool(session=session).args_schema.model_json_schema()
+
+        assert "why" in schema["properties"]
+        assert "why" not in schema.get("required", [])
+        assert "approval dialog" in schema["properties"]["why"]["description"]
+
+
+def test_the_browser_rules_ask_for_why_on_risky_steps():
+    from src.agents.chat.prompts.system import BROWSER_RULES
+
+    assert "For a step that sends, posts, deletes, pays or submits, always fill 'why'" in BROWSER_RULES
+
+
+def test_why_reaches_the_stream_event_of_the_web_app(monkeypatch):
+    set_flags(monkeypatch, FeatureFlag.BROWSER_TOOLS)
+    model = FakeModel(call("browser_click", "1", index=1, why="Send the reply"), AIMessageChunk(content="ok"))
+    service = make_service(monkeypatch, model, settings=Settings(chat_tools=ALL))
+
+    events = asyncio.run(drive(service, payload(True), lambda data: {"ok": True, "tabs": [], "elements": [], "tab": {"id": 1, "title": "t", "url": "https://a.com/"}}))
+
+    clicks = [data for name, data in events if name == "browser_request" and data["action"] == "click"]
+    assert clicks[0]["why"] == "Send the reply"

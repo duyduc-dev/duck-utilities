@@ -3,7 +3,7 @@
 import uuid
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from src.agents.chat.models import ChatPayload, MemoryDocument
 
@@ -149,10 +149,21 @@ class MemoryEditRequest(BaseModel):
 class ChatTitleRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     first_message: str = Field(
-        min_length=1,
         max_length=100_000,
+        description="May be empty when the first message has only attachments: then `attachment_names` says what it was",
+    )
+    attachment_names: list[str] = Field(
+        default_factory=list,
+        max_length=10,
+        description="The file names of the first message",
     )
     model_id: str | None = Field(
         default=None,
         max_length=64,
     )
+
+    @model_validator(mode="after")
+    def has_text_or_files(self):
+        if not self.first_message.strip() and not self.attachment_names:
+            raise ValueError("the first message needs text or an attached file")
+        return self

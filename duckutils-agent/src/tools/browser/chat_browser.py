@@ -21,7 +21,7 @@ from langchain_core.tools import BaseTool
 from pydantic import BaseModel, Field
 
 from src.core.logging import get_logger
-from src.services.chat.browser_requests import BrowserError, BrowserSession
+from src.services.chat.browser_requests import BrowserError, BrowserSession, BrowserStopped
 from src.services.file_content_service import FileContentService
 
 logger = get_logger(__name__)
@@ -75,6 +75,16 @@ TAB_ID = Field(
     description="Tab id from browser_tabs; empty = the current tab",
 )
 INDEX = Field(description="Number of the element in the last browser_list of this tab")
+WHY_MAX_CHARACTERS = 160
+WHY = Field(
+    default=None,
+    description=(
+        "Optional. One short sentence (at most 160 characters, in the user's language) saying what you are trying to "
+        "achieve with this step, for example: Send your reply \"IU EM\" to San Tram. It is shown to the user in the "
+        "approval dialog: say what and why in plain words, no jargon. Always fill it for a step that sends, posts, "
+        "deletes, pays or submits."
+    ),
+)
 
 
 class TabInput(BaseModel):
@@ -84,12 +94,14 @@ class TabInput(BaseModel):
 class ClickInput(BaseModel):
     index: int = INDEX
     tab_id: int | None = TAB_ID
+    why: str | None = WHY
 
 
 class TypeInput(BaseModel):
     index: int = INDEX
     text: str = Field(max_length=10_000, description="The text to type into the element")
     tab_id: int | None = TAB_ID
+    why: str | None = WHY
 
 
 # the key names the extension presses (KEYS in duckutils-extension/src/lib/actions.ts)
@@ -123,6 +135,7 @@ class ScrollInput(BaseModel):
 class PressInput(BaseModel):
     key: KeyName = Field(description="The key to press on what has the focus now")
     tab_id: int | None = TAB_ID
+    why: str | None = WHY
 
 
 class NavigateInput(BaseModel):
@@ -130,6 +143,7 @@ class NavigateInput(BaseModel):
         min_length=8, max_length=2000, description="Full http(s) URL to load in the tab"
     )
     tab_id: int | None = TAB_ID
+    why: str | None = WHY
 
 
 class WaitInput(BaseModel):
@@ -183,6 +197,7 @@ class OpenInput(BaseModel):
     url: str = Field(
         min_length=8, max_length=2000, description="Full http(s) URL of the page to open"
     )
+    why: str | None = WHY
 
 
 class NoInput(BaseModel):
@@ -201,6 +216,9 @@ class BrowserTool(BaseTool):
 
     async def _arun(self, **arguments) -> str | dict:
         tab_id = arguments.pop("tab_id", None)
+
+        # what the step is for, shown to the user in the approval dialog (optional, one short sentence)
+        why = (arguments.pop("why", None) or "").strip()[:WHY_MAX_CHARACTERS]
 
         # the model counts from 1, as browser_list shows; on the wire the index is 0-based
         shown_index = arguments.get("index")
@@ -224,6 +242,7 @@ class BrowserTool(BaseTool):
                 self.action,
                 self.timeout_seconds,
                 tab_id=tab_id,
+                why=why or None,
                 **arguments,
             )
             output = await self.describe(
@@ -237,6 +256,11 @@ class BrowserTool(BaseTool):
             elif should_front:
                 fronted_tabs.add(tab_id)
             return output
+        except BrowserStopped as exc:
+            # the user took over or paused: the message tells the model what to do, it is not an "Error: ..."
+            self.session.last_page_call = None
+            error = str(exc)
+            return error
         except BrowserError as exc:
             self.session.last_page_call = None
             error = f"Error: {exc}."

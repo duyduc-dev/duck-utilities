@@ -17,6 +17,23 @@ class BrowserError(Exception):
     """The browser could not do it. The message is for the model, and holds no page content."""
 
 
+class BrowserStopped(BrowserError):
+    """The extension says the user stopped the run's work in the browser. The message is the whole tool result."""
+
+
+# the error codes the extension sends in `error`, and what the model is told
+USER_TOOK_OVER = "user_took_over"
+PAUSED_TIMEOUT = "paused_timeout"
+TOOK_OVER_MESSAGE = (
+    "The user took over this tab. Stop using browser tools for this request: do not call any browser_* tool again. "
+    "Say in one sentence what you did so far, and ask the user what they want next."
+)
+PAUSED_MESSAGE = (
+    "The user paused for too long, so this browser action was not done. "
+    "Ask the user if you should continue."
+)
+
+
 class BrowserRequests:
     """One for the whole service. `request` is used by the tools, `resolve` by the result endpoint."""
 
@@ -45,6 +62,7 @@ class BrowserRequests:
             emit(
                 EventType.BROWSER_REQUEST,
                 id=request_id,
+                run_id=run_id,
                 action=action,
                 **{name: value for name, value in fields.items() if value is not None},
             )
@@ -58,9 +76,12 @@ class BrowserRequests:
             self._pending.pop(key, None)
 
         if not result.get("ok"):
-            raise BrowserError(str(
-                    result.get("error") or result.get("reason") or "the browser could not do that"
-                ))
+            reason = str(result.get("error") or result.get("reason") or "the browser could not do that")
+            if reason.strip() == USER_TOOK_OVER:
+                raise BrowserStopped(TOOK_OVER_MESSAGE)
+            if reason.strip() == PAUSED_TIMEOUT:
+                raise BrowserStopped(PAUSED_MESSAGE)
+            raise BrowserError(reason)
         return result
 
     def resolve(self, run_id: str, user_id: str, request_id: str, result: dict) -> bool:
@@ -101,6 +122,9 @@ class BrowserSession:
         self.emit = emit
         self.conversation_id = conversation_id
 
+        # the user took over the tab: no browser call is made again in this run
+        self.took_over = False
+
         # the tabs this run has already worked on (None: the current tab): the user is brought to
         # a tab once per run, not on every click
         self.fronted_tabs: set[int | None] = set()
@@ -110,6 +134,15 @@ class BrowserSession:
         self.same_page_count = 0
 
     async def call(self, action: str, timeout_seconds: float, **fields: Any) -> dict:
-        return await self.requests.request(
-            self.run_id, self.user_id, self.emit, action, timeout_seconds, **fields
-        )
+        # after a take-over the extension is not contacted again
+        if self.took_over:
+            raise BrowserStopped(TOOK_OVER_MESSAGE)
+
+        try:
+            return await self.requests.request(
+                self.run_id, self.user_id, self.emit, action, timeout_seconds, **fields
+            )
+        except BrowserStopped as stopped:
+            if str(stopped) == TOOK_OVER_MESSAGE:
+                self.took_over = True
+            raise

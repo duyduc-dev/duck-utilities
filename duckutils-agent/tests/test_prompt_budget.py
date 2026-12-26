@@ -294,7 +294,7 @@ def test_the_browser_prompt_blocks_keep_their_rules():
         "refused",
         "already return the title and address",
         "ask the user to confirm",
-        "Never type passwords",
+        "Never put secrets",
     ):
         assert rule in BROWSER_RULES
     assert "still try screenshot_url" in BROWSER_MISSING_RULES
@@ -382,3 +382,13 @@ def test_the_title_is_made_by_the_smallest_tier_offered():
     asyncio.run(service("duckutils-sonnet").title("hello there", "duckutils-sonnet"))
 
     assert asked == ["name-duckutils-haiku", "name-duckutils-sonnet"]
+
+
+def test_the_browser_rules_have_one_honest_rule_for_every_permission_mode():
+    from src.agents.chat.prompts.system import BROWSER_RULES
+
+    # no rule is tied to a mode (manual, auto or full): the same text holds for all of them
+    for mode in ("manual", "auto", "full"):
+        assert mode not in BROWSER_RULES.lower().replace("manually", "")
+    assert "only when the user's request clearly asked for it" in BROWSER_RULES
+    assert "Never put secrets" in BROWSER_RULES

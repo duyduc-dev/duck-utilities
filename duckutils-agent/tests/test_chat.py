@@ -438,6 +438,11 @@ def test_routes(monkeypatch):
     assert client.post("/chat/conversations/title", json={"first_message": "hi"}).json() == {
         "title": "A title"
     }
+    # a first message of only files is titled from the file names; with neither it is refused
+    assert client.post(
+        "/chat/conversations/title", json={"first_message": "", "attachment_names": ["plan.pdf"]}
+    ).json() == {"title": "A title"}
+    assert client.post("/chat/conversations/title", json={"first_message": ""}).status_code == 422
 
     response = client.post(
         "/chat/conversations/stream",

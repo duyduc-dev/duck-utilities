@@ -186,7 +186,8 @@ def test_the_reviewer_gets_the_block(monkeypatch):
             return AIMessageChunk(content="NOTE: fine")
 
     monkeypatch.setattr(review_module, "get_llm", lambda settings, model=None: Reviewer())
-    reply(monkeypatch, AIMessageChunk(content="word " * 100), settings=Settings(chat_tools="calculator"))
+    # a draft under 1,500 characters with no tool result, maths or code is not reviewed: this one is long
+    reply(monkeypatch, AIMessageChunk(content="word " * 400), settings=Settings(chat_tools="calculator"))
     assert build_memory_context(MEMORY) in seen[1].content
 
 
