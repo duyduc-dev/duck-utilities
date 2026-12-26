@@ -17,6 +17,8 @@ export interface BrowserDeps {
   decide: (id: string, decision: "allow" | "deny") => void;
   /** Whether the user chose auto mode; read for every request. */
   isAuto: () => boolean;
+  /** Whether the live view shows the work of this reply, so its tabs need not come to the front. */
+  isPreviewing: (messageId: string) => boolean;
   /** Gives the result to the server; a failure here is nobody's to fix. */
   post: (result: BrowserResult) => Promise<unknown>;
   /** The page a step works on, to show beside the step. */
@@ -63,14 +65,36 @@ export async function answerBrowserRequest(
     return;
   }
 
-  // the setting is the user's: whatever the stream carried for these two is dropped
+  // the setting is the user's: whatever the stream carried for it is dropped
   const auto = deps.isAuto();
-  const request: BrowserRequest = { ...incoming, auto, seconds: undefined };
+  // "preview" is the card's own: a request from the stream never has it
+  const request: BrowserRequest = { ...incoming, auto, preview: undefined };
   const { action } = request;
 
-  if (!auto && (action === "click" || action === "type" || action === "open")) {
-    // opening makes a new tab: there is no page to name or to ask on yet
-    const title = action === "open" ? "" : await titleOf(request, deps, auto);
+  // the user watches the work in the chat: no tab comes to the front by itself, and a new one opens behind
+  // (whatever the agent sent for "background" is dropped); without the live view the work stays in sight
+  request.background = undefined;
+  if (deps.isPreviewing(messageId)) {
+    request.front = undefined;
+    if (action === "open") request.background = true;
+  }
+
+  // what changes a page asks in manual mode; scrolling, waiting, finding, going back and holding the tab do
+  // not, and in auto mode the extension itself asks about the risky ones
+  const needsCard =
+    action === "click" ||
+    action === "type" ||
+    action === "open" ||
+    action === "navigate" ||
+    action === "press";
+
+  if (!auto && needsCard) {
+    // an address is the whole subject of these two: there is no page to name or to ask on yet
+    const isAddress = action === "open" || action === "navigate";
+    const title = isAddress ? "" : await titleOf(request, deps, auto);
+
+    // only a click and typing are asked on the page too, as they name an element of it
+    const isAskedOnPage = action === "click" || action === "type";
 
     // is the card still waiting; a late answer from the page is ignored once it is not
     let isCardOpen = true;
@@ -101,14 +125,14 @@ export async function answerBrowserRequest(
         if (answer.text !== "unanswered") return;
       }
     }
-    if (action !== "open") void askOnPage();
+    if (isAskedOnPage) void askOnPage();
 
     const decision = await deps.ask({
       id: request.id,
       chatId,
       messageId,
       action,
-      number: (request.index ?? 0) + 1,
+      number: isAddress || action === "press" ? 0 : (request.index ?? 0) + 1,
       text: request.text,
       url: request.url,
       title,
@@ -116,7 +140,7 @@ export async function answerBrowserRequest(
     isCardOpen = false;
 
     // the question on the page goes away before anything runs
-    if (action !== "open") {
+    if (isAskedOnPage) {
       await deps.run({ id: `${request.id}:dismiss`, action: "dismiss", tabId: request.tabId, auto });
     }
 

@@ -12,6 +12,8 @@ import type {
 import type { LimitReached } from "@/api/usage/models";
 import { useAuthStore } from "@/hooks/useAuthStore";
 import { useBrowserApprovals } from "@/hooks/useBrowserApprovals";
+import { browserCaptureDeps } from "@/hooks/browserCaptureDeps";
+import { useBrowserCaptures } from "@/hooks/useBrowserCaptures";
 import { useBrowserMode } from "@/hooks/useBrowserMode";
 import { BrowserMode } from "@/lib/browser/models";
 import { askExtension } from "@/lib/browser/service";
@@ -38,6 +40,13 @@ import {
   withBrowserPage,
 } from "@/utilities/chat";
 import { RELAY_REPEAT_MS, relayOf, startReceiving } from "@/utilities/chatSync";
+import {
+  finishCapture,
+  isPreviewing,
+  startLiveCapture,
+  stepEnded,
+  stepStarted,
+} from "@/utilities/browserCapture";
 import { answerBrowserRequest } from "@/utilities/browserRequests";
 import { saveDraft } from "@/utilities/draft";
 import { isRefusal, RECONNECTING, sayError, UNFINISHED } from "@/utilities/errorText";
@@ -251,6 +260,9 @@ export function useChatStream(
         // the assistant wants something in the user's browser; only the tab receiving the reply does it
         const messageId = sent.replyId;
         if (messageId) {
+          // the pictures of the tab come while a step runs, and a moment after
+          stepStarted(messageId);
+          startLiveCapture(messageId, browserCaptureDeps);
           void answerBrowserRequest(
             event,
             { chatId, messageId },
@@ -259,16 +271,19 @@ export function useChatStream(
               ask: useBrowserApprovals.getState().ask,
               decide: useBrowserApprovals.getState().decide,
               isAuto: () => useBrowserMode.getState().mode === BrowserMode.Auto,
+              isPreviewing,
               post: (result) => postBrowserResult(chatId, messageId, result).catch(() => {}),
-              onPage: (action, tab) =>
+              onPage: (action, tab) => {
+                useBrowserCaptures.getState().noteTab(messageId, tab);
                 edit(chatId, (messages) =>
                   withBrowserPage(messages, messageId, action, {
                     title: tab.title,
                     url: tab.url,
                   }),
-                ),
+                );
+              },
             },
-          );
+          ).finally(() => stepEnded(messageId));
         }
         return;
       }
@@ -314,6 +329,9 @@ export function useChatStream(
         if (again) return run(again);
       }
     }
+
+    // the reply is over for good (a try to recover it returned above): the live pictures stop
+    if (sent.replyId) void finishCapture(sent.replyId, chatId, browserCaptureDeps);
 
     if (controller.current === mine) {
       controller.current = null;

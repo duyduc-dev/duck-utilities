@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import json
+import time
 
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import BaseMessage, HumanMessage, ToolMessage
@@ -10,6 +11,7 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 
 from src.agents.common.llm import message_text, thinking_text
+from src.agents.common.page_snapshots import prune_page_snapshots
 from src.agents.common.progress import get_emit
 from src.agents.common.retry import invoke_model, stream_model
 from src.core.events import EventType
@@ -97,6 +99,46 @@ async def run_tool_loop(
     max_iterations: int = 6,
     sees_images: bool = False,
 ) -> str:
+    """`_run_tool_loop`, and when the run called a browser tool, one line that sums it up.
+
+    The line `browser_run_summary` is for comparing the cost of browser runs.
+    """
+    stats = {"rounds": 0, "input_tokens": 0, "output_tokens": 0, "browser_calls": 0}
+    started = time.monotonic()
+    try:
+        return await _run_tool_loop(
+            llm,
+            messages,
+            tools,
+            config=config,
+            step_id=step_id,
+            max_iterations=max_iterations,
+            sees_images=sees_images,
+            stats=stats,
+        )
+    finally:
+        if stats["browser_calls"]:
+            logger.info(
+                "browser_run_summary",
+                step_id=step_id,
+                rounds=stats["rounds"],
+                input_tokens=stats["input_tokens"],
+                output_tokens=stats["output_tokens"],
+                elapsed_seconds=round(time.monotonic() - started, 1),
+            )
+
+
+async def _run_tool_loop(
+    llm: BaseChatModel,
+    messages: list[BaseMessage],
+    tools: list[BaseTool],
+    *,
+    config: RunnableConfig,
+    step_id: str,
+    max_iterations: int = 6,
+    sees_images: bool = False,
+    stats: dict,
+) -> str:
     """Return the model's final answer and emit token/tool_call/tool_result events.
 
     A picture a tool makes for the model (`model_images`) is shown to it only when `sees_images`: a
@@ -132,6 +174,10 @@ async def run_tool_loop(
 
     for round_number in range(1, max_iterations + 1):
         streamed = ""
+
+        # a page the model has seen again in a newer result is not sent a second time
+        prune_page_snapshots(messages)
+
         ai = await stream_model(runnable, messages, send)
         if ai is None:
             return ""
@@ -145,6 +191,21 @@ async def run_tool_loop(
             if isinstance(block, dict) and block.get("type") == "image"
         ]
         usage = getattr(ai, "usage_metadata", None) or {}
+        stats["rounds"] += 1
+        stats["input_tokens"] += usage.get("input_tokens") or 0
+        stats["output_tokens"] += usage.get("output_tokens") or 0
+
+        # what the prompt cache did: written to it, and read from it (input_tokens counts both).
+        # The raw usage of the response is the fallback when the langchain version leaves them out
+        cache_details = usage.get("input_token_details") or {}
+        raw_usage = (getattr(ai, "response_metadata", None) or {}).get("usage") or {}
+        cache_creation = cache_details.get("cache_creation")
+        if cache_creation is None:
+            cache_creation = raw_usage.get("cache_creation_input_tokens")
+        cache_read = cache_details.get("cache_read")
+        if cache_read is None:
+            cache_read = raw_usage.get("cache_read_input_tokens")
+
         logger.debug(
             "model_call",
             step_id=step_id,
@@ -154,6 +215,8 @@ async def run_tool_loop(
             image_bytes=sum(len(block["source"]["data"]) * 3 // 4 for block in image_blocks),
             input_tokens=usage.get("input_tokens"),
             output_tokens=usage.get("output_tokens"),
+            cache_creation_input_tokens=cache_creation,
+            cache_read_input_tokens=cache_read,
         )
         calls = getattr(ai, "tool_calls", None) or []
         if not calls:
@@ -167,6 +230,7 @@ async def run_tool_loop(
                 logger.warning("empty_answer_retry")
                 continue
             return answer
+        stats["browser_calls"] += sum(call["name"].startswith("browser_") for call in calls)
         messages.append(ai)
         answered = bool((message_text(ai.content) or streamed).strip()) and all(
             _after_answer(tool_map.get(call["name"])) for call in calls

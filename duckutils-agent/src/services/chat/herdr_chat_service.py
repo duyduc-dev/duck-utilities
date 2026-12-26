@@ -81,6 +81,8 @@ _CLAUDE_ENV = {
 _INSTALLED_READ_GUARD = "/usr/local/bin/duck-read-guard"
 _READ_GUARD = APP_ROOT / "docker" / "duck-read-guard"
 _SETTINGS_FILE = ".duck-settings.json"
+_BLOCKED_SCREEN_LINES = 25
+_BLOCKED_LINE_CHARACTERS = 200
 # "@some/path" in CLAUDE.md imports that file; for one outside the folder Claude Code asks whether to
 # allow it. The persona holds text of the user (memory), so every such "@" gets an invisible space
 # after it, which makes it plain text. An "@" inside a word (an email address) is left alone
@@ -203,6 +205,8 @@ _CLAUDE_MD_ANSWERING = """
   extension), and only when the persona above lists them. When it does not list them, the extension
   is not connected: say so, and do not try another way. Never use any other browser tool, such as
   "Claude in Chrome" (mcp__claude-in-chrome__*), and never ask which browser to use.
+  No list of the user's open tabs is given here: call mcp__{server}__browser_tabs once at the start
+  of a browser task.
 - Files the user attaches are saved in the folder "attachments" next to this file, and the message
   lists them. Read them with your Read tool (it reads images and PDFs too). The user sees only your
   final message, not the files you read.
@@ -572,6 +576,21 @@ class HerdrChatService:
                 # answer it, so the agent is closed; the next message starts a new one
                 if final_state == HerdrState.BLOCKED:
                     logger.warning("herdr_agent_blocked", agent=name)
+
+                    # what Claude asks: read before the agent is closed, to know the question
+                    with contextlib.suppress(HerdrError):
+                        screen = await self._client.read_screen(name)
+                        last_lines = [
+                            line[:_BLOCKED_LINE_CHARACTERS]
+                            for line in screen.splitlines()
+                            if line.strip()
+                        ][-_BLOCKED_SCREEN_LINES:]
+                        logger.warning(
+                            "herdr_agent_blocked_screen",
+                            agent=name,
+                            screen="\n".join(last_lines),
+                        )
+
                     with contextlib.suppress(HerdrError):
                         await self._client.close(name)
                         self._forget(name)
@@ -674,6 +693,17 @@ class HerdrChatService:
                         )
 
                     record_usage(input_tokens, output_tokens)
+
+                    # a run that used the browser is summed up (a round here is a message of Claude)
+                    if run.browser_calls:
+                        logger.info(
+                            "browser_run_summary",
+                            agent=name,
+                            rounds=used.messages if used is not None else None,
+                            input_tokens=input_tokens,
+                            output_tokens=output_tokens,
+                            elapsed_seconds=round(time.monotonic() - run.started_at, 1),
+                        )
 
         finally:
             self._busy.discard(name)

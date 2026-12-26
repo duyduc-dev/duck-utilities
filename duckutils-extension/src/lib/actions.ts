@@ -6,12 +6,18 @@ import { askOnPage, dismissOnPage } from "./confirm.ts";
 import * as indicator from "./indicator.ts";
 import { READ_LIMIT } from "./protocol.ts";
 import type { ElementFacts } from "./risk.ts";
+import { TAGS } from "./tags.ts";
 
-type Send = (method: string, params?: Record<string, unknown>) => Promise<any>;
+export type Send = (method: string, params?: Record<string, unknown>) => Promise<any>;
 
 export interface PageElement {
   tag: string;
   label: string;
+  /** False for a text field that is there but transparent or without size. */
+  visible: boolean;
+  inViewport: boolean;
+  /** Text can be typed into it. */
+  editable: boolean;
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -50,17 +56,19 @@ chrome.runtime.onMessage.addListener((request, sender) => {
   const target = running.get(tabId);
   if (target) void chrome.debugger.detach(target).catch(() => {});
   void release(tabId);
+  void lose(tabId, "The user pressed Stop on this tab");
   void indicator.clear(tabId);
 });
 
-function serial<T>(tabId: number, label: string, job: () => Promise<T>): Promise<T> {
+// Without a label the picture on the page is left as it is: looking at the tab is not an action.
+function serial<T>(tabId: number, label: string | null, job: () => Promise<T>): Promise<T> {
   const shown = async () => {
     checkStopped(tabId);
-    await indicator.start(tabId, label);
+    if (label !== null) await indicator.start(tabId, label);
     try {
       return await job();
     } finally {
-      indicator.stop(tabId);
+      if (label !== null) indicator.stop(tabId);
       checkStopped(tabId); // an action cut off by "Stop" reports that, not the debugger's error
     }
   };
@@ -140,7 +148,9 @@ class AttachError extends Error {}
 // inject them, often inside a closed shadow root). Runs in each frame of the page.
 const pageRemoveForeignFrames = () => {
   const strip = (root: Document | ShadowRoot) => {
-    for (const element of root.querySelectorAll<HTMLElement>("*")) {
+    for (const element of root.querySelectorAll("*")) {
+      // SVG and other non-HTML elements have no shadow root, and asking them for one throws
+      if (!(element instanceof HTMLElement)) continue;
       const shadow = chrome.dom.openOrClosedShadowRoot(element);
       if (shadow) strip(shadow);
       if (!(element instanceof HTMLIFrameElement)) continue;
@@ -182,12 +192,48 @@ async function release(tabId: number) {
   clearTimeout(held.timer);
   indicator.held(tabId, undefined);
   indicator.stop(tabId);
-  await chrome.debugger.detach(held.target).catch(() => {});
+  if (!watched.has(tabId)) await chrome.debugger.detach(held.target).catch(() => {});
   return true;
 }
 
+// Tabs a live preview is streaming: their debugger session stays until the preview ends.
+const watched = new Map<number, { target: Target; lost: (reason: string) => void }>();
+
+async function lose(tabId: number, reason: string) {
+  const viewer = watched.get(tabId);
+  if (!viewer) return;
+  watched.delete(tabId);
+  if (!holds.has(tabId)) await chrome.debugger.detach(viewer.target).catch(() => {});
+  viewer.lost(reason);
+}
+
+/** Attaches for a preview. `lost` is called if the session ends other than by `unwatch`. */
+export const watch = (tabId: number, lost: (reason: string) => void) =>
+  serial(tabId, null, async () => {
+    const target = holds.get(tabId)?.target ?? (await attach(tabId));
+    watched.set(tabId, { target, lost });
+    const send: Send = (method, params) => chrome.debugger.sendCommand(target, method, params);
+    // Background tabs are throttled and may not paint; make the page think it is in front.
+    await send("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {});
+    return { target, send };
+  });
+
+/** Ends what `watch` began; a hold or a running action keeps its own session. */
+export const unwatch = (tabId: number) =>
+  serial(tabId, null, async () => {
+    const viewer = watched.get(tabId);
+    if (!viewer) return;
+    watched.delete(tabId);
+    if (!holds.has(tabId)) await chrome.debugger.detach(viewer.target).catch(() => {});
+  }).catch(() => {}); // e.g. after "Stop"
+
 // The user pressed "Cancel" on the banner, opened DevTools, or the tab closed.
 chrome.debugger.onDetach.addListener((source) => {
+  for (const [tabId, { target, lost }] of watched) {
+    if (source.tabId !== tabId && !(source.targetId && source.targetId === target.targetId)) continue;
+    watched.delete(tabId);
+    lost("Chrome ended the debugging session");
+  }
   for (const [tabId, { target, timer }] of holds) {
     if (source.tabId !== tabId && !(source.targetId && source.targetId === target.targetId)) continue;
     clearTimeout(timer);
@@ -199,23 +245,22 @@ chrome.debugger.onDetach.addListener((source) => {
 
 /** Keeps the debugger on the tab for `seconds`, then releases it. Returns at once; again = new end time. */
 export const hold = (tabId: number, seconds: number) =>
-  serial(tabId, "Debugging", async () => {
+  serial(tabId, TAGS.debug, async () => {
     const held = holds.get(tabId);
     clearTimeout(held?.timer);
-    const target = held?.target ?? (await attach(tabId));
-    const timer = setTimeout(() => void serial(tabId, "Detaching", () => release(tabId)), seconds * 1000);
+    const target = held?.target ?? watched.get(tabId)?.target ?? (await attach(tabId));
+    const timer = setTimeout(() => void serial(tabId, TAGS.debug, () => release(tabId)), seconds * 1000);
     holds.set(tabId, { target, timer });
-    if (!held) await indicator.start(tabId, "Debugging");
+    if (!held) await indicator.start(tabId, TAGS.debug);
     indicator.held(tabId, Date.now() + seconds * 1000);
   });
 
 /** Ends a hold early; false when the tab was not held. */
-export const unhold = (tabId: number) => serial(tabId, "Detaching", () => release(tabId));
+export const unhold = (tabId: number) => serial(tabId, TAGS.debug, () => release(tabId));
 
-function withDebugger<T>(tabId: number, label: string, work: (send: Send) => Promise<T>) {
+function withDebugger<T>(tabId: number, label: string | null, work: (send: Send) => Promise<T>) {
   return serial(tabId, label, async () => {
-    const held = holds.get(tabId);
-    const target = held?.target ?? (await attach(tabId));
+    const target = holds.get(tabId)?.target ?? watched.get(tabId)?.target ?? (await attach(tabId));
     running.set(tabId, target);
     try {
       const send: Send = (method, params) => chrome.debugger.sendCommand(target, method, params);
@@ -224,7 +269,7 @@ function withDebugger<T>(tabId: number, label: string, work: (send: Send) => Pro
       return await work(send);
     } finally {
       running.delete(tabId);
-      if (!holds.has(tabId)) await chrome.debugger.detach(target).catch(() => {});
+      if (!holds.has(tabId) && !watched.has(tabId)) await chrome.debugger.detach(target).catch(() => {});
     }
   });
 }
@@ -259,27 +304,81 @@ async function settle(send: Send, quiet = 500, cap = 4000) {
   }
 }
 
-// Sent to the page: brings the element into view and says where it is and what it is called.
+// Sent to the page: brings the element into view and says where it is in the top page's viewport.
 const pagePoint = (index: number) => {
   const element = (window as any).__duckElements?.[index] as HTMLElement | undefined;
   if (!element?.isConnected) return null;
   element.scrollIntoView({ block: "center", inline: "center" });
   const box = element.getBoundingClientRect();
-  const name = (element.getAttribute("aria-label") || element.innerText || "").trim().replace(/\s+/g, " ").slice(0, 40);
-  return { x: box.x + box.width / 2, y: box.y + box.height / 2, name };
+  let x = box.x + box.width / 2;
+  let y = box.y + box.height / 2;
+  // inside a frame, add where the frame is
+  for (let frame = element.ownerDocument.defaultView?.frameElement; frame; frame = frame.ownerDocument.defaultView?.frameElement) {
+    const outer = frame.getBoundingClientRect();
+    const style = frame.ownerDocument.defaultView!.getComputedStyle(frame);
+    x += outer.x + frame.clientLeft + parseFloat(style.paddingLeft);
+    y += outer.y + frame.clientTop + parseFloat(style.paddingTop);
+  }
+  return { x, y };
+};
+
+const NOT_EDITABLE = 'That element is not a text field. Choose one marked "editable" in "list" or "find".';
+const UNCHANGED = "The text did not appear in the field. The site may need it clicked first, or may not accept typed text there.";
+
+// Sent to the page: whether text can go into the element. "opens" is a box that gets its field when clicked.
+const pageFieldKind = (index: number): "gone" | "editable" | "opens" | "no" => {
+  const element = (window as any).__duckElements?.[index] as HTMLInputElement | undefined;
+  if (!element?.isConnected) return "gone";
+  const tag = element.tagName;
+  const writable = !element.disabled && !element.readOnly;
+  const textInput = tag === "INPUT" && !/^(button|submit|reset|checkbox|radio|file|image|range|color|hidden)$/.test(element.type);
+  if (element.isContentEditable || (writable && (tag === "TEXTAREA" || textInput))) return "editable";
+  return /^(combobox|textbox|searchbox)$/.test(element.getAttribute("role") ?? "") ? "opens" : "no";
+};
+
+// Sent to the page after the click: puts the focus on the field and remembers what it held.
+const pageFocusField = (index: number): boolean => {
+  const element = (window as any).__duckElements?.[index] as HTMLInputElement;
+  const deepest = () => {
+    let active = document.activeElement as any;
+    for (;;) {
+      const inner = active?.shadowRoot?.activeElement ?? (active?.tagName === "IFRAME" ? active.contentDocument?.activeElement : null);
+      if (!inner) return active;
+      active = inner;
+    }
+  };
+  const fits = (node: any) => !!node && (node.isContentEditable || node.tagName === "INPUT" || node.tagName === "TEXTAREA");
+  let field: any = deepest();
+  if (fits(element)) {
+    // the click may have landed on something lying over the field
+    if (field !== element && !element.contains(field)) element.focus();
+    field = deepest();
+    if (field !== element && !element.contains(field)) return false;
+    field = element;
+  }
+  if (!fits(field)) return false;
+  (window as any).__duckField = { field, before: field.isContentEditable ? field.textContent : field.value };
+  return true;
+};
+
+const pageFieldChanged = (): boolean => {
+  const held = (window as any).__duckField;
+  delete (window as any).__duckField;
+  if (!held) return true;
+  return (held.field.isContentEditable ? held.field.textContent : held.field.value) !== held.before;
 };
 
 const GONE = 'That element is gone. Send "list" again.';
 
-async function show(tabId: number, spot: NonNullable<ReturnType<typeof pagePoint>>, verb: string) {
-  await indicator.point(tabId, spot.x, spot.y, spot.name ? `${verb} “${spot.name}”` : `${verb}…`);
+async function show(tabId: number, spot: NonNullable<ReturnType<typeof pagePoint>>, tag: string) {
+  await indicator.point(tabId, spot.x, spot.y, tag);
   await indicator.ripple(tabId);
 }
 
-async function clickElement(tabId: number, send: Send, index: number, verb: string) {
+async function clickElement(tabId: number, send: Send, index: number, tag: string) {
   const spot: ReturnType<typeof pagePoint> = await evaluate(send, `(${pagePoint})(${index})`);
   if (!spot) throw new Error(GONE);
-  await show(tabId, spot, verb);
+  await show(tabId, spot, tag);
   const { x, y } = spot;
   // The banner sits above the page, so it is out of the way while the mouse clicks.
   await indicator.without(tabId, async () => {
@@ -317,49 +416,114 @@ const pageSettle = (quiet: number, cap: number) =>
   });
 
 // Sent to the page (as source text by the debugger path, by chrome.scripting otherwise), so it uses
-// nothing from this file. Field values are not read, so typed passwords stay in the page.
-// With a query it keeps only matching elements, best match first; "click" counts in the returned list.
-const pageList = (query: string): { tag: string; label: string }[] => {
-  const selector = "a[href], button, input:not([type=hidden]), textarea, select, [role=button], [role=menuitem], [role=tab], [contenteditable=true]";
-  const wanted = query.trim().toLowerCase();
-  const found = [...document.querySelectorAll<HTMLElement>(selector)]
-    .filter((element) => element.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
-    .map((element) => {
-      const input = element as HTMLInputElement;
-      const buttonValue = element.tagName === "INPUT" && ["button", "submit"].includes(input.type) ? input.value : "";
-      const label = element.getAttribute("aria-label") || element.innerText || buttonValue || input.placeholder || input.name || "";
-      const clean = label.trim().replace(/\s+/g, " ");
-      const lower = clean.toLowerCase();
-      const rank = !wanted ? 0 : lower === wanted ? 0 : lower.startsWith(wanted) ? 1 : lower.includes(wanted) ? 2 : -1;
-      return { element, rank, tag: element.tagName.toLowerCase(), label: clean.slice(0, 60) };
-    })
-    .filter((item) => item.rank >= 0)
-    .sort((a, b) => a.rank - b.rank)
-    .slice(0, 100);
-  (window as any).__duckElements = found.map((item) => item.element);
-  return found.map(({ tag, label }) => ({ tag, label }));
+// nothing from this file. Field values are not read, so typed passwords stay in the page. It looks
+// inside open shadow roots and same-origin frames. With a query it keeps only matching elements, best
+// match first; "click" counts in the returned list.
+const pageList = (query: string): PageElement[] => {
+  const selector =
+    'a[href], button, input:not([type=hidden]), textarea, select, [role=button], [role=menuitem], [role=tab], [role=textbox], [role=searchbox], [role=combobox], [contenteditable=""], [contenteditable=true], [contenteditable=plaintext-only]';
+  const LIMIT = 100;
+  const tidy = (text: string | null | undefined) => (text ?? "").trim().replace(/\s+/g, " ");
+  // case- and accent-insensitive; "đ" has no decomposed form
+  const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/đ/g, "d");
+  const wanted = fold(tidy(query));
+
+  const candidates: { element: HTMLElement; hidden: boolean }[] = [];
+  const walk = (root: Document | ShadowRoot, hidden: boolean) => {
+    for (const element of root.querySelectorAll<HTMLElement>("*")) {
+      if (element.matches(selector)) candidates.push({ element, hidden });
+      if (element.shadowRoot) walk(element.shadowRoot, hidden);
+      if (element.tagName === "IFRAME") {
+        let inner: Document | null = null;
+        try {
+          inner = (element as HTMLIFrameElement).contentDocument;
+        } catch {
+          /* another origin */
+        }
+        if (inner) walk(inner, hidden || !element.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
+      }
+    }
+  };
+  walk(document, false);
+
+  const found = candidates.flatMap(({ element, hidden }, order) => {
+    const field = element as HTMLInputElement;
+    const tag = element.tagName;
+    const editable =
+      element.isContentEditable ||
+      (!field.disabled && !field.readOnly &&
+        (tag === "TEXTAREA" || (tag === "INPUT" && !/^(button|submit|reset|checkbox|radio|file|image|range|color)$/.test(field.type))));
+    const box = element.getBoundingClientRect();
+    const visible = !hidden && box.width > 0 && box.height > 0 && element.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+    // a composer can be transparent or without size and still take text
+    if (!visible && !(editable && element.checkVisibility({ visibilityProperty: true }))) return [];
+
+    const attribute = (name: string) => tidy(element.getAttribute(name));
+    const root = element.getRootNode() as Document;
+    const labelledBy = tidy(attribute("aria-labelledby").split(" ").map((id) => (id && root.getElementById?.(id)?.innerText) || "").join(" "));
+    const hint = attribute("aria-placeholder") || attribute("data-placeholder") || tidy(element.querySelector("[data-placeholder]")?.getAttribute("data-placeholder"));
+    const buttonValue = tag === "INPUT" && ["button", "submit"].includes(field.type) ? tidy(field.value) : "";
+    const own = tidy(field.labels?.[0]?.innerText);
+    // what is in a text field is not its name
+    const names = editable || /^(textbox|searchbox|combobox)$/.test(attribute("role"))
+      ? [attribute("aria-label"), labelledBy, tidy(field.placeholder), hint, own, attribute("title"), attribute("name")]
+      : [attribute("aria-label"), tidy(element.innerText), buttonValue, tidy(field.placeholder), hint, labelledBy, attribute("name"), attribute("title")];
+
+    let rank = wanted ? -1 : 0;
+    for (const name of wanted ? [...names, attribute("title")] : []) {
+      const text = fold(name);
+      const score = text === wanted ? 0 : text.startsWith(wanted) ? 1 : text.includes(wanted) ? 2 : -1;
+      if (score >= 0 && (rank < 0 || score < rank)) rank = score;
+    }
+    if (rank < 0) return [];
+
+    let x = box.x;
+    let y = box.y;
+    for (let frame = element.ownerDocument.defaultView?.frameElement; frame; frame = frame.ownerDocument.defaultView?.frameElement) {
+      const outer = frame.getBoundingClientRect();
+      x += outer.x + frame.clientLeft;
+      y += outer.y + frame.clientTop;
+    }
+    const inViewport = x + box.width > 0 && y + box.height > 0 && x < innerWidth && y < innerHeight;
+    const label = (names.find(Boolean) ?? "").slice(0, 60);
+    return [{ element, order, rank, entry: { tag: tag.toLowerCase(), label, visible, inViewport, editable } }];
+  });
+
+  // Too many: keep the text fields, then what is on screen; a composer is often last in a long page.
+  const weight = (item: (typeof found)[number]) => (item.entry.editable ? 0 : item.entry.inViewport ? 1 : 2);
+  found.sort((a, b) => a.rank - b.rank || weight(a) - weight(b) || a.order - b.order);
+  const kept = found.slice(0, LIMIT);
+  if (!wanted) kept.sort((a, b) => a.order - b.order);
+  (window as any).__duckElements = kept.map((item) => item.element);
+  (window as any).__duckLabels = kept.map((item) => item.entry.label);
+  return kept.map((item) => item.entry);
 };
 
-const pageAct = (index: number, text: string | null): boolean => {
+const pageClick = (index: number): boolean => {
   const element = (window as any).__duckElements?.[index] as HTMLElement | undefined;
   if (!element?.isConnected) return false;
   element.scrollIntoView({ block: "center", inline: "center" });
-  if (text === null) {
-    element.click();
-    return true;
-  }
-  element.focus();
-  const field = element as HTMLInputElement;
-  if (element.isContentEditable) {
-    document.execCommand("insertText", false, text);
-  } else {
-    // The native setter keeps React-style controlled inputs in step.
-    const proto = element.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-    Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(field, field.value + text);
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-    field.dispatchEvent(new Event("change", { bubbles: true }));
-  }
+  element.click();
   return true;
+};
+
+// Typing without the debugger. The field has been checked with pageFieldKind.
+const pageType = (index: number, text: string): boolean => {
+  const element = (window as any).__duckElements?.[index] as HTMLInputElement;
+  element.scrollIntoView({ block: "center", inline: "center" });
+  element.focus();
+  if (element.isContentEditable) {
+    const before = element.textContent;
+    element.ownerDocument.execCommand("insertText", false, text);
+    return !text || element.textContent !== before;
+  }
+  // The native setter keeps React-style controlled inputs in step.
+  const proto = element.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  const before = element.value;
+  Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(element, before + text);
+  element.dispatchEvent(new Event("input", { bubbles: true }));
+  element.dispatchEvent(new Event("change", { bubbles: true }));
+  return !text || element.value !== before;
 };
 
 const scripting = {
@@ -374,9 +538,16 @@ const scripting = {
     return inPage(tabId, (limit: number) => (document.body?.innerText ?? "").slice(0, limit), [READ_LIMIT]);
   },
   async act(tabId: number, index: number, text: string | null) {
+    if (text !== null) {
+      const kind = await inPage(tabId, pageFieldKind, [index]);
+      if (kind === "gone") throw new Error(GONE);
+      if (kind !== "editable") throw new Error(NOT_EDITABLE);
+    }
     const spot = await inPage(tabId, pagePoint, [index]);
-    if (spot) await show(tabId, spot, text === null ? "Clicking" : "Typing in");
-    if (!(await inPage(tabId, pageAct, [index, text]))) throw new Error(GONE);
+    if (spot) await show(tabId, spot, text === null ? TAGS.click : TAGS.type);
+    if (text === null) {
+      if (!(await inPage(tabId, pageClick, [index]))) throw new Error(GONE);
+    } else if (!(await inPage(tabId, pageType, [index, text]))) throw new Error(UNCHANGED);
     await sleep(300);
     await inPage(tabId, pageSettle, [600, 3000]).catch(() => sleep(800));
   },
@@ -405,21 +576,19 @@ async function withFallback<T>(name: string, debuggerPath: () => Promise<T>, scr
 }
 
 export const screenshot = (tabId: number) =>
-  withDebugger<string>(tabId, "Taking a screenshot", (send) =>
+  withDebugger<string>(tabId, TAGS.read, (send) =>
     indicator.without(tabId, async () => (await send("Page.captureScreenshot", { format: "png" })).data),
   );
-
-const listing = (query: string) => (query ? `Looking for “${query.slice(0, 40)}”` : "Looking at the page");
 
 export const list = (tabId: number, query = "") =>
   withFallback(
     "list",
     () =>
-      withDebugger<PageElement[]>(tabId, listing(query), async (send) => {
+      withDebugger<PageElement[]>(tabId, TAGS.read, async (send) => {
         await settle(send);
         return evaluate(send, `(${pageList})(${JSON.stringify(query)})`) as Promise<PageElement[]>;
       }),
-    () => serial(tabId, listing(query), () => scripting.list(tabId, query)),
+    () => serial(tabId, TAGS.read, () => scripting.list(tabId, query)),
   );
 
 // Returns after the page has had a moment to react, so the next "list" sees the new page.
@@ -427,24 +596,30 @@ export const click = (tabId: number, index: number) =>
   withFallback(
     "click",
     () =>
-      withDebugger(tabId, "Clicking", async (send) => {
-        await clickElement(tabId, send, index, "Clicking");
+      withDebugger(tabId, TAGS.click, async (send) => {
+        await clickElement(tabId, send, index, TAGS.click);
         await sleep(300);
         await settle(send, 600, 3000);
       }),
-    () => serial(tabId, "Clicking", () => scripting.act(tabId, index, null)),
+    () => serial(tabId, TAGS.click, () => scripting.act(tabId, index, null)),
   );
 
 export const type = (tabId: number, index: number, text: string) =>
   withFallback(
     "type",
     () =>
-      withDebugger(tabId, "Typing", async (send) => {
-        await clickElement(tabId, send, index, "Typing in");
+      withDebugger(tabId, TAGS.type, async (send) => {
+        // before clicking: typing must not press some button that was asked for by mistake
+        const kind = await evaluate(send, `(${pageFieldKind})(${index})`);
+        if (kind === "gone") throw new Error(GONE);
+        if (kind === "no") throw new Error(NOT_EDITABLE);
+        await clickElement(tabId, send, index, TAGS.type);
+        if (!(await evaluate(send, `(${pageFocusField})(${index})`))) throw new Error(NOT_EDITABLE);
         await send("Input.insertText", { text });
+        if (text && !(await evaluate(send, `(${pageFieldChanged})()`))) throw new Error(UNCHANGED);
         await settle(send, 300, 1500);
       }),
-    () => serial(tabId, "Typing", () => scripting.act(tabId, index, text)),
+    () => serial(tabId, TAGS.type, () => scripting.act(tabId, index, text)),
   );
 
 // Visible text of the page. Input values are not part of innerText, so passwords stay in the page.
@@ -452,12 +627,29 @@ export const read = (tabId: number) =>
   withFallback(
     "read",
     () =>
-      withDebugger<string>(tabId, "Reading the page", async (send) => {
+      withDebugger<string>(tabId, TAGS.read, async (send) => {
         await settle(send);
         return evaluate(send, `(document.body?.innerText ?? "").slice(0, ${READ_LIMIT})`);
       }),
-    () => serial(tabId, "Reading the page", () => scripting.read(tabId)),
+    () => serial(tabId, TAGS.read, () => scripting.read(tabId)),
   );
+
+const PREVIEW_SIDE = 1000;
+const PREVIEW_QUALITY = 60;
+
+/** A JPEG of what the tab shows, overlay included, with its long side at most `side` px. */
+export async function picture(send: Send, side: number, quality: number) {
+  const [width, height, ratio] = (await evaluate(send, "[innerWidth, innerHeight, devicePixelRatio]")) as number[];
+  const { cssVisualViewport: view } = await send("Page.getLayoutMetrics");
+  // The picture comes out at the screen's pixel density, so the scale allows for it.
+  const scale = Math.min(1, side / (Math.max(width!, height!) * ratio!));
+  const clip = { x: view.pageX, y: view.pageY, width, height, scale };
+  return (await send("Page.captureScreenshot", { format: "jpeg", quality, clip })).data as string;
+}
+
+/** For one picture of the live view: a small JPEG with DuckAI's banner, pointer and tag left in. */
+export const preview = (tabId: number) =>
+  withDebugger<string>(tabId, null, (send) => picture(send, PREVIEW_SIDE, PREVIEW_QUALITY));
 
 const NAVIGATE_CAP_MS = 15000;
 
@@ -469,7 +661,7 @@ export async function waitForPage(tabId: number) {
 }
 
 export const navigate = (tabId: number, url: string) =>
-  serial(tabId, `Opening ${new URL(url).hostname}`, async () => {
+  serial(tabId, TAGS.open, async () => {
     // Remember the address only while loading, so the user's own tab is not sent back to it later.
     const ours = opened.has(tabId);
     expectUrl(tabId, url);
@@ -483,7 +675,7 @@ export const navigate = (tabId: number, url: string) =>
   });
 
 export const back = (tabId: number) =>
-  serial(tabId, "Going back", async () => {
+  serial(tabId, TAGS.back, async () => {
     await chrome.tabs.goBack(tabId).catch(() => {
       throw new Error("There is no page to go back to");
     });
@@ -511,7 +703,7 @@ const pageScroll = (direction: ScrollDirection): string => {
 };
 
 export const scroll = (tabId: number, direction: ScrollDirection) =>
-  serial(tabId, `Scrolling ${direction}`, async () => {
+  serial(tabId, TAGS.scroll, async () => {
     await waitForWeb(tabId, 5000);
     const status = await inPage(tabId, pageScroll, [direction]);
     await inPage(tabId, pageSettle, [500, 3000]).catch(() => {});
@@ -539,7 +731,7 @@ export const KEY_NAMES = Object.keys(KEYS);
 
 /** Presses one key on the focused element. Debugger only: a scripted key event does nothing in a page. */
 export const press = (tabId: number, name: string) =>
-  withDebugger(tabId, `Pressing ${name}`, async (send) => {
+  withDebugger(tabId, TAGS.press, async (send) => {
     const { code, text, key = name } = KEYS[name]!;
     const event = { key, code: name, windowsVirtualKeyCode: code };
     await send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", ...event, text });
@@ -550,10 +742,10 @@ export const press = (tabId: number, name: string) =>
 
 /** Puts the mouse over an element, for menus that open on hover. */
 export const hover = (tabId: number, index: number) =>
-  withDebugger(tabId, "Hovering", async (send) => {
+  withDebugger(tabId, TAGS.hover, async (send) => {
     const spot: ReturnType<typeof pagePoint> = await evaluate(send, `(${pagePoint})(${index})`);
     if (!spot) throw new Error(GONE);
-    await show(tabId, spot, "Hovering over");
+    await show(tabId, spot, TAGS.hover);
     await indicator.without(tabId, () => send("Input.dispatchMouseEvent", { type: "mouseMoved", x: spot.x, y: spot.y }));
     await settle(send, 400, 2000);
   });
@@ -574,16 +766,22 @@ const pageSelect = (index: number, wanted: string): { chosen?: string; error?: s
 };
 
 export async function select(tabId: number, index: number, option: string) {
-  const label = `Choosing “${option.slice(0, 40)}”`;
   const { chosen, error } = await withFallback(
     "select",
     () =>
-      withDebugger<ReturnType<typeof pageSelect>>(tabId, label, async (send) => {
+      withDebugger<ReturnType<typeof pageSelect>>(tabId, TAGS.select, async (send) => {
+        const spot: ReturnType<typeof pagePoint> = await evaluate(send, `(${pagePoint})(${index})`);
+        if (spot) await show(tabId, spot, TAGS.select);
         const result = await evaluate(send, `(${pageSelect})(${index}, ${JSON.stringify(option)})`);
         await settle(send, 400, 2000);
         return result;
       }),
-    () => serial(tabId, label, () => inPage(tabId, pageSelect, [index, option])),
+    () =>
+      serial(tabId, TAGS.select, async () => {
+        const spot = await inPage(tabId, pagePoint, [index]);
+        if (spot) await show(tabId, spot, TAGS.select);
+        return inPage(tabId, pageSelect, [index, option]);
+      }),
   );
   if (error) throw new Error(error);
   return `Chose ${chosen}`;
@@ -597,7 +795,7 @@ const RUN_MS = 7000;
  */
 // __STORE_BUILD__ itself, not CAN_RUN: it is replaced before bundling, so the code is not in the store build.
 export const runScript = (tabId: number, url: string, code: string): Promise<string> =>
-  __STORE_BUILD__ ? Promise.reject(new Error("Unknown action")) : withDebugger<string>(tabId, "Running code you approved", async (send) => {
+  __STORE_BUILD__ ? Promise.reject(new Error("Unknown action")) : withDebugger<string>(tabId, TAGS.run, async (send) => {
     if ((await evaluate(send, "location.href")) !== url) throw new Error("The page changed after the approval; ask again");
     let timer: ReturnType<typeof setTimeout> | undefined;
     const { result, exceptionDetails } = await Promise.race([
@@ -610,9 +808,20 @@ export const runScript = (tabId: number, url: string, code: string): Promise<str
     return (JSON.stringify(result.value) ?? "undefined").slice(0, READ_LIMIT);
   });
 
+/** Shows the tag while `job` runs, without holding the tab's queue: for "wait" and for a tab being opened. */
+export async function tagged<T>(tabId: number, tag: string, job: () => Promise<T>) {
+  if ((stopped.get(tabId) ?? 0) > Date.now()) return job();
+  void indicator.start(tabId, tag);
+  try {
+    return await job();
+  } finally {
+    indicator.stop(tabId);
+  }
+}
+
 /** Asks on the page. It holds the tab's queue, so DuckAI cannot press or click its own question. */
 export const confirm = (tabId: number, question: string, detail: string, ms: number, cancelled = () => false) =>
-  serial(tabId, "Waiting for you", async () => (cancelled() ? "unanswered" : askOnPage(tabId, question, detail, ms)));
+  serial(tabId, TAGS.wait, async () => (cancelled() ? "unanswered" : askOnPage(tabId, question, detail, ms)));
 
 export const dismiss = (tabId: number) => dismissOnPage(tabId);
 
@@ -620,10 +829,7 @@ export const dismiss = (tabId: number) => dismissOnPage(tabId);
 const pageDescribe = (index: number): ElementFacts | null => {
   const element = (window as any).__duckElements?.[index] as HTMLInputElement | undefined;
   if (!element?.isConnected) return null;
-  const buttonValue = element.tagName === "INPUT" && ["button", "submit"].includes(element.type) ? element.value : "";
-  const name = (element.getAttribute("aria-label") || element.innerText || buttonValue || element.placeholder || element.name || element.title || "")
-    .trim()
-    .replace(/\s+/g, " ");
+  const name: string = (window as any).__duckLabels?.[index] ?? "";
   const autocomplete = element.getAttribute("autocomplete") ?? "";
   return {
     name: name.slice(0, 120),
@@ -633,16 +839,23 @@ const pageDescribe = (index: number): ElementFacts | null => {
 };
 
 /** Whether Enter or Space would act in a search box only. */
-const pageInSearch = () => !!document.activeElement?.matches("input[type=search], [role=search] input, [role=searchbox]");
+const pageInSearch = () => {
+  let active = document.activeElement as any;
+  for (;;) {
+    const inner = active?.shadowRoot?.activeElement ?? (active?.tagName === "IFRAME" ? active.contentDocument?.activeElement : null);
+    if (!inner) return !!active?.matches("input[type=search], [role=search] input, [role=searchbox]");
+    active = inner;
+  }
+};
 
 export async function describe(tabId: number, index: number) {
   const facts = await withFallback(
     "describe",
-    () => withDebugger<ElementFacts | null>(tabId, "Checking", (send) => evaluate(send, `(${pageDescribe})(${index})`)),
-    () => serial(tabId, "Checking", () => inPage(tabId, pageDescribe, [index])),
+    () => withDebugger<ElementFacts | null>(tabId, TAGS.read, (send) => evaluate(send, `(${pageDescribe})(${index})`)),
+    () => serial(tabId, TAGS.read, () => inPage(tabId, pageDescribe, [index])),
   );
   if (!facts) throw new Error(GONE);
   return facts;
 }
 
-export const inSearch = (tabId: number) => serial(tabId, "Checking", () => inPage(tabId, pageInSearch, []));
+export const inSearch = (tabId: number) => serial(tabId, TAGS.read, () => inPage(tabId, pageInSearch, []));

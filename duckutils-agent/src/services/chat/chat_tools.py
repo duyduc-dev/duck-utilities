@@ -4,6 +4,7 @@ Two callers use it: the normal model loop (`ChatReplyService.answer_with_tools`)
 that serves the same tools to a Claude agent, so no tool is made twice.
 """
 
+import time
 from dataclasses import dataclass, field
 
 from langchain_core.runnables import RunnableConfig
@@ -23,13 +24,23 @@ from src.tools.artifact.chat_create_artifact import ChatCreateArtifactTool
 from src.tools.artifact.chat_read_artifact import ChatReadArtifactTool
 from src.tools.artifact.chat_update_artifact import ChatUpdateArtifactTool
 from src.tools.browser.chat_browser import (
+    BrowserAttachTool,
+    BrowserBackTool,
     BrowserClickTool,
+    BrowserDetachTool,
+    BrowserFindTool,
+    BrowserGroupTabsTool,
     BrowserListTool,
+    BrowserNavigateTool,
     BrowserOpenTool,
+    BrowserPressTool,
     BrowserReadTool,
+    BrowserScrollTool,
     BrowserScreenshotTool,
     BrowserTabsTool,
     BrowserTypeTool,
+    BrowserUngroupTabsTool,
+    BrowserWaitTool,
 )
 from src.tools.chat_search.chat_search_chats import ChatSearchChatsTool
 from src.tools.file.chat_create_file import ChatCreateFileTool
@@ -67,6 +78,16 @@ PER_RUN_TOOLS = (
     "browser_click",
     "browser_type",
     "browser_open",
+    "browser_group_tabs",
+    "browser_ungroup_tabs",
+    "browser_scroll",
+    "browser_press",
+    "browser_navigate",
+    "browser_back",
+    "browser_wait",
+    "browser_find",
+    "browser_attach",
+    "browser_detach",
 )
 # the Claude agent reaches the tools through an MCP server of this name: a tool is `mcp__duck__<name>`
 MCP_SERVER_NAME = "duck"
@@ -84,12 +105,14 @@ class ChatRunContext:
     turns: list[dict]
     run_id: str | None = None
     user_id: str | None = None
+    conversation_id: str | None = None  # the extension reuses the tab this conversation opened
     artifacts: dict | None = None  # the documents of the conversation
     memory: dict | None = None  # what is remembered about the user
     browser: BrowserRequests | None = None  # given only when the caller has the extension
     browser_on: bool = False  # the browser tools are switched on (the flag browser_tools)
     can_call_tools: bool = True  # the model can call tools: subagents and memory need it
     model_name: str = ""  # the model the subagents run on
+    prompt_cache: bool = False  # the feature flag prompt_cache: the subagents cache their prompts too
 
 
 @dataclass
@@ -109,6 +132,8 @@ class ActiveRun:
     step_id: str
     system_prompt: str  # who the agent is and what its tools are for: written to its CLAUDE.md
     ended_turn: bool = False  # a tool (ask_user) asked the user: the agent must stop and wait
+    started_at: float = field(default_factory=time.monotonic)
+    browser_calls: int = 0  # the browser tools the agent called: the run is summarised if any
 
 
 class ChatToolBuilder:
@@ -192,8 +217,10 @@ class ChatToolBuilder:
             )
 
         # the documents of the conversation: the model may read and edit only these
-        # what follows the fixed prompt (documents, browser, memory rules), in this order
+        # what follows the fixed prompt (browser, memory rules, then the documents), in this order:
+        # the documents change from turn to turn, so they come last and the rest can be cached
         extra_prompts: list[str] = []
+        document_context = ""
         artifacts = run.artifacts
         if run_id and artifacts and artifacts["items"]:
             allowed_ids = {item["id"] for item in artifacts["items"]}
@@ -218,7 +245,7 @@ class ChatToolBuilder:
                         ),
                     )
                 )
-            extra_prompts.append(build_artifact_context(artifacts))
+            document_context = build_artifact_context(artifacts)
         if "ask_user" in tool_names:
 
             def on_question(question: str, options: list[str]) -> None:
@@ -244,7 +271,7 @@ class ChatToolBuilder:
             )
         browser = run.browser
         if run.browser_on and browser is not None and run_id and run.user_id and can_call_tools:
-            session = BrowserSession(browser, run_id, run.user_id, emit)
+            session = BrowserSession(browser, run_id, run.user_id, emit, run.conversation_id)
             browser_tools: list = [
                 BrowserTabsTool(session=session),
                 BrowserReadTool(session=session),
@@ -252,6 +279,16 @@ class ChatToolBuilder:
                 BrowserClickTool(session=session),
                 BrowserTypeTool(session=session),
                 BrowserOpenTool(session=session),
+                BrowserGroupTabsTool(session=session),
+                BrowserUngroupTabsTool(session=session),
+                BrowserScrollTool(session=session),
+                BrowserPressTool(session=session),
+                BrowserNavigateTool(session=session),
+                BrowserBackTool(session=session),
+                BrowserWaitTool(session=session),
+                BrowserFindTool(session=session),
+                BrowserAttachTool(session=session),
+                BrowserDetachTool(session=session),
                 BrowserScreenshotTool(
                     session=session,
                     files=FileContentService(settings),
@@ -280,14 +317,14 @@ class ChatToolBuilder:
             if can_call_tools and "ask_illustrator" in tool_names:
                 tools.append(
                     ChatAskIllustratorTool(
-                        llm=get_llm(settings, model=run.model_name),
+                        llm=get_llm(settings, model=run.model_name, prompt_cache=run.prompt_cache),
                         image_tool=image_tool,
                     )
                 )
         if can_call_tools and "ask_expert" in tool_names and settings.chat_max_specialists:
             tools.append(
                 ChatAskExpertTool(
-                    llm=get_llm(settings, model=run.model_name),
+                    llm=get_llm(settings, model=run.model_name, prompt_cache=run.prompt_cache),
                     tools=get_tools([name for name in EXPERT_TOOLS if name in tool_names]),
                     tool_timeout=settings.tool_timeout_seconds,
                     max_calls=settings.chat_max_specialists,
@@ -318,6 +355,9 @@ class ChatToolBuilder:
                         "emit": session.watch(emit),
                     },
                 }
+
+        if document_context:
+            extra_prompts.append(document_context)
 
         return BuiltTools(tools=tools, extra_prompts=extra_prompts, config=config)
 

@@ -125,7 +125,7 @@ class Settings(BaseSettings):
     # Tools
     tool_timeout_seconds: int = 30
     # Tools the chat model may call, comma separated; empty = chat without tools
-    chat_tools: str = "current_time,calculator,translate_pdf,web_search,fetch_url,view_page,screenshot_url,generate_image,create_file,read_attachment,create_artifact,read_artifact,update_artifact,ask_user,ask_expert,ask_illustrator,read_memory,save_memory,delete_memory,search_chats,browser_tabs,browser_screenshot,browser_read,browser_list,browser_click,browser_type,browser_open"
+    chat_tools: str = "current_time,calculator,translate_pdf,web_search,fetch_url,view_page,screenshot_url,generate_image,create_file,read_attachment,create_artifact,read_artifact,update_artifact,ask_user,ask_expert,ask_illustrator,read_memory,save_memory,delete_memory,search_chats,browser_tabs,browser_screenshot,browser_read,browser_list,browser_click,browser_type,browser_open,browser_group_tabs,browser_ungroup_tabs,browser_scroll,browser_press,browser_navigate,browser_back,browser_wait,browser_find,browser_attach,browser_detach"
     # Most tool calls one answer may use: a research needs a search and several pages
     chat_max_tool_rounds: int = Field(
         default=12,

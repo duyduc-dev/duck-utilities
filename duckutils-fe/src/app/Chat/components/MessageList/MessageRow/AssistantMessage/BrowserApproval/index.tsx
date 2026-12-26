@@ -29,9 +29,13 @@ export function BrowserApproval({ approval }: BrowserApprovalProps) {
         <span className="min-w-0 break-words">
           {approval.action === "open"
             ? t("chat:browser.open", { url: approval.url ?? "" })
-            : approval.action === "click"
-              ? t("chat:browser.click", { number: approval.number, title })
-              : t("chat:browser.type", { number: approval.number, title, text: shown })}
+            : approval.action === "navigate"
+              ? t("chat:browser.navigate", { url: approval.url ?? "" })
+              : approval.action === "press"
+                ? t("chat:browser.press", { key: shown, title })
+                : approval.action === "click"
+                  ? t("chat:browser.click", { number: approval.number, title })
+                  : t("chat:browser.type", { number: approval.number, title, text: shown })}
         </span>
       </p>
       <div className="flex items-center gap-2">

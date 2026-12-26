@@ -5,6 +5,8 @@ import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { TooltipProvider } from "@/components/Tooltip";
 import { queryClient } from "@/lib/queryClient";
 import { useAuthStore } from "@/hooks/useAuthStore";
+import { useBrowserCaptures } from "@/hooks/useBrowserCaptures";
+import { clearCards } from "@/lib/browser/cardStore";
 import { routeTree } from "@/routeTree.gen";
 import { i18nReady } from "@/i18n";
 import { resetFeatureFlags } from "@/utilities/featureFlags";
@@ -27,7 +29,12 @@ useAuthStore.subscribe((state, previous) => {
   if (userChanged) resetFeatureFlags();
 
   if (Boolean(state.tokens) === Boolean(previous.tokens)) return;
-  if (!state.tokens) queryClient.clear();
+  if (!state.tokens) {
+    queryClient.clear();
+    // nothing of the user stays in this browser: the browser cards and what is kept of them in memory
+    void clearCards();
+    useBrowserCaptures.getState().reset();
+  }
   void router.invalidate(); // re-runs the route guards
 });
 

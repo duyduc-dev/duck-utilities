@@ -167,6 +167,38 @@
     "other": {
       "running": "Đang dùng {{tool}}",
       "done": "Đã dùng {{tool}}"
+    },
+    "browser_find": {
+      "running": "Đang tìm một thứ trên trang",
+      "done": "Đã tìm một thứ trên trang"
+    },
+    "browser_navigate": {
+      "running": "Đang chuyển sang trang khác trong trình duyệt của bạn",
+      "done": "Đã chuyển sang trang khác trong trình duyệt của bạn"
+    },
+    "browser_back": {
+      "running": "Đang quay lại trang trước trong trình duyệt của bạn",
+      "done": "Đã quay lại trang trước trong trình duyệt của bạn"
+    },
+    "browser_wait": {
+      "running": "Đang chờ trang",
+      "done": "Đã chờ trang"
+    },
+    "browser_scroll": {
+      "running": "Đang cuộn trang",
+      "done": "Đã cuộn trang"
+    },
+    "browser_press": {
+      "running": "Đang nhấn một phím trong trình duyệt của bạn",
+      "done": "Đã nhấn một phím trong trình duyệt của bạn"
+    },
+    "browser_attach": {
+      "running": "Đang giữ một tab trong trình duyệt của bạn",
+      "done": "Đã giữ một tab trong trình duyệt của bạn"
+    },
+    "browser_detach": {
+      "running": "Đang thả một tab trong trình duyệt của bạn",
+      "done": "Đã thả một tab trong trình duyệt của bạn"
     }
   },
   "messages": {
@@ -373,7 +405,9 @@
       "manualHint": "DuckAI hỏi trước khi nhấp, nhập hoặc mở một trang.",
       "auto": "Tự động",
       "autoHint": "DuckAI tự chạy và dừng lại hỏi khi một bước có vẻ rủi ro."
-    }
+    },
+    "navigate": "Duck muốn chuyển đến {{url}} trong tab này",
+    "press": "Duck muốn nhấn {{key}} trên {{title}}"
   },
   "herdrNotice": {
     "title": "Claude đã sẵn sàng",
@@ -388,5 +422,12 @@
       "title": "Chọn Claude ở đây",
       "description": "Mở bộ chọn mô hình và tìm nhóm “Agent Claude”. Chọn “Claude Sonnet (agent)”, rồi gửi tin nhắn như bình thường."
     }
+  },
+  "browserPreview": {
+    "alt": "Ảnh chụp màn hình {{title}}",
+    "goToTab": "Đến tab",
+    "openTab": "Mở tab {{title}}",
+    "show": "Hiện bản xem trước",
+    "hide": "Ẩn bản xem trước"
   }
 }

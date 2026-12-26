@@ -2,6 +2,8 @@
 export enum FeatureFlagKey {
   HerdrChat = "herdr_chat",
   BrowserTools = "browser_tools",
+  /** On unless an admin turns it off; the server uses it, and the page does not ask for it. */
+  PromptCache = "prompt_cache",
 }
 
 /** What every logged-in user can read: the flags by key. A flag the server does not send is missing. */

@@ -24,6 +24,7 @@ from src.llm.types import ChatCompletionRequest, ChatMessage, ImagePart
 from src.core.logging import get_logger
 from src.services.chat.attachment_reader import ChatAttachmentReader
 from src.services.chat.browser_requests import BrowserRequests
+from src.tools.browser.chat_browser import compact_tabs
 from src.services.chat.chat_tools import MCP_TOOL_PREFIX, ActiveRun, ChatRunContext, ChatToolBuilder
 from src.services.chat.easter_egg import girlfriend_answer
 from src.services.chat.reply_draft import ReplyDraft
@@ -75,6 +76,9 @@ def to_langchain_messages(chat_messages: list[ChatMessage]) -> list[BaseMessage]
         )
         messages.append(message_class(content=content))
     return messages
+
+
+_TABS_TIMEOUT_SECONDS = 8  # the tab list before the first model call: short, a failure is ignored
 
 
 class ChatReplyService:
@@ -188,6 +192,7 @@ class ChatReplyService:
                             turns=turns,
                             run_id=run_id,
                             user_id=user_id,
+                            conversation_id=conversation_id,
                             artifacts=artifacts,
                             memory=memory,
                             browser=browser,
@@ -239,18 +244,22 @@ class ChatReplyService:
         can_call_tools = info.provider == "free_claude_code" and info.supports_tools
 
         # the tools of this run, and what they add to the prompt (see chat_tools.py)
+        # read for each run, so the admin page switches it without a deploy
+        prompt_cache = await self.flags.is_enabled(FeatureFlag.PROMPT_CACHE, user_id)
         run_context = ChatRunContext(
             config=config,
             step_id=step_id,
             turns=turns,
             run_id=run_id,
             user_id=user_id,
+            conversation_id=conversation_id,
             artifacts=artifacts,
             memory=memory,
             browser=browser,
             browser_on=await self.flags.is_enabled(FeatureFlag.BROWSER_TOOLS, user_id),
             can_call_tools=can_call_tools,
             model_name=info.name,
+            prompt_cache=prompt_cache,
         )
         built = self.tool_builder.build(run_context)
         tools = built.tools
@@ -267,7 +276,26 @@ class ChatReplyService:
         if not can_call_tools or not tools:
             return None
 
-        system_prompt = self._system_prompt(tools, extra_prompts, memory)
+        # the open tabs come with the prompt, after everything the cache holds, so the
+        # model needs no round of browser_tabs. A browser that does not answer is not waited for
+        has_tabs_tool = any(tool.name == "browser_tabs" for tool in tools)
+        tab_context = ""
+        if has_tabs_tool and browser is not None and run_id and user_id:
+            try:
+                answer = await browser.request(
+                    run_id,
+                    user_id,
+                    get_emit(config),
+                    "tabs",
+                    _TABS_TIMEOUT_SECONDS,
+                )
+                tabs = compact_tabs(answer.get("tabs") or [])
+                if tabs:
+                    tab_context = f"<open_tabs>\nThe tabs open in the user's browser now:\n{tabs}\n</open_tabs>"
+            except Exception as exc:
+                logger.debug("browser_tabs_not_read", error=str(exc)[:200])
+
+        system_prompt = self._system_prompt(tools, extra_prompts, memory, volatile=tab_context)
 
         # the same messages as `stream`, in the format of LangChain
         can_read_more = any(tool.name == "read_attachment" for tool in tools)
@@ -275,7 +303,12 @@ class ChatReplyService:
 
         async def run(thinking: bool) -> str:
             return await run_tool_loop(
-                get_llm(self.settings, model=info.name, thinking=thinking),
+                get_llm(
+                    self.settings,
+                    model=info.name,
+                    thinking=thinking,
+                    prompt_cache=prompt_cache,
+                ),
                 messages,
                 tools,
                 config=config,
@@ -302,8 +335,12 @@ class ChatReplyService:
         extra_prompts: list[str],
         memory: dict | None,
         tool_prefix: str = "",
+        volatile: str = "",
     ) -> str:
         """The prompt of a run with tools: the rules of a tool the run does not have are left out.
+
+        `volatile` is what changes from run to run (the open tabs): it goes at the very end, after
+        the stable part that the prompt cache holds.
 
         `tool_prefix` is for a model that calls the tools by another name (the Claude agent): its
         prompt also names only the tools it has.
@@ -314,7 +351,9 @@ class ChatReplyService:
         if tool_prefix:
             prompt = prefix_tool_names(prompt, tool_names, tool_prefix)
 
-        return with_memory(prompt, memory)
+        prompt = with_memory(prompt, memory)
+
+        return f"{prompt}\n\n{volatile}" if volatile else prompt
 
     async def review(
         self,

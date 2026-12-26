@@ -3,6 +3,8 @@
 
 // How long it stays after the last action, so a run of actions shows one steady picture.
 const LINGER_MS = 4000;
+// How long the action's tag stays after the action.
+const TAG_MS = 2000;
 // The time the pointer takes to travel; a click waits for it.
 const MOVE_MS = 550;
 
@@ -16,6 +18,8 @@ interface View {
   y?: number;
   /** Changes with every click, to start the ripple. */
   click: number;
+  /** When the tag fades, in ms since 1970; unset while the action runs. */
+  tagUntil?: number;
   /** When a hold ends, in ms since 1970. */
   until?: number;
   hidden: boolean;
@@ -27,6 +31,8 @@ interface Mark extends View {
 }
 
 const marked = new Map<number, Mark>();
+// Where the pointer was last, for an action with no target after the picture has gone.
+const lastSpot = new Map<number, { x: number; y: number }>();
 
 // Sent to the page, so it uses nothing from this file. It builds everything once and then only updates,
 // so the animations run on and the pointer glides. The closed shadow root keeps it out of the page's
@@ -36,6 +42,7 @@ const pageIndicator = (view: View | null, stopMessage: string, chatMessage: stri
   const scope = window as any;
   if (!view) {
     clearInterval(scope.__duckai?.clock);
+    clearTimeout(scope.__duckai?.fade);
     scope.__duckai = undefined;
     document.getElementById(id)?.remove();
     return;
@@ -81,8 +88,10 @@ const pageIndicator = (view: View | null, stopMessage: string, chatMessage: stri
       .pointer{position:absolute;left:0;top:0;transition:transform ${moveMs}ms cubic-bezier(.3,.8,.3,1)}
       .drift{animation:drift 3s ease-in-out infinite}
       .arrow{display:block;width:26px;height:26px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.3))}
-      .tag{position:absolute;left:20px;top:22px;max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:5px 11px;background:#fde047;color:#18181b;border:2px solid #18181b;border-radius:4px 14px 14px 14px;box-shadow:0 3px 0 #18181b;font:700 12px/1.3 system-ui,sans-serif}
-      .flip .tag{left:auto;right:4px;border-radius:14px 4px 14px 14px}
+      .tag{position:absolute;left:20px;top:22px;white-space:nowrap;padding:4px 12px;background:#0369a1;color:#fff;border:2px solid #18181b;border-radius:999px;box-shadow:0 3px 0 #18181b;font:700 12px/1.3 system-ui,sans-serif;transition:opacity .35s}
+      .tag.gone{opacity:0}
+      .flip .tag{left:auto;right:4px}
+      .up .tag{top:-28px}
       .ripple{position:absolute;left:-22px;top:-22px;width:44px;height:44px;border:3px solid #0ea5e9;border-radius:50%;opacity:0}
       .ripple.go{animation:ripple .7s ease-out 2}
       @keyframes flow{to{transform:translateX(-50%)}}
@@ -138,8 +147,13 @@ const pageIndicator = (view: View | null, stopMessage: string, chatMessage: stri
   state.until = view.until ?? 0;
   if (!view.until) state.left.textContent = "";
   state.tag.textContent = view.label;
-  const x = view.x ?? 36;
-  const y = view.y ?? innerHeight - 130;
+  clearTimeout(state.fade);
+  const left = view.tagUntil === undefined ? undefined : view.tagUntil - Date.now();
+  state.tag.classList.toggle("gone", left !== undefined && left <= 0);
+  if (left !== undefined && left > 0) state.fade = setTimeout(() => state.tag.classList.add("gone"), left);
+  const x = view.x ?? innerWidth / 2;
+  const y = view.y ?? innerHeight / 2;
+  state.pointer.classList.toggle("up", y > innerHeight - 90);
   state.pointer.classList.toggle("flip", x > innerWidth - 300);
   state.pointer.style.transform = `translate(${x}px, ${y}px)`;
   if (view.click !== state.click) {
@@ -154,7 +168,7 @@ const pageIndicator = (view: View | null, stopMessage: string, chatMessage: stri
 function draw(tabId: number) {
   const mark = marked.get(tabId);
   const view: View | null = mark
-    ? { label: mark.label, x: mark.x, y: mark.y, click: mark.click, until: mark.until, hidden: mark.hidden }
+    ? { label: mark.label, x: mark.x, y: mark.y, click: mark.click, tagUntil: mark.tagUntil, until: mark.until, hidden: mark.hidden }
     : null;
   return chrome.scripting
     .executeScript({ target: { tabId }, func: pageIndicator, args: [view, STOP_MESSAGE, OPEN_CHAT_MESSAGE, MOVE_MS], injectImmediately: true })
@@ -162,19 +176,24 @@ function draw(tabId: number) {
 }
 
 export async function start(tabId: number, label: string) {
-  const mark = marked.get(tabId) ?? { uses: 0, label, click: 0, hidden: false };
+  const mark = marked.get(tabId) ?? { uses: 0, label, click: 0, hidden: false, ...lastSpot.get(tabId) };
   clearTimeout(mark.timer);
   mark.uses++;
   mark.label = label;
+  mark.tagUntil = undefined;
   marked.set(tabId, mark);
   await draw(tabId);
 }
 
 export function stop(tabId: number) {
   const mark = marked.get(tabId);
-  if (!mark || --mark.uses > 0) return;
-  mark.label = mark.until ? "Debugging" : "Thinking…";
+  if (!mark) return;
+  mark.uses--;
+  // A hold keeps the picture up without being an action, so the tag fades under it too.
+  if (mark.uses > (mark.until ? 1 : 0)) return;
+  mark.tagUntil = Date.now() + TAG_MS;
   void draw(tabId);
+  if (mark.uses > 0) return;
   mark.timer = setTimeout(() => {
     marked.delete(tabId);
     void draw(tabId);
@@ -186,6 +205,7 @@ export async function point(tabId: number, x: number, y: number, label: string) 
   const mark = marked.get(tabId);
   if (!mark) return;
   Object.assign(mark, { x, y, label });
+  lastSpot.set(tabId, { x, y });
   await draw(tabId);
   await new Promise((resolve) => setTimeout(resolve, MOVE_MS));
 }
@@ -211,6 +231,9 @@ export async function clear(tabId: number) {
   await draw(tabId);
 }
 
+/** True while it is out of sight for a click or a screenshot. */
+export const isHidden = (tabId: number) => marked.get(tabId)?.hidden === true;
+
 /** Runs `job` with it out of sight, so it is not in a screenshot and the banner takes no click. */
 export async function without<T>(tabId: number, job: () => Promise<T>) {
   const set = async (hidden: boolean) => {
@@ -226,6 +249,8 @@ export async function without<T>(tabId: number, job: () => Promise<T>) {
     await set(false);
   }
 }
+
+chrome.tabs.onRemoved.addListener((tabId) => void lastSpot.delete(tabId));
 
 // A new page does not have the picture of the old one.
 chrome.tabs.onUpdated.addListener((tabId, change) => {

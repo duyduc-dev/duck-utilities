@@ -58,7 +58,9 @@ class BrowserRequests:
             self._pending.pop(key, None)
 
         if not result.get("ok"):
-            raise BrowserError(str(result.get("error") or "the browser could not do that"))
+            raise BrowserError(str(
+                    result.get("error") or result.get("reason") or "the browser could not do that"
+                ))
         return result
 
     def resolve(self, run_id: str, user_id: str, request_id: str, result: dict) -> bool:
@@ -91,11 +93,21 @@ class BrowserSession:
         run_id: str,
         user_id: str,
         emit: Callable[..., None],
+        conversation_id: str | None = None,
     ):
         self.requests = requests
         self.run_id = run_id
         self.user_id = user_id
         self.emit = emit
+        self.conversation_id = conversation_id
+
+        # the tabs this run has already worked on (None: the current tab): the user is brought to
+        # a tab once per run, not on every click
+        self.fronted_tabs: set[int | None] = set()
+
+        # the last page-reading call and how many times in a row it gave the same page (loop guard)
+        self.last_page_call: tuple | None = None
+        self.same_page_count = 0
 
     async def call(self, action: str, timeout_seconds: float, **fields: Any) -> dict:
         return await self.requests.request(

@@ -98,6 +98,20 @@ class BrowserElement(BaseModel):
 
 class BrowserListedTab(BrowserTab):
     active: bool = False
+    window_id: int | None = Field(default=None, alias="windowId")
+    group_id: int | None = Field(default=None, alias="groupId")  # -1: in no group
+    group_title: str | None = Field(default=None, max_length=200, alias="groupTitle")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class BrowserSkippedTab(BaseModel):
+    """A tab the extension left out of a group or ungroup request, and why."""
+
+    tab_id: int = Field(alias="tabId")
+    reason: str = Field(max_length=500)
+
+    model_config = ConfigDict(populate_by_name=True)
 
 
 class BrowserResultRequest(BaseModel):
@@ -112,6 +126,14 @@ class BrowserResultRequest(BaseModel):
     text: str | None = Field(default=None, max_length=500_000)
     elements: list[BrowserElement] | None = Field(default=None, max_length=1000)
     tabs: list[BrowserListedTab] | None = Field(default=None, max_length=500)
+    reason: str | None = Field(default=None, max_length=2000)  # why an `ok: false` did nothing
+    # the result of group_tabs and ungroup_tabs
+    group_id: int | None = Field(default=None, alias="groupId")
+    group_title: str | None = Field(default=None, max_length=200, alias="groupTitle")
+    tab_ids: list[int] | None = Field(default=None, max_length=500, alias="tabIds")
+    skipped: list[BrowserSkippedTab] | None = Field(default=None, max_length=500)
+
+    model_config = ConfigDict(populate_by_name=True)
 
 
 class MemoryEditRequest(BaseModel):

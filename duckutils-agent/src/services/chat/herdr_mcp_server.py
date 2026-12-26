@@ -95,6 +95,9 @@ class HerdrMcpServer:
         if tool is None:
             return self._error(_NOT_IN_RUN_MESSAGE)
 
+        if name.startswith("browser_"):
+            run.browser_calls += 1
+
         # the same events as the loop of the normal model, so the user sees the tool at work
         config = run.built.config
         emit = get_emit(config)

@@ -208,7 +208,17 @@ class ChatRunService:
                             "action": fields["action"],
                             **{
                                 key: fields[name]
-                                for name, key in (("tab_id", "tabId"), ("index", "index"), ("text", "text"), ("url", "url"))
+                                for name, key in (
+                                    ("tab_id", "tabId"),
+                                    ("tab_ids", "tabIds"),
+                                    ("reuse_key", "reuseKey"),
+                                    ("front", "front"),
+                                    ("seconds", "seconds"),
+                                    ("title", "title"),
+                                    ("index", "index"),
+                                    ("text", "text"),
+                                    ("url", "url"),
+                                )
                                 if name in fields
                             },
                         },

@@ -167,6 +167,38 @@
     "other": {
       "running": "Using {{tool}}",
       "done": "Used {{tool}}"
+    },
+    "browser_find": {
+      "running": "Looking for something on the page",
+      "done": "Looked for something on the page"
+    },
+    "browser_navigate": {
+      "running": "Going to another page in your browser",
+      "done": "Went to another page in your browser"
+    },
+    "browser_back": {
+      "running": "Going back a page in your browser",
+      "done": "Went back a page in your browser"
+    },
+    "browser_wait": {
+      "running": "Waiting for the page",
+      "done": "Waited for the page"
+    },
+    "browser_scroll": {
+      "running": "Scrolling the page",
+      "done": "Scrolled the page"
+    },
+    "browser_press": {
+      "running": "Pressing a key in your browser",
+      "done": "Pressed a key in your browser"
+    },
+    "browser_attach": {
+      "running": "Holding a tab in your browser",
+      "done": "Held a tab in your browser"
+    },
+    "browser_detach": {
+      "running": "Letting go of a tab in your browser",
+      "done": "Let go of a tab in your browser"
     }
   },
   "messages": {
@@ -379,7 +411,9 @@
       "manualHint": "DuckAI asks before it clicks, types or opens a page.",
       "auto": "Auto",
       "autoHint": "DuckAI runs on its own and pauses to ask if a step looks risky."
-    }
+    },
+    "navigate": "Duck wants to go to {{url}} in this tab",
+    "press": "Duck wants to press {{key}} on {{title}}"
   },
   "herdrNotice": {
     "title": "Claude is now available",
@@ -394,5 +428,12 @@
       "title": "Choose Claude here",
       "description": "Open the model picker and look for the “Claude agent” group. Pick “Claude Sonnet (agent)”, then send your message as usual."
     }
+  },
+  "browserPreview": {
+    "alt": "Screenshot of {{title}}",
+    "goToTab": "Go to tab",
+    "openTab": "Open the tab {{title}}",
+    "show": "Show the preview",
+    "hide": "Hide the preview"
   }
 }

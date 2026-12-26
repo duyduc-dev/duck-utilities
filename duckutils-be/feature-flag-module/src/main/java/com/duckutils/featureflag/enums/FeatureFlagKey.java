@@ -8,7 +8,9 @@ import java.util.Optional;
 public enum FeatureFlagKey {
 
     HERDR_CHAT("herdr_chat"),
-    BROWSER_TOOLS("browser_tools");
+    BROWSER_TOOLS("browser_tools"),
+    /** On unless an admin turns it off; the agent also takes a missing or unreachable flag as on. */
+    PROMPT_CACHE("prompt_cache");
 
     private final String text;
 

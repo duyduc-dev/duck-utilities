@@ -7,9 +7,22 @@ export type BrowserAction =
   | "click"
   | "type"
   | "open"
+  | "find"
+  | "navigate"
+  | "back"
+  | "wait"
+  | "scroll"
+  | "press"
+  | "attach"
+  | "detach"
+  // brings a tab to the front; the user asks for it with a button
+  | "switch"
   // asks the same question as the chat card, on the controlled page, and "dismiss" takes it away
   | "confirm"
-  | "dismiss";
+  | "dismiss"
+  // put tabs in a named tab group, or take them out; cosmetic, so they never need approval
+  | "group_tabs"
+  | "ungroup_tabs";
 
 /** How much the assistant may do in the browser without asking. */
 export enum BrowserMode {
@@ -22,14 +35,27 @@ export interface BrowserRequest {
   id: string;
   action: BrowserAction;
   tabId?: number;
+  /** "group_tabs", "ungroup_tabs": which tabs; without it `tabId`, else the default tab. */
+  tabIds?: number[];
+  /** "group_tabs": the name of the group. */
+  title?: string;
   /** Position in the list of elements, from 0. */
   index?: number;
+  /** What to type; for "find" the label, for "scroll" up, down, top or bottom, for "press" the key. */
   text?: string;
-  /** The address to open, for "open". */
+  /** The address to open, for "open" and "navigate". */
   url?: string;
+  /** For the actions that change the page: bring the tab to the front first, so the user sees it. */
+  front?: boolean;
+  /** "open": open the tab behind the one in front. The live view shows the work, so the user stays where they are. */
+  background?: boolean;
+  /** "open": a page opened before with the same key is used again instead of a new tab. */
+  reuseKey?: string;
   /** The user's setting, never the model's: in auto mode the extension itself asks about risky steps. */
   auto?: boolean;
-  /** How long "confirm" waits for an answer on the page. */
+  /** "screenshot": the live view of the chat card, with the pointer and banner left in, as a small JPEG. Only the card asks. */
+  preview?: boolean;
+  /** "confirm": how long it waits for an answer on the page. "wait", "attach": how long. */
   seconds?: number;
 }
 
@@ -45,11 +71,25 @@ export interface BrowserResult {
   ok: boolean;
   error?: string;
   tab?: BrowserTab;
-  /** data:image/png;base64,... */
+  /** data:image/png;base64,...; for a preview screenshot, data:image/jpeg;base64,... */
   image?: string;
   text?: string;
   elements?: { tag: string; label: string }[];
-  tabs?: (BrowserTab & { active: boolean })[];
+  /** `groupId` is -1 and `groupTitle` null for a tab in no group (null also for an unnamed group). */
+  tabs?: (BrowserTab & {
+    active: boolean;
+    windowId: number;
+    groupId: number;
+    groupTitle: string | null;
+    /** The site's own icon, when the extension sends it. */
+    favIconUrl?: string;
+  })[];
+  /** "group_tabs": the group the tabs are now in. */
+  groupId?: number;
+  groupTitle?: string;
+  /** "group_tabs", "ungroup_tabs": the tabs that were changed, and the ones left alone. */
+  tabIds?: number[];
+  skipped?: { tabId: number; reason: string }[];
   version?: string;
 }
 
@@ -60,11 +100,12 @@ export interface BrowserApproval {
   chatId: string;
   /** The reply that asked. */
   messageId: string;
-  action: "click" | "type" | "open";
-  /** The number of the element as the assistant says it, from 1; 0 for "open". */
+  action: "click" | "type" | "open" | "navigate" | "press";
+  /** The number of the element as the assistant says it, from 1; 0 where no element is meant. */
   number: number;
+  /** What is typed, or the key for "press". */
   text?: string;
-  /** The address "open" goes to. */
+  /** The address "open" and "navigate" go to. */
   url?: string;
   /** Title of the page; empty when it is not known. */
   title: string;
@@ -72,3 +113,34 @@ export interface BrowserApproval {
 
 /** "gone": the run ended while the card was open, so there is nobody to answer. */
 export type BrowserDecision = "allow" | "deny" | "gone";
+
+/** What the card says about the page DuckAI works on. */
+export interface BrowserPageInfo {
+  /** The site's address without "www.", such as "linkedin.com". */
+  host: string;
+  /** The title of the page. */
+  title: string;
+  /** The site's own icon; empty when the extension did not send a usable one. */
+  iconUrl: string;
+}
+
+/**
+ * The compact card of a reply as it is kept in the user's browser (IndexedDB), to show it again after a
+ * reload. It stays there: it is never uploaded, and never sent to the agent or the server.
+ */
+export interface SavedBrowserCard {
+  messageId: string;
+  chatId: string;
+  /** When it was saved, in ms since 1970. The oldest are removed first. */
+  savedAt: number;
+  /** The tab it was taken from; the same one after a reload, unless the browser was restarted. */
+  tabId: number;
+  url: string;
+  title: string;
+  host: string;
+  iconUrl: string;
+  /** A small JPEG of the page. */
+  thumbnail: string;
+  /** A larger JPEG, kept for the newest card of each chat only. */
+  large?: string;
+}

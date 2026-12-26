@@ -7,6 +7,7 @@ import { useBrowserApprovals } from "@/hooks/useBrowserApprovals";
 import { isWriting } from "@/utilities/chat";
 import { ArtifactCard } from "./ArtifactCard";
 import { BrowserApproval } from "./BrowserApproval";
+import { BrowserPreview } from "./BrowserPreview";
 import { GeneratedImage } from "./GeneratedImage";
 import { MemoryChanges } from "@/containers/MemoryChanges";
 import { changesOf } from "@/containers/MemoryChanges/service";
@@ -90,6 +91,7 @@ export function AssistantMessage({
             quiet={reviewing}
           />
         ) : null}
+        <BrowserPreview messageId={message.id} streaming={streaming} />
         {hasContent ? (
           <Markdown
             onOpenFile={onOpenFile}

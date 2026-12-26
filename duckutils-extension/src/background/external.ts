@@ -2,13 +2,25 @@
 import * as actions from "../lib/actions.ts";
 import { CAN_RUN } from "../lib/build.ts";
 import { approveScript } from "./approval.ts";
+import * as groups from "./groups.ts";
+import * as reuse from "./reuse.ts";
+import { hasPreview, listenForPreviews } from "./stream.ts";
 import { isAllowedOrigin } from "../lib/config.ts";
 import { DEFAULT_HOLD_SECONDS, MAX_HOLD_SECONDS, MAX_SCRIPT, MAX_URL, MAX_WAIT_SECONDS } from "../lib/protocol.ts";
 import type { ExternalRequest, ExternalResult, TabInfo } from "../lib/protocol.ts";
+import { TAGS } from "../lib/tags.ts";
 import { riskyAddress, riskyClick, riskyType } from "../lib/risk.ts";
 import { defaultTab, isWebUrl, setDefaultTab } from "./tabs.ts";
 
 const toInfo = (tab: chrome.tabs.Tab): TabInfo => ({ id: tab.id!, title: tab.title ?? "", url: tab.url ?? "" });
+
+// Some sites use a very large data: address as the icon; those are left out.
+const MAX_ICON = 10_000;
+/** For "open" and "tabs": with the site's icon, when the tab has one. */
+const withIcon = (tab: chrome.tabs.Tab): TabInfo => ({
+  ...toInfo(tab),
+  ...(tab.favIconUrl && tab.favIconUrl.length <= MAX_ICON ? { favIconUrl: tab.favIconUrl } : {}),
+});
 
 async function targetTab(request: ExternalRequest, sender: chrome.runtime.MessageSender) {
   // Never guess which tab to bring up or close.
@@ -51,37 +63,19 @@ function loaded(tabId: number) {
   });
 }
 
-const GROUP_TITLE = "DuckAI";
-
-// Puts a tab this extension opened into the window's "DuckAI" group (created once, then reused).
-// Only cosmetic, so a failure is logged and the open still succeeds.
-async function groupTab(tab: chrome.tabs.Tab) {
-  try {
-    const [existing] = await chrome.tabGroups.query({ title: GROUP_TITLE, windowId: tab.windowId });
-    if (existing) {
-      await chrome.tabs.group({ tabIds: [tab.id!], groupId: existing.id });
-      return;
-    }
-    const groupId = await chrome.tabs.group({ tabIds: [tab.id!], createProperties: { windowId: tab.windowId } });
-    await chrome.tabGroups.update(groupId, { title: GROUP_TITLE, color: "grey", collapsed: false });
-  } catch (error) {
-    console.warn("Could not group the tab", error);
-  }
-}
-
 function checkUrl(url: unknown): asserts url is string {
   if (typeof url !== "string" || !/^https?:\/\//i.test(url)) throw new Error("Only http(s) pages can be opened");
   if (url.length > MAX_URL) throw new Error(`The url is longer than ${MAX_URL} characters`);
 }
 
-// Always a new tab, brought to the front; the sender's own tab is never navigated, so the chat goes on.
-async function open(url: unknown) {
-  checkUrl(url);
-  const created = await chrome.tabs.create({ url, active: true });
+// Always a new tab, in front unless "background"; the sender's own tab is never navigated, so the chat goes on.
+async function openTab(url: string, background: boolean, reuseKey?: string) {
+  const created = await chrome.tabs.create({ url, active: !background });
   actions.expectUrl(created.id!, url);
   await setDefaultTab(created.id!);
-  await groupTab(created);
-  await loaded(created.id!);
+  if (reuseKey !== undefined) await reuse.rememberTab(reuseKey, created.id!, url);
+  await groups.adopt(created.id!);
+  await actions.tagged(created.id!, TAGS.open, () => loaded(created.id!));
   // "complete" can be reported for a blank or another extension's page first; wait for the real one.
   const end = Date.now() + 8000;
   let tab = await chrome.tabs.get(created.id!);
@@ -95,12 +89,66 @@ async function open(url: unknown) {
       await chrome.tabs.update(created.id!, { url }).catch(() => {});
     }
   }
-  return toInfo(tab);
+  return withIcon(tab);
+}
+
+// A tab already opened for this reuseKey and address, as it is: no new tab and no reload.
+async function reopen(url: string, background: boolean, reuseKey: string) {
+  // Out of the group means the user has taken it over.
+  const tab = await reuse.rememberedTab(reuseKey, url, groups.inDuckGroup);
+  if (!tab) return undefined;
+  if (!background) {
+    await chrome.tabs.update(tab.id!, { active: true });
+    await chrome.windows.update(tab.windowId, { focused: true });
+  }
+  actions.expectUrl(tab.id!, url);
+  await setDefaultTab(tab.id!);
+  return withIcon(await chrome.tabs.get(tab.id!));
+}
+
+// Asks first in Auto mode about an address that could carry data out; a reused tab loads nothing.
+async function open(request: ExternalRequest) {
+  const { url, reuseKey } = request;
+  const background = request.background === true;
+  checkUrl(url);
+  const create = async () => {
+    // There is no page to ask on yet, so this asks in a window.
+    if (request.auto === true && riskyAddress(url)) {
+      const page = { title: "A new tab", url };
+      if (!(await approveScript(page, url, "Allow DuckAI to open this address?"))) throw new Error("The user did not approve it. Do not retry.");
+    }
+    return openTab(url, background, reuseKey);
+  };
+  if (reuseKey === undefined) return create();
+  if (typeof reuseKey !== "string" || !reuseKey.trim() || reuseKey.length > reuse.MAX_REUSE_KEY) {
+    throw new Error(`reuseKey must be 1 to ${reuse.MAX_REUSE_KEY} characters`);
+  }
+  return reuse.oneAtATime(reuseKey, async () => (await reopen(url, background, reuseKey)) ?? create());
 }
 
 function needIndex(request: ExternalRequest) {
   if (!Number.isInteger(request.index) || request.index! < 0) throw new Error("index must be a number from 0");
   return request.index!;
+}
+
+// Which tabs "group_tabs" and "ungroup_tabs" are about.
+async function needTabIds(request: ExternalRequest, sender: chrome.runtime.MessageSender) {
+  const given: unknown = request.tabIds ?? (request.tabId === undefined ? undefined : [request.tabId]);
+  if (given === undefined) {
+    const tab = await defaultTab(sender.tab?.id);
+    if (!tab) throw new Error("No web page tab is open");
+    return [tab.id!];
+  }
+  if (!Array.isArray(given) || !given.length || !given.every((id) => Number.isInteger(id) && id >= 0)) {
+    throw new Error("tabIds must be a list of tab ids");
+  }
+  return given as number[];
+}
+
+function needTitle(value: unknown = "DuckAI") {
+  const title = typeof value === "string" ? value.trim() : "";
+  if (!title || title.length > groups.MAX_GROUP_TITLE) throw new Error(`title must be 1 to ${groups.MAX_GROUP_TITLE} characters`);
+  return title;
 }
 
 function needSeconds(value: unknown, max: number) {
@@ -116,6 +164,20 @@ function needText(request: ExternalRequest) {
 // The tab as it is after an action that may have changed the page.
 const infoNow = async (tabId: number) => toInfo(await chrome.tabs.get(tabId));
 
+// The actions that change what is on the page, so "front" applies to them.
+const ACTS: ExternalRequest["action"][] = ["click", "type", "select", "press", "scroll", "hover", "navigate", "back", "run"];
+
+// So the user sees the work. Only cosmetic, so a failure is logged and the action goes on.
+async function bringToFront(tab: chrome.tabs.Tab) {
+  if (tab.active) return;
+  try {
+    await chrome.tabs.update(tab.id!, { active: true });
+    await chrome.windows.update(tab.windowId, { focused: true });
+  } catch (error) {
+    console.warn("Could not bring the tab to the front", error);
+  }
+}
+
 const CONFIRM_MS = 15_000;
 
 // The web app's "confirm" and "dismiss" share the request id before the ":".
@@ -126,39 +188,62 @@ const shown = new Set<string>();
 
 /** The user's yes for an action the web app does not ask about; throws on anything else. */
 async function allow(tab: TabInfo, question: string, detail: string) {
-  // The dialog is on the page, so the page has to be in front.
-  await chrome.tabs.update(tab.id, { active: true });
-  const answer = await actions.confirm(tab.id, question, detail, CONFIRM_MS);
-  // undefined: e.g. another extension's page, so ask in a window instead
+  // The dialog is on the page, so the page has to be in front. With the preview on, the user's tab is
+  // left alone, and a tab they are not looking at is asked about in a window.
+  const stays = hasPreview(tab.id) && !(await chrome.tabs.get(tab.id)).active;
+  if (!stays) await chrome.tabs.update(tab.id, { active: true });
+  const answer = stays ? undefined : await actions.confirm(tab.id, question, detail, CONFIRM_MS);
+  // undefined: also e.g. another extension's page, so ask in a window instead
   const allowed = answer === undefined ? await approveScript(tab, detail, question) : answer === "allowed";
   if (!allowed) throw new Error("The user did not approve it. Do not retry.");
   if ((await infoNow(tab.id)).url !== tab.url) throw new Error("The page changed after the approval; ask again");
 }
 
-async function run(request: ExternalRequest, sender: chrome.runtime.MessageSender): Promise<Omit<ExternalResult, "id" | "ok">> {
+type Answer = Omit<ExternalResult, "id" | "ok">;
+
+async function run(request: ExternalRequest, sender: chrome.runtime.MessageSender): Promise<Answer> {
+  if (request.front !== undefined && typeof request.front !== "boolean") throw new Error("front must be true or false");
+  if (request.preview !== undefined && typeof request.preview !== "boolean") throw new Error("preview must be true or false");
+  if (request.background !== undefined && typeof request.background !== "boolean") throw new Error("background must be true or false");
   if (request.action === "ping") return { version: chrome.runtime.getManifest().version };
   if (request.action === "tabs") {
     const tabs = await chrome.tabs.query({ currentWindow: true });
-    return { tabs: tabs.filter((tab) => tab.id !== undefined && isWebUrl(tab.url)).map((tab) => ({ ...toInfo(tab), active: tab.active })) };
+    const web = tabs.filter((tab) => tab.id !== undefined && isWebUrl(tab.url));
+    return {
+      tabs: await Promise.all(web.map(async (tab) => ({
+        ...withIcon(tab), active: tab.active, windowId: tab.windowId, ...(await groups.groupInfo(tab)),
+      }))),
+    };
   }
 
-  if (request.action === "open") {
-    checkUrl(request.url);
-    // There is no page to ask on yet, so this asks in a window.
-    if (request.auto === true && riskyAddress(request.url)) {
-      const page = { title: "A new tab", url: request.url };
-      if (!(await approveScript(page, request.url, "Allow DuckAI to open this address?"))) throw new Error("The user did not approve it. Do not retry.");
-    }
-    return { tab: await open(request.url) };
+  if (request.action === "open") return { tab: await open(request) };
+
+  // Cosmetic, so neither asks.
+  if (request.action === "group_tabs") {
+    const title = needTitle(request.title);
+    return groups.group(await needTabIds(request, sender), title, sender.tab?.id);
   }
+  if (request.action === "ungroup_tabs") return groups.ungroup(await needTabIds(request, sender), sender.tab?.id);
 
   const tab = await targetTab(request, sender);
+  const result = await act(request, tab);
+  const looked = request.action === "screenshot" && request.preview;
+  if (!looked && !LEAVES_GROUPS.includes(request.action)) await groups.adopt(tab.id!);
+  return result;
+}
+
+// Actions that do not count as working on the tab: it goes away, or nothing was done to the page yet.
+const LEAVES_GROUPS: ExternalRequest["action"][] = ["close", "detach", "confirm", "dismiss"];
+
+async function act(request: ExternalRequest, tab: chrome.tabs.Tab): Promise<Answer> {
   const id = tab.id!;
   // Without "auto", the web app has asked about click, type and open itself, and the rest ask here.
   const auto = request.auto === true;
-  const result: Omit<ExternalResult, "id" | "ok"> = { tab: toInfo(tab) };
+  const result: Answer = { tab: toInfo(tab) };
+  if (request.front && ACTS.includes(request.action) && (request.action !== "run" || CAN_RUN)) await bringToFront(tab);
   switch (request.action) {
     case "screenshot":
+      if (request.preview) return { ...result, image: `data:image/jpeg;base64,${await actions.preview(id)}` };
       return { ...result, image: `data:image/png;base64,${await actions.screenshot(id)}` };
     case "read":
       return { ...result, text: await actions.read(id) };
@@ -178,11 +263,11 @@ async function run(request: ExternalRequest, sender: chrome.runtime.MessageSende
       return { tab: await infoNow(id) };
     case "wait": {
       if (request.seconds === undefined) {
-        await actions.waitForPage(id);
+        await actions.tagged(id, TAGS.wait, () => actions.waitForPage(id));
         return { tab: await infoNow(id), text: "The page has loaded" };
       }
       const seconds = needSeconds(request.seconds, MAX_WAIT_SECONDS);
-      await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
+      await actions.tagged(id, TAGS.wait, () => new Promise((resolve) => setTimeout(resolve, seconds * 1000)));
       return { tab: await infoNow(id), text: `Waited ${seconds} s` };
     }
     case "scroll": {
@@ -249,8 +334,8 @@ async function run(request: ExternalRequest, sender: chrome.runtime.MessageSende
         detail = typeof request.text === "string" ? `Type “${request.text}” into ${target}` : `Click ${target}`;
       }
       const asked = askedBy(request);
-      // Only the first time: asking again must not pull the user back from the chat.
-      if (!shown.has(asked) && !dismissed.has(asked)) {
+      // Only the first time: asking again must not pull the user back from the chat. Not with the preview on.
+      if (!shown.has(asked) && !dismissed.has(asked) && !hasPreview(id)) {
         shown.add(asked);
         await chrome.tabs.update(id, { active: true });
       }
@@ -301,6 +386,8 @@ async function answer(request: ExternalRequest, sender: chrome.runtime.MessageSe
 }
 
 export function listenForPages() {
+  listenForPreviews();
+  reuse.forgetClosedTabs();
   chrome.runtime.onMessageExternal.addListener((request, sender, sendResponse) => {
     void answer(request, sender).then(sendResponse);
     return true;

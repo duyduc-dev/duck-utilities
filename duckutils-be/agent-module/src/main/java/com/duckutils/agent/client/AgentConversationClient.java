@@ -166,7 +166,31 @@ public class AgentConversationClient implements ConversationAgent {
 
     @Override
     public void submitBrowserResult(UUID userId, UUID runId, BrowserResultRequest result) {
-        // the agent rejects unknown fields and takes a missing one as not set, so only what is set is sent
+        Map<String, Object> body = browserResultBody(runId, result);
+
+        try {
+            agentWebClient.post()
+                    .uri("/chat/browser-result")
+                    .header(USER_HEADER, userId.toString())
+                    .bodyValue(body)
+                    .retrieve()
+                    .toBodilessEntity()
+                    .block(SHORT_TIMEOUT);
+        } catch (WebClientResponseException e) {
+            // the status only: the answer of the agent may quote the page
+            log.warn("The agent refused a browser result of the reply {}: {}", runId, e.getStatusCode());
+            throw switch (e.getStatusCode().value()) {
+                case 404 -> new ResourceNotFoundException("Browser request not found");
+                default -> new ApiException(ResponseStatus.EXTERNAL_SERVICE_ERROR, "The agent service did not take the result");
+            };
+        } catch (RuntimeException e) {
+            log.warn("A browser result of the reply {} was not sent: {}", runId, e.getMessage());
+            throw new ApiException(ResponseStatus.EXTERNAL_SERVICE_ERROR, "The agent service did not take the result");
+        }
+    }
+
+    /** The agent takes a missing field as not set, so only what is set is sent. */
+    static Map<String, Object> browserResultBody(UUID runId, BrowserResultRequest result) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("run_id", runId.toString());
         body.put("id", result.id());
@@ -189,26 +213,21 @@ public class AgentConversationClient implements ConversationAgent {
         if (result.tabs() != null) {
             body.put("tabs", result.tabs());
         }
-
-        try {
-            agentWebClient.post()
-                    .uri("/chat/browser-result")
-                    .header(USER_HEADER, userId.toString())
-                    .bodyValue(body)
-                    .retrieve()
-                    .toBodilessEntity()
-                    .block(SHORT_TIMEOUT);
-        } catch (WebClientResponseException e) {
-            // the status only: the answer of the agent may quote the page
-            log.warn("The agent refused a browser result of the reply {}: {}", runId, e.getStatusCode());
-            throw switch (e.getStatusCode().value()) {
-                case 404 -> new ResourceNotFoundException("Browser request not found");
-                default -> new ApiException(ResponseStatus.EXTERNAL_SERVICE_ERROR, "The agent service did not take the result");
-            };
-        } catch (RuntimeException e) {
-            log.warn("A browser result of the reply {} was not sent: {}", runId, e.getMessage());
-            throw new ApiException(ResponseStatus.EXTERNAL_SERVICE_ERROR, "The agent service did not take the result");
+        // the agent reads these under the names the extension gives them
+        if (result.groupId() != null) {
+            body.put("groupId", result.groupId());
         }
+        if (result.groupTitle() != null) {
+            body.put("groupTitle", result.groupTitle());
+        }
+        if (result.tabIds() != null) {
+            body.put("tabIds", result.tabIds());
+        }
+        if (result.skipped() != null) {
+            body.put("skipped", result.skipped());
+        }
+
+        return body;
     }
 
     private void handle(

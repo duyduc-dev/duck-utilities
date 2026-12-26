@@ -229,4 +229,27 @@ class ConversationControllerTest {
                 .setValidator(validator)
                 .build();
     }
+    @Test
+    void takesTheGroupingFieldsOfABrowserResult() throws Exception {
+        UUID userId = UUID.randomUUID();
+        UUID conversationId = UUID.randomUUID();
+        UUID messageId = UUID.randomUUID();
+        AuthenticatedUser user = new AuthenticatedUser(userId, "test@example.invalid", "unused", true, List.of());
+        ConversationFacade facade = mock(ConversationFacade.class);
+
+        mvc(facade, user).perform(post("/api/v1/conversations/{id}/messages/{messageId}/browser-result",
+                        conversationId, messageId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"id\":\"b1\",\"ok\":true,\"groupId\":5,\"groupTitle\":null,"
+                                + "\"tabIds\":[1,2],\"skipped\":[{\"tabId\":3,\"reason\":\"pinned\"}],"
+                                + "\"tabs\":[{\"id\":1,\"windowId\":2,\"active\":true,\"groupId\":5,\"groupTitle\":\"x\"}]}"))
+                .andExpect(status().isOk());
+
+        verify(facade).submitBrowserResult(userId, conversationId, messageId,
+                new com.duckutils.agent.dto.BrowserResultRequest("b1", true, null, null, null, null, null,
+                        List.of(java.util.Map.of("id", 1, "windowId", 2, "active", true, "groupId", 5, "groupTitle", "x")),
+                        5L, null, List.of(1L, 2L),
+                        List.of(java.util.Map.of("tabId", 3, "reason", "pinned"))));
+    }
+
 }

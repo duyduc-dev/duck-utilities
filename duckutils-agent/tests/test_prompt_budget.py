@@ -56,6 +56,16 @@ BROWSER_TOOLS = {
     "browser_screenshot",
     "browser_click",
     "browser_type",
+    "browser_group_tabs",
+    "browser_ungroup_tabs",
+    "browser_scroll",
+    "browser_press",
+    "browser_navigate",
+    "browser_back",
+    "browser_wait",
+    "browser_find",
+    "browser_attach",
+    "browser_detach",
 }
 MEMORY = {
     "custom_instructions": "",
@@ -281,7 +291,7 @@ def test_the_browser_prompt_blocks_keep_their_rules():
         "Do not rely on browser_screenshot to see",
         "switch to screenshot_url",
         "refused",
-        "browser_list before browser_click",
+        "already return the title and address",
         "ask the user to confirm",
         "Never type passwords",
     ):
@@ -302,21 +312,23 @@ def test_a_plain_question_stays_within_its_budget(monkeypatch):
 # --- what a tool adds to the conversation, and the small calls ---
 
 
-def test_a_tab_text_is_cut_at_12000_characters_with_a_note():
+def test_a_tab_text_is_cut_at_4000_characters_with_a_note():
     from src.services.chat.browser_requests import BrowserSession
     from src.tools.browser.chat_browser import BrowserReadTool
 
     class Session(BrowserSession):
         def __init__(self):
-            pass
+            self.fronted_tabs = set()
+            self.last_page_call = None
+            self.same_page_count = 0
 
         async def call(self, action, timeout_seconds, **fields):
             return {"ok": True, "text": "word " * 5000}
 
     result = asyncio.run(BrowserReadTool(session=Session()).ainvoke({}))
 
-    assert len(result.split("\n[The text is cut")[0]) == 12_000
-    assert "[The text is cut: it is longer than 12000 characters.]" in result
+    assert len(result.split("\n[truncated]")[0].removeprefix("Read the page.\n")) == 4000  # noqa: PLR2004
+    assert "[truncated] the page text is longer than 4000 characters." in result
 
 
 def test_fetch_url_may_not_ask_for_more_than_20000_characters():

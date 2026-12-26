@@ -11,6 +11,7 @@ import { flushArtifact } from "@/utilities/artifactSessions";
 import type { AssistantEdit } from "@/containers/ArtifactView/models";
 import type { History, ModelChoice, SendInput } from "@/app/Chat/models";
 import { useBrowserConnection } from "@/hooks/useBrowserConnection";
+import { useRestoredBrowserCards } from "@/hooks/useRestoredBrowserCards";
 import { useChatStream } from "@/hooks/useChatStream";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { useArtifact } from "@/queries/artifacts/detail";
@@ -45,6 +46,7 @@ export function ChatPage({
 
   const stream = useChatStream(chatId, handleArtifact);
   const browser = useBrowserConnection(chatId);
+  useRestoredBrowserCards(chatId);
   const createChat = useCreateChat();
   const chat = useChat(chatId);
   const models = useModels();

@@ -1027,6 +1027,27 @@ TRUST_SCREEN = """
  enter to confirm · esc to cancel
 """
 
+# the wording of Claude Code 2.1.358
+NEW_TRUST_SCREEN = """
+ Trust this folder?
+ /somewhere/work/folder
+ Files here can run code without asking. Learn more: https://code.claude.com/docs/en/permissions
+ ❯ No, exit
+   Yes, I trust this folder
+ enter to confirm · esc to cancel
+"""
+
+
+def test_the_newer_wording_of_the_trust_question_is_accepted_too(herdr, tmp_path):
+    herdr.start_screen = NEW_TRUST_SCREEN
+    service = make_service(tmp_path)
+
+    text, events = answer(service)
+
+    assert text == "the answer"
+    assert herdr.trust_keys == ["down", "enter"]
+    assert EventType.QUESTION not in events.types()
+
 
 def test_the_trust_question_of_a_new_folder_is_accepted_and_the_reply_arrives(herdr, tmp_path):
     herdr.start_screen = TRUST_SCREEN
@@ -1505,6 +1526,27 @@ def test_a_missing_transcript_is_estimated_and_logged_as_estimated(herdr, tmp_pa
     assert [log["event"] for log in logs if log["event"].startswith("herdr_usage")] == [
         "herdr_usage_estimated"
     ]
+
+
+def test_a_run_that_used_the_browser_logs_a_summary_and_one_that_did_not_logs_none(herdr, tmp_path):
+    service = make_service(tmp_path)
+    herdr.reply = "r" * 400
+    sessions = []
+
+    def answer_with(browser_calls):
+        run = ActiveRun(built=BuiltTools(), step_id=STEP, system_prompt="", browser_calls=browser_calls)
+        with capture_logs() as logs:
+            asyncio.run(service.answer(CONVERSATION, "q" * 40, "sonnet", Events(), STEP, run))
+        sessions.append([log for log in logs if log["event"] == "browser_run_summary"])
+
+    answer_with(browser_calls=0)
+    answer_with(browser_calls=3)
+
+    assert sessions[0] == []
+    summary = sessions[1][0]
+    assert summary["agent"] == AGENT
+    assert summary["input_tokens"] > 0 and summary["output_tokens"] == 100  # noqa: PLR2004
+    assert summary["elapsed_seconds"] >= 0
 
 
 def test_a_transcript_with_no_assistant_line_is_estimated_too(herdr, tmp_path):

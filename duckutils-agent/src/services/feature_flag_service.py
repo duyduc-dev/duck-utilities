@@ -51,7 +51,7 @@ class FeatureFlagService:
 
         is_fresh = answer is not None and now - answer.read_at < _CACHE_SECONDS
         if is_fresh:
-            return answer.flags.get(flag, False)
+            return answer.flags.get(flag, flag.is_on_by_default)
 
         # the last answer stays when the backend is down; it is not asked again for a few seconds
         flags = answer.flags if answer is not None else {}
@@ -70,4 +70,4 @@ class FeatureFlagService:
         while len(self._answers) > _MAX_USERS:
             self._answers.popitem(last=False)
 
-        return flags.get(flag, False)
+        return flags.get(flag, flag.is_on_by_default)

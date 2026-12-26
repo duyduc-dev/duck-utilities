@@ -40,11 +40,17 @@ _PRINTS_NOTHING = (
     ("pane", "send-text"),
     ("pane", "send-keys"),
 )
-# the question Claude Code asks in a folder it has not seen: the lines that name it (checked against
-# the real screen). Only a screen with all of them is taken for it.
-_TRUST_PROMPT_PHRASES = (
-    "Is this a project you created or one you trust?",
+# the question Claude Code asks in a folder it has not seen (checked against the real screen). Only a
+# screen with both options and one of the headings is taken for it. The heading changed between
+# versions of Claude Code: "Is this a project you created or one you trust?" became "Trust this
+# folder?" (seen in 2.1.358)
+_TRUST_PROMPT_OPTIONS = (
+    "No, exit",
     "Yes, I trust this folder",
+)
+_TRUST_PROMPT_HEADINGS = (
+    "Is this a project you created or one you trust?",
+    "Trust this folder?",
 )
 # how long to wait for Claude to leave the trust question after it was answered
 _TRUST_TIMEOUT_SECONDS = 30
@@ -251,7 +257,9 @@ class HerdrClient:
             return
 
         screen = await self.read_screen(name)
-        if not all(phrase in screen for phrase in _TRUST_PROMPT_PHRASES):
+        has_options = all(option in screen for option in _TRUST_PROMPT_OPTIONS)
+        has_heading = any(heading in screen for heading in _TRUST_PROMPT_HEADINGS)
+        if not (has_options and has_heading):
             return
 
         # "No, exit" is the first option and is selected: Down moves to "Yes", Enter confirms

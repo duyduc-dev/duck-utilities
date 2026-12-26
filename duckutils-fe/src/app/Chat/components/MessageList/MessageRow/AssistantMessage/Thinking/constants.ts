@@ -26,6 +26,14 @@ export const KNOWN_TOOLS: KnownTool[] = [
   "browser_click",
   "browser_type",
   "browser_open",
+  "browser_find",
+  "browser_navigate",
+  "browser_back",
+  "browser_wait",
+  "browser_scroll",
+  "browser_press",
+  "browser_attach",
+  "browser_detach",
 ];
 
 /** Shown beside the label of the tools that are other agents. */

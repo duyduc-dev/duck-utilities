@@ -24,12 +24,14 @@ from src.services.chat.browser_requests import BrowserError, BrowserRequests, Br
 from src.services.file_content_service import FileContentService
 from src.tools.browser.chat_browser import (
     BrowserClickTool,
+    BrowserGroupTabsTool,
     BrowserListTool,
     BrowserOpenTool,
     BrowserReadTool,
     BrowserScreenshotTool,
     BrowserTabsTool,
     BrowserTypeTool,
+    BrowserUngroupTabsTool,
 )
 from tests.test_chat_tools import FakeModel, make_service
 from tests.test_feature_flags import set_flags
@@ -37,7 +39,7 @@ from tests.test_feature_flags import set_flags
 RUN = "run-1"
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 100
 IMAGE = "data:image/png;base64," + base64.b64encode(PNG).decode()
-ALL = "browser_tabs,browser_screenshot,browser_read,browser_list,browser_click,browser_type,browser_open"
+ALL = "browser_tabs,browser_screenshot,browser_read,browser_list,browser_click,browser_type,browser_open,browser_group_tabs,browser_ungroup_tabs,browser_scroll,browser_press,browser_navigate,browser_back,browser_wait,browser_find,browser_attach,browser_detach"
 
 
 class FakeBrowser:
@@ -58,8 +60,8 @@ class FakeBrowser:
                 self.registry.resolve, RUN, "alice", fields["id"], result
             )
 
-    def session(self):
-        return BrowserSession(self.registry, RUN, "alice", self.emit)
+    def session(self, conversation_id=None):
+        return BrowserSession(self.registry, RUN, "alice", self.emit, conversation_id)
 
 
 def run_tool(tool, **arguments):
@@ -183,7 +185,147 @@ def test_the_tabs_tool_lists_the_tabs():
     assert result == (
         "- id 3 (active): Mail — https://mail.example.com\n- id 4: Docs — https://docs.example.com"
     )
-    assert browser.events[0]["action"] == "tabs"
+
+
+def test_the_tabs_tool_shows_the_group_of_a_tab_and_nothing_for_no_group():
+    browser = FakeBrowser(
+        lambda fields: {
+            "ok": True,
+            "tabs": [
+                {
+                    "id": 3,
+                    "title": "Mail",
+                    "url": "https://mail.example.com",
+                    "active": True,
+                    "windowId": 1,
+                    "groupId": 12,
+                    "groupTitle": "DuckAI",
+                },
+                {
+                    "id": 4,
+                    "title": "Docs",
+                    "url": "https://docs.example.com",
+                    "active": False,
+                    "windowId": 1,
+                    "groupId": -1,
+                    "groupTitle": None,
+                },
+                {
+                    "id": 5,
+                    "title": "Wiki",
+                    "url": "https://wiki.example.com",
+                    "active": False,
+                    "windowId": 1,
+                    "groupId": 13,
+                    "groupTitle": None,
+                },
+            ],
+        }
+    )
+
+    result = run_tool(BrowserTabsTool(session=browser.session()))
+
+    assert result == (
+        "- id 3 (active) [group 12: DuckAI]: Mail — https://mail.example.com\n"
+        "- id 4: Docs — https://docs.example.com\n"
+        "- id 5 [group 13: (no name)]: Wiki — https://wiki.example.com"
+    )
+
+
+def test_the_group_tool_sends_the_tabs_and_the_title_and_tells_what_was_skipped():
+    browser = FakeBrowser(
+        lambda fields: {
+            "ok": True,
+            "groupId": 12,
+            "groupTitle": "Work",
+            "tabIds": [3, 4],
+            "skipped": [{"tabId": 9, "reason": "no such tab"}],
+        }
+    )
+
+    result = run_tool(
+        BrowserGroupTabsTool(session=browser.session()),
+        tab_ids=[3, 4, 9],
+        title="Work",
+    )
+
+    assert browser.events[0]["action"] == "group_tabs"
+    assert browser.events[0]["tab_ids"] == [3, 4, 9]
+    assert browser.events[0]["title"] == "Work"
+    assert result == "Grouped tabs 3, 4 in the group 'Work' (group 12). Skipped: tab 9: no such tab."
+
+
+def test_the_group_tool_with_no_argument_sends_only_the_action():
+    browser = FakeBrowser(
+        lambda fields: {
+            "ok": True,
+            "groupId": 1,
+            "groupTitle": "DuckAI",
+            "tabIds": [3],
+            "skipped": [],
+        }
+    )
+
+    run_tool(BrowserGroupTabsTool(session=browser.session()))
+
+    assert "tab_ids" not in browser.events[0] and "title" not in browser.events[0]
+
+
+def test_the_ungroup_tool_sends_the_tabs_and_a_refusal_is_an_error_text():
+    browser = FakeBrowser(
+        lambda fields: {
+            "ok": True,
+            "tabIds": [3],
+            "skipped": [],
+        }
+    )
+
+    result = run_tool(BrowserUngroupTabsTool(session=browser.session()), tab_ids=[3])
+
+    assert browser.events[0]["action"] == "ungroup_tabs" and browser.events[0]["tab_ids"] == [3]
+    assert result == "Ungrouped tabs 3."
+
+    refused = FakeBrowser(
+        lambda fields: {
+            "ok": False,
+            "reason": "the tabs are in no group",
+        }
+    )
+    assert run_tool(BrowserUngroupTabsTool(session=refused.session()), tab_ids=[3]) == (
+        "Error: the tabs are in no group."
+    )
+
+
+def test_the_model_groups_tabs_and_the_frontend_gets_tab_ids_and_title(monkeypatch):
+    set_flags(monkeypatch, FeatureFlag.BROWSER_TOOLS)
+    model = FakeModel(
+        call("browser_group_tabs", "1", tab_ids=[3, 4], title="Work"),
+        AIMessageChunk(content="Grouped."),
+    )
+    service = make_service(monkeypatch, model, settings=Settings(chat_tools=ALL))
+
+    events = asyncio.run(
+        drive(
+            service,
+            payload(True),
+            lambda data: {
+                "ok": True,
+                "groupId": 12,
+                "groupTitle": "Work",
+                "tabIds": [3, 4],
+                "skipped": [],
+            },
+        )
+    )
+
+    request = next(
+        data for name, data in events if name == "browser_request" and data["action"] != "tabs"
+    )
+    assert request["action"] == "group_tabs"
+    assert request["tabIds"] == [3, 4] and request["title"] == "Work"
+    assert [m.content for m in model.seen if isinstance(m, ToolMessage)] == [
+        "Grouped tabs 3, 4 in the group 'Work' (group 12)."
+    ]
 
 
 def test_the_read_tool_gives_the_text():
@@ -194,8 +336,12 @@ def test_the_read_tool_gives_the_text():
         }
     )
 
-    assert run_tool(BrowserReadTool(session=browser.session()), tab_id=3) == "Inbox (3)"
-    assert browser.events[0]["tab_id"] == 3
+    result = run_tool(BrowserReadTool(session=browser.session()), tab_id=3)
+
+    # the text, then the elements of the same tab in the same result
+    assert result.startswith("Read the page.\nInbox (3)\n\n")
+    assert [event["action"] for event in browser.events] == ["read", "list"]
+    assert [event["tab_id"] for event in browser.events] == [3, 3]
 
 
 def test_the_list_tool_numbers_the_elements_and_click_and_type_send_that_number():
@@ -222,15 +368,15 @@ def test_the_list_tool_numbers_the_elements_and_click_and_type_send_that_number(
     run_tool(BrowserClickTool(session=session), index=1)
     run_tool(BrowserTypeTool(session=session), index=2, text="ducks", tab_id=9)
 
-    assert (
-        browser.events[1]["action"] == "click" and browser.events[1]["index"] == 0
-    )  # 0-based on the wire
-    assert browser.events[2] == {
-        "id": browser.events[2]["id"],
+    acts = [event for event in browser.events if event["action"] in ("click", "type")]
+    assert acts[0]["action"] == "click" and acts[0]["index"] == 0  # 0-based on the wire
+    assert acts[1] == {
+        "id": acts[1]["id"],
         "action": "type",
         "index": 1,
         "text": "ducks",
         "tab_id": 9,
+        "front": True,  # the first act on this tab in the run
     }
 
 
@@ -435,6 +581,98 @@ def test_the_result_endpoint_answers_204_to_the_owner_and_404_to_anyone_else():
     assert "run_id" not in result and "id" not in result
 
 
+def test_the_group_results_and_the_groups_of_the_tabs_reach_the_tools_through_the_endpoint():
+    registry = BrowserRequests()
+    client, _ = make_client(registry=registry)
+    async def waiting_request_id():
+        # the tool has sent its request once the registry holds it
+        while not registry._pending:
+            await asyncio.sleep(0.01)
+
+        return next(iter(registry._pending))[1]
+
+    async def answer(body):
+        request_id = await waiting_request_id()
+        response = await asyncio.to_thread(
+            client.post,
+            "/chat/browser-result",
+            json={"run_id": RUN, "id": request_id, "ok": True, **body},
+            headers={"X-User-Id": "alice"},
+        )
+        assert response.status_code == 204  # noqa: PLR2004
+
+    async def scenario():
+        session = BrowserSession(registry, RUN, "alice", lambda type_, **fields: None)
+
+        grouping = asyncio.create_task(
+            BrowserGroupTabsTool(session=session).ainvoke({"tab_ids": [3, 9], "title": "Work"})
+        )
+        await answer(
+            {
+                "groupId": 12,
+                "groupTitle": "Work",
+                "tabIds": [3],
+                "skipped": [{"tabId": 9, "reason": "no such tab"}],
+            }
+        )
+
+        grouped = await grouping  # its request is gone before the next one is made
+
+        ungrouping = asyncio.create_task(BrowserUngroupTabsTool(session=session).ainvoke({}))
+        await answer({"tabIds": [3], "skipped": []})
+
+        ungrouped = await ungrouping
+
+        listing = asyncio.create_task(BrowserTabsTool(session=session).ainvoke({}))
+        await answer(
+            {
+                "tabs": [
+                    {
+                        "id": 3,
+                        "title": "Mail",
+                        "url": "https://mail.test",
+                        "active": True,
+                        "windowId": 1,
+                        "groupId": 12,
+                        "groupTitle": "Work",
+                    },
+                    {
+                        "id": 4,
+                        "title": "Docs",
+                        "url": "https://docs.test",
+                        "active": False,
+                        "windowId": 1,
+                        "groupId": -1,
+                        "groupTitle": None,
+                    },
+                ],
+            }
+        )
+
+        listed = await listing
+
+        refused = asyncio.create_task(BrowserUngroupTabsTool(session=session).ainvoke({}))
+        request_id = await waiting_request_id()
+        await asyncio.to_thread(
+            client.post,
+            "/chat/browser-result",
+            json={"run_id": RUN, "id": request_id, "ok": False, "reason": "no tab is in a group"},
+            headers={"X-User-Id": "alice"},
+        )
+
+        return grouped, ungrouped, listed, await refused
+
+    grouped, ungrouped, listed, refused = asyncio.run(scenario())
+
+    assert grouped == "Grouped tabs 3 in the group 'Work' (group 12). Skipped: tab 9: no such tab."
+    assert ungrouped == "Ungrouped tabs 3."
+    assert listed == (
+        "- id 3 (active) [group 12: Work]: Mail — https://mail.test\n"
+        "- id 4: Docs — https://docs.test"
+    )
+    assert refused == "Error: no tab is in a group."
+
+
 def test_the_result_endpoint_refuses_a_bad_body():
     client, _ = make_client()
     alice = {"X-User-Id": "alice"}
@@ -528,11 +766,15 @@ def test_the_model_reads_a_tab_through_the_frontend(monkeypatch):
         )
     )
 
-    assert "browser_screenshot" in model.tools and len(model.tools) == 7
-    request = next(data for name, data in events if name == "browser_request")
+    assert "browser_screenshot" in model.tools and len(model.tools) == 17  # noqa: PLR2004
+    request = next(
+        data for name, data in events if name == "browser_request" and data["action"] != "tabs"
+    )
     assert request["action"] == "read" and request["tabId"] == 5 and uuid.UUID(request["id"])
     assert "index" not in request and "text" not in request
-    assert [m.content for m in model.seen if isinstance(m, ToolMessage)] == ["hi"]
+    assert [m.content for m in model.seen if isinstance(m, ToolMessage)] == [
+        "Read the page.\nhi\n\nThe page shows no element to click or type into yet."
+    ]
     assert any(name == "delta" and data["text"] == "It says hi." for name, data in events)
     assert service.browser._pending == {}
 
@@ -611,6 +853,63 @@ def test_the_open_tool_sends_the_url_and_names_the_new_tab():
     assert tool.metadata["timeout_seconds"] == 190  # the user approves it, like click and type
 
 
+OPENED = {
+    "ok": True,
+    "tab": {
+        "id": 12,
+        "title": "YouTube",
+        "url": "https://www.youtube.com/",
+    },
+}
+
+
+def test_the_open_tool_sends_the_conversation_id_as_the_reuse_key():
+    browser = FakeBrowser(lambda fields: OPENED)
+
+    run_tool(
+        BrowserOpenTool(session=browser.session(conversation_id="conv-1")),
+        url="https://www.youtube.com/",
+    )
+
+    assert browser.events[0]["reuse_key"] == "conv-1"
+    # only the open request has it: the list that follows is of the tab, not of a conversation
+    assert "reuse_key" not in browser.events[1]
+
+
+@pytest.mark.parametrize("conversation_id", [None, "", "x" * 101])
+def test_the_open_tool_sends_no_reuse_key_without_a_usable_conversation_id(conversation_id):
+    browser = FakeBrowser(lambda fields: OPENED)
+
+    run_tool(
+        BrowserOpenTool(session=browser.session(conversation_id=conversation_id)),
+        url="https://www.youtube.com/",
+    )
+
+    assert "reuse_key" not in browser.events[0]
+
+
+def test_the_frontend_gets_the_reuse_key_of_the_open_request_of_a_run(monkeypatch):
+    set_flags(monkeypatch, FeatureFlag.BROWSER_TOOLS)
+
+    def open_request(body):
+        model = FakeModel(
+            call("browser_open", "1", url="https://www.youtube.com/"),
+            AIMessageChunk(content="Opened."),
+        )
+        service = make_service(monkeypatch, model, settings=Settings(chat_tools=ALL))
+        events = asyncio.run(drive(service, body, lambda data: OPENED))
+
+        return next(
+            data for name, data in events if name == "browser_request" and data["action"] == "open"
+        )
+
+    with_id = open_request(payload(True) | {"conversation_id": "conv-1"})
+    without_id = open_request(payload(True))
+
+    assert with_id["action"] == "open" and with_id["reuseKey"] == "conv-1"
+    assert "reuseKey" not in without_id
+
+
 def test_the_open_tool_gives_the_elements_of_the_page_it_opened():
     def respond(fields):
         tab = {"id": 12, "title": "LinkedIn", "url": "https://www.linkedin.com/feed/"}
@@ -634,8 +933,9 @@ def test_the_open_tool_gives_the_elements_of_the_page_it_opened():
 
     assert "1. button: Me" in result
     assert "2. a: Jobs" in result
-    assert [event["action"] for event in browser.events] == ["open", "list"]
+    assert [event["action"] for event in browser.events] == ["open", "list", "read"]
     assert browser.events[1]["tab_id"] == 12  # the list is of the new tab, not of the old default
+    assert "Page: LinkedIn — https://www.linkedin.com/feed/" in result
 
 
 def test_the_open_tool_still_succeeds_when_the_page_cannot_be_listed():
@@ -685,7 +985,7 @@ def test_the_open_tool_errors_are_text():
     )
 
 
-def test_a_run_with_the_default_settings_and_the_flag_gets_all_seven_browser_tools(monkeypatch):
+def test_a_run_with_the_default_settings_and_the_flag_gets_all_seventeen_browser_tools(monkeypatch):
     set_flags(monkeypatch, FeatureFlag.BROWSER_TOOLS)
     model = FakeModel(AIMessageChunk(content="ok"))
     service = make_service(monkeypatch, model, settings=Settings())
@@ -694,7 +994,7 @@ def test_a_run_with_the_default_settings_and_the_flag_gets_all_seven_browser_too
 
     browser_tools = sorted(name for name in model.tools if name.startswith("browser_"))
     assert browser_tools == sorted(ALL.split(","))
-    assert len(browser_tools) == 7
+    assert len(browser_tools) == 17  # noqa: PLR2004
     assert "screenshot_url" in model.tools  # still there as the fallback
 
 
@@ -706,10 +1006,10 @@ def test_the_connected_prompt_makes_the_browser_the_default_with_a_public_fallba
     assert "switch to screenshot_url" in BROWSER_RULES
     assert "refused" in BROWSER_RULES  # no other way round a refusal
     assert "ask the user to confirm" in BROWSER_RULES  # the click and type rules stay
-    assert "browser_list before browser_click" in BROWSER_RULES
+    assert "already return the title and address" in BROWSER_RULES  # no list after every action
     assert "home page" in BROWSER_RULES  # open the home page and click, no guessed deep link
     assert "deep URL" in BROWSER_RULES
-    assert "every click" in BROWSER_RULES
+    assert "[truncated]" in BROWSER_RULES
 
 
 def run_prompt(monkeypatch, *, connected, settings):
@@ -847,3 +1147,133 @@ def test_the_tools_of_the_claude_agent_route_have_the_browser_tools_too(monkeypa
         )
 
         assert sorted(tool.name for tool in built.tools) == sorted(ALL.split(",")), model.id
+
+
+# --- the user is brought to the tab once per run ---
+
+
+def act_events(browser, *calls):
+    for tool, arguments in calls:
+        run_tool(tool, **arguments)
+
+    return [event for event in browser.events if event["action"] in ("click", "type")]
+
+
+def test_the_first_act_on_a_tab_in_a_run_has_front_and_the_next_ones_do_not():
+    browser = FakeBrowser(lambda fields: {"ok": True})
+    session = browser.session()
+
+    events = act_events(
+        browser,
+        (BrowserClickTool(session=session), {"index": 1, "tab_id": 5}),
+        (BrowserTypeTool(session=session), {"index": 2, "text": "x", "tab_id": 5}),
+        (BrowserClickTool(session=session), {"index": 1, "tab_id": 5}),
+        # another tab of the same run is a first act too
+        (BrowserClickTool(session=session), {"index": 1, "tab_id": 6}),
+    )
+
+    assert [event.get("front") for event in events] == [True, None, None, True]
+
+
+def test_a_new_run_starts_over_and_a_read_never_has_front():
+    first = FakeBrowser(lambda fields: {"ok": True, "text": "t", "elements": []})
+    second = FakeBrowser(lambda fields: {"ok": True})
+
+    run_tool(BrowserReadTool(session=first.session()), tab_id=5)
+    run_tool(BrowserClickTool(session=first.session()), index=1, tab_id=5)
+    run_tool(BrowserClickTool(session=second.session()), index=1, tab_id=5)
+
+    assert all("front" not in event for event in first.events[:2])  # the read and its list
+    assert first.events[2]["front"] is True
+    assert second.events[0]["front"] is True
+
+
+def test_an_act_that_failed_brings_the_front_again_on_the_next_try():
+    clicks = iter([{"ok": False, "error": "the user denied it"}, {"ok": True}])
+    browser = FakeBrowser(
+        lambda fields: next(clicks) if fields["action"] == "click" else {"ok": True}
+    )
+    session = browser.session()
+
+    run_tool(BrowserClickTool(session=session), index=1, tab_id=5)
+    run_tool(BrowserClickTool(session=session), index=1, tab_id=5)
+
+    sent = [event for event in browser.events if event["action"] == "click"]
+    assert [event.get("front") for event in sent] == [True, True]
+
+
+def test_an_opened_tab_needs_no_front_for_its_first_click():
+    browser = FakeBrowser(lambda fields: OPENED)
+    session = browser.session()
+
+    run_tool(BrowserOpenTool(session=session), url="https://www.youtube.com/")
+    run_tool(BrowserClickTool(session=session), index=1, tab_id=12)
+    run_tool(BrowserClickTool(session=session), index=1)  # the current tab is the opened one
+
+    clicks = [event for event in browser.events if event["action"] == "click"]
+    assert [click.get("front") for click in clicks] == [None, None]
+
+
+def test_the_frontend_gets_front_on_the_first_click_of_a_run_only(monkeypatch):
+    set_flags(monkeypatch, FeatureFlag.BROWSER_TOOLS)
+
+    async def scenario():
+        model = FakeModel(
+            call("browser_click", "1", index=1, tab_id=5),
+            call("browser_click", "2", index=2, tab_id=5),
+            AIMessageChunk(content="Done."),
+        )
+        service = make_service(monkeypatch, model, settings=Settings(chat_tools=ALL))
+
+        return await drive(service, payload(True), lambda data: {"ok": True})
+
+    events = asyncio.run(scenario())
+    requests = [
+        data
+        for name, data in events
+        if name == "browser_request" and data["action"] == "click"
+    ]
+
+    assert [request.get("front") for request in requests] == [True, None]
+
+
+def test_the_claude_agent_route_fronts_once_per_message_and_starts_over_for_the_next():
+    settings = Settings(chat_tools=ALL)
+    builder = ChatToolBuilder(settings, settings.chat_tool_names)
+    registry = BrowserRequests()
+    sent = []
+
+    def emit(type_, **fields):
+        sent.append(fields)
+        asyncio.get_running_loop().call_soon(
+            registry.resolve, "run-1", "alice", fields["id"], {"ok": True}
+        )
+
+    def click_tool():
+        # the tools of one message, as the MCP server calls them
+        built = builder.build(
+            ChatRunContext(
+                config={"configurable": {"emit": emit}},
+                step_id="s",
+                turns=[{"role": "user", "content": "hi"}],
+                run_id="run-1",
+                user_id="alice",
+                browser=registry,
+                browser_on=True,
+            )
+        )
+        tool = next(tool for tool in built.tools if tool.name == "browser_click")
+        tool.session.emit = emit
+
+        return tool
+
+    async def scenario():
+        message = click_tool()
+        await message.ainvoke({"index": 1, "tab_id": 5})
+        await message.ainvoke({"index": 2, "tab_id": 5})
+        await click_tool().ainvoke({"index": 1, "tab_id": 5})
+
+    asyncio.run(scenario())
+
+    clicks = [event for event in sent if event["action"] == "click"]
+    assert [event.get("front") for event in clicks] == [True, None, True]

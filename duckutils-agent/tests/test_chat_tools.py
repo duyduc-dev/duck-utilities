@@ -178,9 +178,9 @@ def make_service(monkeypatch, fake_model, supports_tools=True, settings=SETTINGS
         catalog = ModelCatalog(additional_models=[catalog_model(supports_tools)])
 
     monkeypatch.setattr(run_module.JobRecorder, "start", start)
-    monkeypatch.setattr(reply_module, "get_llm", lambda settings, model=None, thinking=False: fake_model)
+    monkeypatch.setattr(reply_module, "get_llm", lambda settings, model=None, thinking=False, prompt_cache=False: fake_model)
     # the subagents get their model where the tools are made
-    monkeypatch.setattr(tools_module, "get_llm", lambda settings, model=None, thinking=False: fake_model)
+    monkeypatch.setattr(tools_module, "get_llm", lambda settings, model=None, thinking=False, prompt_cache=False: fake_model)
     return ChatRunService(AppDeps(settings=settings, llm=LLM()), settings)
 
 
@@ -1074,7 +1074,7 @@ def test_the_model_is_asked_to_think_and_called_again_without_it_when_it_refuses
                 raise RuntimeError("thinking is not supported by this model")
             yield AIMessageChunk(content="plain answer")
 
-    def get_llm(settings, model=None, thinking=False):
+    def get_llm(settings, model=None, thinking=False, prompt_cache=False):
         asked.append(thinking)
         return Refuses(thinking)
 

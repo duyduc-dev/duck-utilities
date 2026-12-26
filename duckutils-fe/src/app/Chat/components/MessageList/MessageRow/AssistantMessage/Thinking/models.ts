@@ -22,4 +22,12 @@ export type KnownTool =
   | "browser_list"
   | "browser_click"
   | "browser_type"
-  | "browser_open";
+  | "browser_open"
+  | "browser_find"
+  | "browser_navigate"
+  | "browser_back"
+  | "browser_wait"
+  | "browser_scroll"
+  | "browser_press"
+  | "browser_attach"
+  | "browser_detach";

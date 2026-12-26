@@ -518,4 +518,28 @@ class AgentConversationClientTest {
                 .submitBrowserResult(userId, UUID.randomUUID(), result))
                 .isInstanceOf(com.duckutils.common.exceptions.ApiException.class);
     }
+    @Test
+    void groupingFieldsOfABrowserResultGoToTheAgentAsTheyCame() {
+        UUID runId = UUID.randomUUID();
+        var skipped = List.<java.util.Map<String, Object>>of(java.util.Map.of("tabId", 7, "reason", "pinned"));
+        var grouped = new com.duckutils.agent.dto.BrowserResultRequest("b1", true, null, null, null, null, null,
+                List.of(java.util.Map.of("id", 1, "windowId", 3, "active", true, "groupId", 5, "groupTitle", "Docs")),
+                5L, null, List.of(1L, 2L), skipped);
+
+        java.util.Map<String, Object> body = AgentConversationClient.browserResultBody(runId, grouped);
+
+        assertThat(body).containsEntry("run_id", runId.toString()).containsEntry("groupId", 5L)
+                .containsEntry("tabIds", List.of(1L, 2L)).containsEntry("skipped", skipped)
+                .doesNotContainKeys("groupTitle", "error", "image");
+        assertThat(body.get("tabs").toString()).contains("windowId=3", "active=true", "groupId=5", "groupTitle=Docs");
+        // a group without a name has none to send
+        assertThat(AgentConversationClient.browserResultBody(runId, new com.duckutils.agent.dto.BrowserResultRequest(
+                "b2", true, null, null, null, null, null, null, 5L, null, List.of(), List.of())))
+                .doesNotContainKey("groupTitle").containsEntry("tabIds", List.of());
+        // an old result has none of them
+        assertThat(AgentConversationClient.browserResultBody(runId,
+                new com.duckutils.agent.dto.BrowserResultRequest("b3", false, "no", null, null, null, null, null)))
+                .doesNotContainKeys("groupId", "groupTitle", "tabIds", "skipped");
+    }
+
 }

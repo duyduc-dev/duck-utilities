@@ -112,7 +112,11 @@ async def submit_browser_result(
         user_id,
         req.run_id,
         req.id,
-        req.model_dump(exclude={"run_id", "id"}, exclude_none=True),
+        req.model_dump(
+            by_alias=True,
+            exclude={"run_id", "id"},
+            exclude_none=True,
+        ),
     )
     if not accepted:
         raise HTTPException(

@@ -8,10 +8,19 @@ interface ChromeRuntime {
     message: unknown,
     callback: (response: unknown) => void,
   ) => void;
+  connect?: (extensionId: string, info: { name: string }) => ChromePort;
+}
+
+/** A long-lived connection to the extension. */
+export interface ChromePort {
+  postMessage: (message: unknown) => void;
+  disconnect: () => void;
+  onMessage: { addListener: (listener: (message: unknown) => void) => void };
+  onDisconnect: { addListener: (listener: () => void) => void };
 }
 
 /** The page's `chrome.runtime`: missing on a page the extension does not accept, or without it. */
-const runtime = () => (globalThis as { chrome?: { runtime?: ChromeRuntime } }).chrome?.runtime;
+export const runtime = () => (globalThis as { chrome?: { runtime?: ChromeRuntime } }).chrome?.runtime;
 
 // the errors below go to the assistant, not to the screen
 const NO_EXTENSION = "The Duck extension is not available."; // i18n-ignore
@@ -23,6 +32,15 @@ type Attempt = { result: BrowserResult } | { missing: true };
 
 /** The id that answered last: tried first from then on, so a request is not sent to the wrong one first. */
 let answeringId: string | undefined;
+
+/** The ids to try, the one that answered last first. */
+export const idsInOrder = () =>
+  answeringId ? [answeringId, ...EXTENSION_IDS.filter((id) => id !== answeringId)] : EXTENSION_IDS;
+
+/** A connection worked with this id: it is the one to try first from now on. */
+export const rememberId = (id: string) => {
+  answeringId = id;
+};
 
 /** Sends the request to one id. It is `missing` only when the id has no extension; a timeout is an answer. */
 function sendTo(extensionId: string, request: BrowserRequest, timeoutMs: number): Promise<Attempt> {
@@ -61,6 +79,13 @@ function sendTo(extensionId: string, request: BrowserRequest, timeoutMs: number)
   });
 }
 
+/** "wait" and "attach" take as long as they are asked to; the extension's own work comes on top. */
+function timeoutOf(request: BrowserRequest) {
+  const isLong = request.action === "wait" || request.action === "attach";
+  const seconds = isLong && typeof request.seconds === "number" ? request.seconds : 0;
+  return REQUEST_TIMEOUT_MS + Math.max(0, seconds) * 1000;
+}
+
 /**
  * Hands one request to the extension and waits for its answer. The ids are tried in turn, the one that
  * answered last first, and only an id with no extension passes the request on to the next: a slow answer
@@ -69,13 +94,9 @@ function sendTo(extensionId: string, request: BrowserRequest, timeoutMs: number)
  */
 export async function askExtension(
   request: BrowserRequest,
-  timeoutMs = REQUEST_TIMEOUT_MS,
+  timeoutMs = timeoutOf(request),
 ): Promise<BrowserResult> {
-  const ids = answeringId
-    ? [answeringId, ...EXTENSION_IDS.filter((id) => id !== answeringId)]
-    : EXTENSION_IDS;
-
-  for (const extensionId of ids) {
+  for (const extensionId of idsInOrder()) {
     const attempt = await sendTo(extensionId, request, timeoutMs);
     if ("result" in attempt) {
       answeringId = extensionId;

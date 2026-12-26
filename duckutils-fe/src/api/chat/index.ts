@@ -93,6 +93,10 @@ export const postBrowserResult = (chatId: string, messageId: string, result: Bro
       text: result.text,
       elements: result.elements,
       tabs: result.tabs,
+      groupId: result.groupId,
+      groupTitle: result.groupTitle,
+      tabIds: result.tabIds,
+      skipped: result.skipped,
     },
   });
 

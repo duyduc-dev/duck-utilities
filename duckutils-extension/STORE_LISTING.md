@@ -44,7 +44,7 @@ Let the DuckAI assistant see and operate web pages in the user's browser, on the
 ## Permission justifications
 
 **debugger**
-Reads the page, takes screenshots and sends real mouse clicks and key presses to the tab DuckAI is working on, including a tab in the background. It is attached for one action and then detached, or for a time the request names (at most 5 minutes). Chrome shows its debugging bar meanwhile.
+Reads the page, takes screenshots and sends real mouse clicks and key presses to the tab DuckAI is working on, including a tab in the background. It is attached for one action and then detached, or for a time the request names (at most 5 minutes); while the user's DuckAI web page shows a live preview of that tab, it stays attached and sends that page pictures of the tab. Chrome shows its debugging bar meanwhile.
 
 **scripting**
 Draws the banner, pointer and approval dialog on the page, and lists, reads, clicks and types when the debugger cannot attach to the tab.
@@ -53,10 +53,10 @@ Draws the banner, pointer and approval dialog on the page, and lists, reads, cli
 The side panel opens from the toolbar icon, for running screenshot, list, click and type on the current tab.
 
 **storage**
-Keeps, for the browser session only, the ID of the last web tab, so "this page" means the right tab.
+Keeps, for the browser session only, the IDs of the tabs and groups DuckAI works with, so "this page" means the right tab and a chat can return to the tab it opened.
 
 **tabGroups**
-Puts the tabs DuckAI opens into a group named "DuckAI", so the user can tell them apart.
+Puts the tabs DuckAI opens or works on into a group named "DuckAI", so the user can tell them apart, and groups or ungroups those tabs when the user asks. Tabs in the user's own groups are left alone.
 
 **tabs**
 Reads tab titles and addresses to find the tab the user means, and opens, navigates, activates and closes tabs on request. Only tabs DuckAI opened can be closed.
