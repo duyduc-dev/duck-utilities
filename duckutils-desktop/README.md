@@ -2,8 +2,10 @@
 
 The desktop app: a Tauri shell around the same app as the web (`@duckutils/app`). `src/main.tsx` renders it with
 `src/platform.ts`, the desktop platform. The Rust side it must provide is in
-[`packages/platform/DESKTOP_CONTRACT.md`](../packages/platform/DESKTOP_CONTRACT.md). Until it exists, the platform
-calls the API at `VITE_API_URL` like the web does.
+[`packages/platform/DESKTOP_CONTRACT.md`](../packages/platform/DESKTOP_CONTRACT.md): in the app, HTTP goes
+UI → Rust → backend, the session is in the Keychain, and a WebSocket bridge on `127.0.0.1:47821` serves the browser
+extension. `VITE_API_URL` is compiled into both the webview and Rust (`src-tauri/build.rs`). Under `dev:web` there is
+no Rust, so the web platform stands in. Rust tests: `cargo test` and `cargo clippy --all-targets` in `src-tauri`.
 
 ## Run
 
