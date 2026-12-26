@@ -93,3 +93,9 @@ coverage/
 
 # Local development data
 tmp/
+
+# pnpm workspace
+node_modules/
+packages/*/node_modules/
+duckutils-desktop/dist/
+duckutils-desktop/src-tauri/target/

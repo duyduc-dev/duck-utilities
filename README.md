@@ -6,7 +6,12 @@ A monorepo containing three services for building everyday utility applications:
 
 ```
 duck_utilitis/
-├── duckutils-fe/     # Frontend - React + TypeScript + Vite + TailwindCSS + shadcn/ui
+├── duckutils-fe/       # Web app - thin Vite shell around packages/app
+├── duckutils-desktop/  # Desktop app - Tauri shell around packages/app
+├── packages/
+│   ├── app/            # The app: routes, pages, containers, queries, texts
+│   ├── ui-kit/         # Design system: glass tokens, base components
+│   └── platform/       # What the app asks of the machine (HTTP, session, files)
 ├── duckutils-be/     # Backend - Java Spring Boot + PostgreSQL
 └── duckutils-agent/  # Agent - Python FastAPI + LangGraph + PostgreSQL
 ```
@@ -20,12 +25,14 @@ duck_utilitis/
 - **Package Manager**: pnpm
 - **Port**: 5173 (dev)
 
-**Quick Start:**
+**Quick Start** (one pnpm workspace at the repo root; `duckutils-fe`, `duckutils-desktop` and `packages/*` share one lockfile):
 ```bash
-cd duckutils-fe
 pnpm install
-pnpm run dev
+pnpm --filter duckutils-fe dev          # web, http://localhost:5173
+pnpm --filter duckutils-desktop dev     # desktop (Tauri)
+pnpm lint && pnpm i18n:check            # every package
 ```
+The web image is built from the repo root: `docker build -f duckutils-fe/Dockerfile .`
 
 ### ☕ duckutils-be (Backend)
 - **Framework**: Spring Boot 3.3 + Java 21
