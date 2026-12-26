@@ -218,6 +218,10 @@ services:
     environment:
       BROWSER_API_KEY: ${BROWSER_API_KEY:?set BROWSER_API_KEY in .env}
       MAX_CONCURRENCY: "2"
+      # a realistic WebGL render on one CPU (software GL) can take 20 to 40 s; the page is killed after this
+      WEBGL_TIMEOUT_SECONDS: "40"
+      # the whole render (page start, queue slot, PNG read) must fit around the 40 s page limit
+      TOTAL_TIMEOUT_SECONDS: "55"
       HOME: /tmp
     networks:
       - browser
