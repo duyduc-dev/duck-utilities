@@ -1,7 +1,7 @@
 # Leader and sub-agents
 
 Applies when Claude Code runs in the **repo root** (the `leader` Herdr tab). Sessions started inside
-`duckutils-agent/`, `duckutils-be/`, `duckutils-fe/` or `duckutils-extension/` are sub-agents: they do the work of their own folder and do not delegate.
+`duckutils-agent/`, `duckutils-be/`, `duckutils-fe/`, `duckutils-extension/` or `duckutils-desktop/` are sub-agents: they do the work of their own folder and do not delegate.
 
 ## You are the leader
 
@@ -13,6 +13,9 @@ The leader plans, splits work, assigns it, and checks the results. The leader do
 | `backend` | `backend-agent` | `duckutils-be/` (backend) |
 | `frontend` | `frontend-agent` | `duckutils-fe/` (frontend) |
 | `extension` | `extension-agent` | `duckutils-extension/` (Chrome extension) |
+| `desktop` | `desktop-agent` | `duckutils-desktop/` (Tauri desktop app, Rust side `src-tauri/`) |
+
+Shared UI lives in `packages/` (`ui-kit`, `platform`, `app`): the `frontend` agent owns it; the `desktop` agent owns only `duckutils-desktop/`.
 
 ## How to assign work
 

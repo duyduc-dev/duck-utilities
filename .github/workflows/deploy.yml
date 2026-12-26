@@ -39,7 +39,7 @@ jobs:
           filters: |
             be: ['duckutils-be/**']
             agent: ['duckutils-agent/**']
-            fe: ['duckutils-fe/**']
+            fe: ['duckutils-fe/**', 'packages/**', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json']
             fcc: ['deploy/fcc/**']
             browser: ['duckutils-browser/**']
       - id: pick
@@ -76,13 +76,14 @@ jobs:
           case "${{ matrix.service }}" in
             be) echo "context=duckutils-be" >> "$GITHUB_OUTPUT" ;;
             agent) echo "context=duckutils-agent" >> "$GITHUB_OUTPUT" ;;
-            fe) echo "context=duckutils-fe" >> "$GITHUB_OUTPUT" ;;
+            fe) echo "context=." >> "$GITHUB_OUTPUT"; echo "file=duckutils-fe/Dockerfile" >> "$GITHUB_OUTPUT" ;;
             fcc) echo "context=deploy/fcc" >> "$GITHUB_OUTPUT" ;;
             browser) echo "context=duckutils-browser" >> "$GITHUB_OUTPUT" ;;
           esac
       - uses: docker/build-push-action@v6
         with:
           context: ${{ steps.image.outputs.context }}
+          file: ${{ steps.image.outputs.file || format('{0}/Dockerfile', steps.image.outputs.context) }}
           push: true
           tags: |
             ${{ steps.image.outputs.name }}:latest
