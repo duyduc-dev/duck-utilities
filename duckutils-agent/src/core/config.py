@@ -125,7 +125,7 @@ class Settings(BaseSettings):
     # Tools
     tool_timeout_seconds: int = 30
     # Tools the chat model may call, comma separated; empty = chat without tools
-    chat_tools: str = "current_time,calculator,translate_pdf,web_search,fetch_url,view_page,screenshot_url,generate_image,create_file,read_attachment,create_artifact,read_artifact,update_artifact,ask_user,ask_expert,ask_illustrator,read_memory,save_memory,delete_memory,search_chats,browser_tabs,browser_screenshot,browser_read,browser_list,browser_click,browser_type,browser_open,browser_group_tabs,browser_ungroup_tabs,browser_scroll,browser_press,browser_navigate,browser_back,browser_wait,browser_find,browser_attach,browser_detach"
+    chat_tools: str = "current_time,calculator,translate_pdf,web_search,fetch_url,view_page,screenshot_url,generate_image,create_file,read_attachment,create_artifact,read_artifact,update_artifact,ask_user,ask_expert,ask_illustrator,read_memory,save_memory,delete_memory,search_chats,browser_tabs,browser_screenshot,browser_read,browser_list,browser_click,browser_type,browser_open,browser_group_tabs,browser_ungroup_tabs,browser_scroll,browser_press,browser_navigate,browser_back,browser_wait,browser_find,browser_attach,browser_detach,load_skill"
     # Most tool calls one answer may use: a research needs a search and several pages
     chat_max_tool_rounds: int = Field(
         default=12,
@@ -178,16 +178,6 @@ class Settings(BaseSettings):
 
     # read_attachment: Tesseract languages for a scanned PDF page, e.g. "eng+vie"; empty = no OCR
     chat_ocr_languages: str = "eng+vie"
-
-    # Image generation (generate_image): the free Pollinations API, no key
-    image_generation_url: str = "https://image.pollinations.ai/prompt"
-    image_generation_model: str = "flux"
-    # Optional key from enter.pollinations.ai: without it, one picture every 45 seconds per IP
-    image_generation_api_key: str = ""
-    image_generation_timeout_seconds: int = Field(
-        default=120,
-        ge=1,
-    )
 
     # The Claude agent chat route (the backend flag claude_agent switches it on): Claude Code runs
     # headless, one process for each message. The names start with HERDR_ because they were first
@@ -262,6 +252,9 @@ class Settings(BaseSettings):
     browser_service_api_key: str = ""
     # Longer than the service's own limit, so its answer ("the page took too long") arrives first
     browser_service_timeout_seconds: int = 60
+    # A realistic WebGL picture takes up to 40 s (WEBGL_TIMEOUT_SECONDS of the service) and may wait for two others
+    # in the service's queue first: 3 x 40 s. Longer than that, so the service's own answer always arrives first.
+    browser_service_webgl_timeout_seconds: int = 150
 
     # Default LLM model
     default_model: str = "claude-3-5-sonnet-20241022"

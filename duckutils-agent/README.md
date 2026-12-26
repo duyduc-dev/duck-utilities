@@ -151,6 +151,43 @@ than English). `PDF_TRANSLATION_OCR=false` turns it off.
 
 **Context options:** `PDF_TRANSLATION_NAME_RECORD`, `PDF_TRANSLATION_MEMORY`, `PDF_TRANSLATION_RELATIONS`.
 
+## Skills and pictures from code
+
+A **skill** is a set of instructions the chat model loads only when a task needs them, so the system
+prompt stays short and cached. The system prompt lists the skills (`name: description`, one block, the same
+text on every run) and tells the model to call `load_skill(name)` once before a task a skill covers.
+
+Add a skill:
+
+1. Make a folder `src/skills/<name>/` (letters, digits, `_`, `-`) with a `SKILL.md`:
+
+   ```markdown
+   ---
+   name: <name>
+   description: one line: when to use the skill
+   ---
+   The instructions, in markdown.
+   ```
+
+   The `name` must equal the folder name. A broken skill (bad frontmatter, no text, a name that does not
+   match) stops the server at start, on purpose.
+2. Optional: put more text files in the folder (`.md .txt .json .csv .svg .html .css`, each under 100 KB)
+   and name them in `SKILL.md`. The model reads one with `load_skill(name, file="styles/x.md")`. Only files
+   inside that skill's folder can be read: `..`, absolute paths and links out of the folder are refused.
+3. Nothing else: the registry (`src/skills/skill_registry.py`) loads the folder once at start, and the
+   prompt block and the `load_skill` tool follow it. Add a test in `tests/test_skills.py` if the skill has
+   rules worth pinning.
+
+`load_skill` is in the default `CHAT_TOOLS`. A server whose `.env` sets `CHAT_TOOLS` by hand must add
+`load_skill` to it, or the skills block and the tool are left out of the chat.
+
+The first skill, `image`, teaches `generate_image`: the model writes SVG (or HTML for a poster) and the
+browser service (`duckutils-browser`, `POST /api/v1/image`) renders it to a PNG with the network switched off.
+The formats are `svg` and `html` (no scripts) and `webgl` (3D and shaders with a vendored three.js; the only
+mode that runs JavaScript, closed in a separate renderer, one render at a time, 10 s limit). There is no image provider and no key. `ask_illustrator` stays as an optional subagent.
+The PNG, and the SVG source for an SVG, are attached to the reply. The browser service image needs fonts
+(`fonts-noto-core`, `fonts-noto-color-emoji`, `fonts-liberation`, already in its Dockerfile).
+
 ## The Claude agent route in the Docker image
 
 The chat can send a message to Claude Code, run headless (`claude --print --output-format stream-json`,

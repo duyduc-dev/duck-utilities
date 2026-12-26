@@ -1,6 +1,8 @@
 import re
 from datetime import datetime, timezone
 
+from src.skills.skill_registry import get_skill_registry
+
 # What the model is told in every chat reply. The rules of a tool are in TOOL_RULES and LEADING_RULES:
 # `current_system_prompt` leaves out those of a tool the run does not have.
 _BASE = r"""<identity>
@@ -109,7 +111,7 @@ TOOL_RULES = (
     ),
     (
         "generate_image",
-        "Pictures: when the user asks you to draw, create or generate a picture, call generate_image with a detailed English prompt, then say in a sentence what you made.",
+        "Pictures: when the user asks you to draw, create or generate a picture, call load_skill('image') once (if you have it), then generate_image with the SVG or HTML code you write; it cannot make photos. Then say in a sentence what you made.",
     ),
     (
         "create_file",
@@ -130,6 +132,7 @@ TOOL_RULES = (
 )
 _TOOLS_INTRO = "Use the tools you have when they make the answer better; do not describe a tool, just use it. Do not look up or search for stable knowledge, definitions or things you know well. Subagents, pictures and widgets are not lookups: see leading."
 
+_SKILLS_INTRO = "Skills are instructions you load only when a task needs them. Before you do a task a skill covers, call load_skill once with its name, then follow it. Do not load a skill again in the same conversation if its text is already in the history."
 _LEADING_INTRO_WIDGET = "You lead the reply. A widget costs no extra call, so be proactive with it: the user never has to ask."
 _LEADING_INTRO_SUBAGENTS = " A subagent (ask_expert, ask_illustrator) is a whole extra model call, so use one only for a complex question (a topic that needs a specialist's depth, several kinds of expertise, or a subject that really needs a picture) or when the user asks for one. Greetings, small talk, short facts, follow-ups and anything one answer can cover never trigger one. When you do use them, call everything you need in the same turn so they run at the same time:"
 _LEADING_INTRO = _LEADING_INTRO_WIDGET + _LEADING_INTRO_SUBAGENTS
@@ -176,6 +179,17 @@ def _tools_block(tool_names: list[str] | None) -> str:
     return f"<tools>\n{_TOOLS_INTRO}\n{bullets}\n</tools>"
 
 
+def _skills_block(tool_names: list[str] | None) -> str:
+    """The skills the model may load: the same text for every run that has load_skill (it is cached)."""
+    has_tool = tool_names is None or "load_skill" in tool_names
+    skills = get_skill_registry().descriptions()
+    if not has_tool or not skills:
+        return ""
+
+    lines = "\n".join(f"- {name}: {description}" for name, description in skills)
+    return f"<skills>\n{_SKILLS_INTRO}\n{lines}\n</skills>"
+
+
 def _leading_block(tool_names: list[str] | None, only_given_tools: bool = False) -> str:
     rules = [text for tool, text in LEADING_RULES if tool is None or tool_names is None or tool in tool_names]
     bullets = "\n".join(f"- {rule}" for rule in rules)
@@ -200,7 +214,7 @@ def build_system_prompt(tool_names: list[str] | None = None, *, only_given_tools
             if tool not in tool_names:
                 base = base.replace(sentence, "")
 
-    blocks = [base, _tools_block(tool_names), _leading_block(tool_names, only_given_tools), _BOUNDARIES]
+    blocks = [base, _tools_block(tool_names), _skills_block(tool_names), _leading_block(tool_names, only_given_tools), _BOUNDARIES]
     return "\n\n".join(block for block in blocks if block) + "\n"
 
 

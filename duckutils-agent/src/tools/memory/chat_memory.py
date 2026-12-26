@@ -29,6 +29,7 @@ _OWN_CONTENT_TOOLS = frozenset(
         "calculator",
         "current_time",
         "ask_user",
+        "load_skill",
         "ask_illustrator",
         "generate_image",
         "create_file",

@@ -60,14 +60,47 @@ class BrowserClient:
         height = response.headers.get("x-page-height", "")
         return content, int(height) if height.isdigit() else None
 
-    async def _post(self, path: str, body: dict) -> httpx.Response:
+    async def image(
+        self,
+        code: str,
+        format: str,
+        width: int,
+        height: int,
+        transparent: bool = False,
+    ) -> bytes:
+        """A PNG drawn from SVG or HTML code. The error is the text of the renderer (an SVG parse error, say)."""
+        # a WebGL render is slow and may wait in the service's queue, so it gets a longer read timeout
+        is_webgl = format == "webgl"
+        timeout = self._settings.browser_service_webgl_timeout_seconds if is_webgl else None
+
+        response = await self._post(
+            "/api/v1/image",
+            {
+                "code": code,
+                "format": format,
+                "width": width,
+                "height": height,
+                "transparent": transparent,
+            },
+            timeout=timeout,
+        )
+
+        content = response.content
+        if len(content) > _MAX_IMAGE_BYTES:
+            raise BrowserServiceError("the picture is too large: use a smaller size.")
+        if not content.startswith(_PNG_SIGNATURE):
+            raise BrowserServiceError("the browser service did not return a picture.")
+
+        return content
+
+    async def _post(self, path: str, body: dict, timeout: float | None = None) -> httpx.Response:
         settings = self._settings
         headers = {"X-API-Key": settings.browser_service_api_key} if settings.browser_service_api_key else {}
 
         try:
             async with httpx.AsyncClient(
                 base_url=settings.browser_service_url,
-                timeout=settings.browser_service_timeout_seconds,
+                timeout=timeout or settings.browser_service_timeout_seconds,
                 headers=headers,
                 transport=self._transport,
             ) as client:

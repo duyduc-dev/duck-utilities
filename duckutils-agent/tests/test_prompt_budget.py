@@ -45,6 +45,7 @@ ORDINARY = {
     "generate_image",
     "ask_illustrator",
     "ask_expert",
+    "load_skill",
 }
 ARTIFACT_TOOLS = {"read_artifact", "update_artifact"}
 MEMORY_TOOLS = {"read_memory", "save_memory", "delete_memory", "search_chats"}
@@ -306,7 +307,7 @@ def test_a_plain_question_stays_within_its_budget(monkeypatch):
 
     # the prompt of a plain question was 24,000 characters before it was cut
     assert len(prompt) < 19_500
-    assert len(tools) == 12
+    assert len(tools) == 13
 
 
 # --- what a tool adds to the conversation, and the small calls ---

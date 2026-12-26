@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from src.agents.chat.prompts.illustrator import ILLUSTRATOR_PROMPT
 from src.agents.common.retry import invoke_model
-from src.tools.image.chat_generate_image import PROMPT_MAX_CHARACTERS
+from src.tools.image.chat_generate_image import CODE_MAX_CHARACTERS
 from src.tools.subagent.base import SubagentTool
 
 
@@ -57,17 +57,15 @@ class ChatAskIllustratorTool(SubagentTool):
             calls = [c for c in ai.tool_calls if c["name"] == self.image_tool.name]
             if not calls:
                 return "The illustrator made no picture. Answer without one."
-            # a model often writes more than the image tool takes: cut it rather than lose the picture
-            arguments = {
-                **calls[0]["args"],
-                "prompt": calls[0]["args"]["prompt"][:PROMPT_MAX_CHARACTERS],
-            }
+            arguments = calls[0]["args"]
+            if len(arguments.get("code", "")) > CODE_MAX_CHARACTERS:
+                return "The illustrator's code was too long. Answer without a picture."
             drawing = True
             result = await self.image_tool.ainvoke(arguments)
             if not isinstance(result, dict):  # the image tool says why as text
                 return result
             drawn = True
-            return f"The illustration is attached to this reply. It was drawn from: {arguments['prompt']}"
+            return "The illustration is attached to this reply."
 
         try:
             # once the picture is being drawn, a second try could make a second one

@@ -1,151 +1,156 @@
-"""generate_image for the chat: draws a picture from a text prompt and attaches it to the reply.
+"""generate_image for the chat: draws a picture from SVG, HTML or WebGL code and attaches it to the reply.
 
 It needs the run to deliver the file, so it is built for each run and is not in the registry.
-The picture comes from the Pollinations image API (Flux), which is free and needs no key. It is
-saved in the chat attachments bucket and reported through `on_file`, so the user sees it on the
-reply.
-
-Without a key the service allows one picture every 45 seconds per IP address, and a picture of at
-most 768x768 pixels in area. Past the limit it answers 402 with a Retry-After header.
+The model writes the code; the browser service (duckutils-browser) renders it to a PNG with the network
+switched off (and scripts too, except in the closed WebGL mode). The PNG is saved in the chat attachments bucket and reported through `on_file`,
+so the user sees it on the reply. For an SVG the source is attached too, so the user can download the
+vector.
 """
 
-import asyncio
-import random
 import re
 import uuid
 from typing import Callable, Literal
-from urllib.parse import quote
 
 import httpx
 from langchain_core.tools import BaseTool
 from pydantic import BaseModel, Field
 
+from src.clients.browser_client import BrowserClient, BrowserServiceError
 from src.core.config import Settings
 from src.services.file_content_service import FileContentService
 
 # the bucket of the backend's chat attachments (ConversationAttachmentService.BUCKET)
 _CHAT_BUCKET = "chat-attachments"
-_MAX_IMAGE_BYTES = 10_000_000
-# the free service caps the area at 768x768
+CODE_MAX_CHARACTERS = 60_000
+_MAX_SIDE = 2048
+_MIN_SIDE = 64
 _SIZES = {
-    "square": (768, 768),
-    "landscape": (1024, 576),
-    "portrait": (576, 1024),
+    "square": (1024, 1024),
+    "landscape": (1280, 720),
+    "portrait": (720, 1280),
 }
-_RATE_LIMIT_STATUSES = (402, 429)
-_ATTEMPTS = 2
-_MAX_WAIT_SECONDS = 60
 _FILE_NAME_MAX_CHARACTERS = 40
-PROMPT_MAX_CHARACTERS = 1000
 
 
 class GenerateImageInput(BaseModel):
-    prompt: str = Field(
-        min_length=3,
-        max_length=PROMPT_MAX_CHARACTERS,
-        description=("Detailed description in English: subject, style, lighting, mood"),
+    code: str = Field(
+        min_length=10,
+        max_length=CODE_MAX_CHARACTERS,
+        description="The whole SVG (<svg xmlns=...> with a viewBox), or a self-contained HTML document (for webgl: a page with a script that draws once and calls done())",
+    )
+    format: Literal["svg", "html", "webgl"] = Field(
+        default="svg",
+        description="svg for a drawing; html for a layout-heavy poster (no scripts); webgl for 3D and shaders (one page that draws once and calls done()). No links to the network",
     )
     shape: Literal["square", "landscape", "portrait"] = Field(
         default="square",
-        description="Shape",
+        description="square 1024x1024, landscape 1280x720, portrait 720x1280. Ignored when width and height are given",
+    )
+    width: int | None = Field(
+        default=None,
+        ge=_MIN_SIDE,
+        le=_MAX_SIDE,
+        description="Custom width in pixels, with height",
+    )
+    height: int | None = Field(
+        default=None,
+        ge=_MIN_SIDE,
+        le=_MAX_SIDE,
+        description="Custom height in pixels, with width",
+    )
+    transparent: bool = Field(
+        default=False,
+        description="A transparent background (logos, icons) instead of white",
+    )
+    title: str = Field(
+        default="",
+        max_length=120,
+        description="A short title of the picture, used for the file name",
     )
 
 
 class ChatGenerateImageTool(BaseTool):
     name: str = "generate_image"
-    description: str = "Draw a picture from a text description, shown to the user with your reply (no link needed). Write the prompt in English."
+    description: str = "Draw a picture from code (SVG, HTML or WebGL) that you write; it is rendered to a PNG and shown to the user with your reply (no link needed). Load the 'image' skill first. If it returns an error, fix the code and call once more."
     args_schema: type[BaseModel] = GenerateImageInput
-    # room for a refusal at the free limit, the wait of up to a minute, and then the picture
-    metadata: dict = {"timeout_seconds": 200}
+    # longer than the client's read timeout for WebGL (150 s: a render of up to 40 s that may wait for two others in
+    # the service's queue), so the renderer's own error reaches the model first; the files are saved after it
+    metadata: dict = {"timeout_seconds": 180}
     settings: Settings
     files: FileContentService
     on_file: Callable[[dict], None]  # called with the file made for the user
+    transport: httpx.AsyncBaseTransport | None = None
+    failures: int = 0
 
-    async def _arun(self, prompt: str, shape: str = "square") -> dict | str:
-        width, height = _SIZES[shape]
-        url = f"{self.settings.image_generation_url.rstrip('/')}/{quote(prompt, safe='')}"
+    async def _arun(
+        self,
+        code: str,
+        format: str = "svg",
+        shape: str = "square",
+        width: int | None = None,
+        height: int | None = None,
+        transparent: bool = False,
+        title: str = "",
+    ) -> dict | str:
+        if (width is None) != (height is None):
+            return "Error: give both width and height, or neither (use shape)."
 
-        headers = {}
-        if self.settings.image_generation_api_key:
-            headers["Authorization"] = f"Bearer {self.settings.image_generation_api_key}"
+        if width is None:
+            width, height = _SIZES[shape]
 
         try:
-            async with httpx.AsyncClient(
-                timeout=self.settings.image_generation_timeout_seconds,
-                follow_redirects=True,
-                headers=headers,
-            ) as client:
-                for attempt in range(_ATTEMPTS):
-                    response = await client.get(
-                        url,
-                        params={
-                            "model": self.settings.image_generation_model,
-                            "width": width,
-                            "height": height,
-                            "seed": random.randint(0, 2**31 - 1),
-                            "nologo": "true",
-                            "safe": "true",
-                        },
-                    )
-
-                    # the free limit: wait for the next free slot once, then give up
-                    is_limited = response.status_code in _RATE_LIMIT_STATUSES
-                    is_last_attempt = attempt == _ATTEMPTS - 1
-                    if not is_limited or is_last_attempt:
-                        break
-
-                    retry_after = response.headers.get("retry-after", "")
-                    wait = int(retry_after) + 1 if retry_after.isdigit() else _MAX_WAIT_SECONDS
-                    await asyncio.sleep(min(wait, _MAX_WAIT_SECONDS))
-        except httpx.HTTPError as exc:
-            return (
-                f"The image service is not reachable: {str(exc) or type(exc).__name__}. Try again."
+            content = await BrowserClient(self.settings, self.transport).image(
+                code,
+                format,
+                width,
+                height,
+                transparent,
             )
+        except BrowserServiceError as exc:
+            self.failures += 1
+            if self.failures >= 2:
+                return f"Error: {exc} Do not try again: tell the user the picture could not be made."
 
-        if response.status_code in _RATE_LIMIT_STATUSES:
-            return (
-                "The free image limit is reached (one picture every 45 seconds). "
-                "Ask the user to try again in a minute."
-            )
+            return f"Error: {exc} Fix the code and call generate_image once more."
 
-        if response.is_error:
-            return f"The image service answered HTTP {response.status_code}. Try again later."
-
-        content = response.content
-        if len(content) > _MAX_IMAGE_BYTES:
-            return "The image is too large."
-
-        # the bytes decide the type, not the header: the service can send an error page as 200
-        if content.startswith(b"\xff\xd8\xff"):
-            extension, content_type = "jpg", "image/jpeg"
-        elif content.startswith(b"\x89PNG\r\n\x1a\n"):
-            extension, content_type = "png", "image/png"
-        elif content[:4] == b"RIFF" and content[8:12] == b"WEBP":
-            extension, content_type = "webp", "image/webp"
-        else:
-            return "The image service did not return a picture. Try a different prompt."
+        words = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
+        base_name = words[:_FILE_NAME_MAX_CHARACTERS].strip("-") or "image"
 
         # no folders in the name: the backend upload refuses "/"
-        path = f"{uuid.uuid4()}.{extension}"
-        try:
-            await self.files.upload(
-                content,
-                bucket=_CHAT_BUCKET,
-                name=path,
-                content_type=content_type,
-            )
-        except Exception as exc:
-            return f"The picture was made but could not be saved: {str(exc) or type(exc).__name__}."
+        png_path = f"{uuid.uuid4()}.png"
+        files = [
+            (content, png_path, f"{base_name}.png", "image/png"),
+        ]
+        if format == "svg":
+            # the source too, so the user can keep the vector
+            files.append((code.encode("utf-8"), f"{uuid.uuid4()}.svg", f"{base_name}.svg", "image/svg+xml"))
 
-        words = re.sub(r"[^a-z0-9]+", "-", prompt.lower()).strip("-")
-        file_name = f"{words[:_FILE_NAME_MAX_CHARACTERS].strip('-') or 'image'}.{extension}"
-        self.on_file(
-            {
-                "file_name": file_name,
-                "path": path,
-                "content_type": content_type,
-            }
-        )
+        saved = []
+        for data, path, file_name, content_type in files:
+            try:
+                await self.files.upload(
+                    data,
+                    bucket=_CHAT_BUCKET,
+                    name=path,
+                    content_type=content_type,
+                )
+            except Exception as exc:
+                # the picture is what matters: a lost SVG source does not fail the tool
+                if content_type == "image/png":
+                    return f"The picture was made but could not be saved: {str(exc) or type(exc).__name__}."
+                continue
+
+            saved.append(
+                {
+                    "file_name": file_name,
+                    "path": path,
+                    "content_type": content_type,
+                }
+            )
+
+        for file in saved:
+            self.on_file(file)
+
         return {
             "status": "completed",
             "note": "The picture is attached to this reply. Do not write a link to it.",

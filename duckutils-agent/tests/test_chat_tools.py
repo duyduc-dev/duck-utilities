@@ -25,7 +25,6 @@ from src.tools.artifact.chat_create_artifact import ChatCreateArtifactTool
 from src.tools.artifact.chat_read_artifact import ChatReadArtifactTool
 from src.tools.artifact.chat_update_artifact import ChatUpdateArtifactTool
 from src.tools.file.chat_create_file import ChatCreateFileTool
-from src.tools.image import chat_generate_image as image_module
 from src.tools.image.chat_generate_image import ChatGenerateImageTool
 from src.tools.pdf import chat_translate_pdf as translate_module
 from src.tools.pdf.chat_translate_pdf import ChatTranslatePdfTool
@@ -409,90 +408,163 @@ def test_web_search_tries_the_next_engine_and_drops_links_it_cannot_open(monkeyp
     assert result == "1. Python\n   https://python.org/\n   The language"
 
 
-def make_image_tool(monkeypatch, body, status=200, retry_body=None):
-    # retry_body: the picture the service sends after it answered the free limit once
-    real_client = httpx.AsyncClient
-    requests, uploads, delivered, waited = [], [], [], []
+PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 50
+DUCK_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>'
 
-    async def fake_sleep(seconds):
-        waited.append(seconds)
 
-    monkeypatch.setattr(image_module.asyncio, "sleep", fake_sleep)
+def make_image_tool(handler):
+    uploads, delivered, requests = [], [], []
 
-    def handler(request):
-        requests.append(request)
-        if len(requests) == 1 and status in (402, 429) and retry_body is not None:
-            return httpx.Response(status, headers={"retry-after": "7"}, content=b"{}")
-        return httpx.Response(200 if retry_body is not None else status, content=retry_body or body)
-
-    monkeypatch.setattr(
-        image_module.httpx,
-        "AsyncClient",
-        lambda **options: real_client(transport=httpx.MockTransport(handler), **options),
-    )
+    def record(request):
+        requests.append(json.loads(request.content))
+        return handler(request)
 
     class Files(FileContentService):
         async def upload(self, content, **fields):
-            uploads.append({"size": len(content), **fields})
+            uploads.append({"content": content, **fields})
 
     tool = ChatGenerateImageTool(
         settings=SETTINGS,
         files=Files(SETTINGS),
         on_file=delivered.append,
+        transport=httpx.MockTransport(record),
     )
-    return tool, requests, uploads, delivered, waited
+    return tool, requests, uploads, delivered
 
 
-def test_generate_image_saves_the_picture_and_hands_it_to_the_reply(monkeypatch):
-    jpeg = b"\xff\xd8\xff\xe0" + b"0" * 100
-    tool, requests, uploads, delivered, _ = make_image_tool(monkeypatch, jpeg)
+def png_answer(request):
+    return httpx.Response(200, content=PNG, headers={"content-type": "image/png"})
 
-    result = asyncio.run(tool.ainvoke({"prompt": "A red duck, watercolor", "shape": "landscape"}))
+
+def test_generate_image_renders_the_code_and_hands_the_picture_and_the_svg_to_the_reply():
+    tool, requests, uploads, delivered = make_image_tool(png_answer)
+
+    result = asyncio.run(
+        tool.ainvoke({"code": DUCK_SVG, "shape": "landscape", "title": "A duck logo", "transparent": True})
+    )
 
     assert result["status"] == "completed"
-    assert requests[0].url.raw_path.startswith(b"/prompt/A%20red%20duck%2C%20watercolor?")
-    assert requests[0].url.params["width"] == "1024"
-    assert uploads[0]["bucket"] == "chat-attachments"
-    assert uploads[0]["content_type"] == "image/jpeg"
-    assert uploads[0]["name"].endswith(".jpg")
-    assert delivered == [
+    assert requests == [
         {
-            "file_name": "a-red-duck-watercolor.jpg",
-            "path": uploads[0]["name"],
-            "content_type": "image/jpeg",
+            "code": DUCK_SVG,
+            "format": "svg",
+            "width": 1280,
+            "height": 720,
+            "transparent": True,
         }
     ]
+    assert [upload["content_type"] for upload in uploads] == ["image/png", "image/svg+xml"]
+    assert uploads[0]["bucket"] == "chat-attachments"
+    assert uploads[1]["content"] == DUCK_SVG.encode()
+    assert [file["file_name"] for file in delivered] == ["a-duck-logo.png", "a-duck-logo.svg"]
+    assert delivered[0]["path"] == uploads[0]["name"]
+
+
+def test_generate_image_webgl_sends_the_page_and_keeps_only_the_png():
+    tool, requests, uploads, delivered = make_image_tool(png_answer)
+
+    result = asyncio.run(tool.ainvoke({"code": "<script>done()</script>", "format": "webgl", "title": "3D duck"}))
+
+    assert result["status"] == "completed"
+    assert requests[0]["format"] == "webgl"
+    assert [file["file_name"] for file in delivered] == ["3d-duck.png"]
+
+
+def test_a_webgl_picture_may_take_as_long_as_the_service_allows():
+    # the service renders up to 40 s and may queue two others first: 3 x 40 s
+    timeouts = {}
+
+    def handler(request):
+        timeouts[json.loads(request.content)["format"]] = request.extensions["timeout"]["read"]
+        return png_answer(request)
+
+    tool, *_ = make_image_tool(handler)
+
+    asyncio.run(tool.ainvoke({"code": "<script>done()</script>", "format": "webgl"}))
+    asyncio.run(tool.ainvoke({"code": DUCK_SVG, "format": "svg"}))
+
+    assert timeouts["webgl"] >= 120
+    assert timeouts["svg"] == SETTINGS.browser_service_timeout_seconds
+    # the tool loop waits longer than the HTTP call, so the service's own error reaches the model first
+    assert tool.metadata["timeout_seconds"] > timeouts["webgl"]
+
+
+def test_generate_image_html_keeps_only_the_png_and_takes_a_custom_size():
+    tool, requests, uploads, delivered = make_image_tool(png_answer)
+
+    asyncio.run(tool.ainvoke({"code": "<h1>Poster</h1>", "format": "html", "width": 800, "height": 1200}))
+
+    assert (requests[0]["width"], requests[0]["height"]) == (800, 1200)
+    assert [file["content_type"] for file in delivered] == ["image/png"]
 
 
 @pytest.mark.parametrize(
-    ("body", "status"),
+    "arguments",
     [
-        (b"<html>rate limited</html>", 200),
-        (b"", 429),
+        {"code": DUCK_SVG, "width": 800},
+        {"code": DUCK_SVG, "width": 3000, "height": 100},
+        {"code": "x" * 60_001},
     ],
 )
-def test_generate_image_keeps_what_is_not_a_picture_from_the_reply(monkeypatch, body, status):
-    tool, _, uploads, delivered, _ = make_image_tool(monkeypatch, body, status)
+def test_generate_image_refuses_a_size_or_code_that_is_not_allowed(arguments):
+    tool, requests, _, _ = make_image_tool(png_answer)
 
-    result = asyncio.run(tool.ainvoke({"prompt": "a red duck"}))
+    with pytest.raises(Exception):
+        result = asyncio.run(tool.ainvoke(arguments))
+        # a width without a height gets a text answer instead of an exception
+        assert isinstance(result, str) and result.startswith("Error")
+        raise ValueError
 
-    assert isinstance(result, str)
-    assert uploads == []
+    assert requests == []
+
+
+def test_generate_image_returns_the_renderer_error_so_the_model_can_fix_the_code():
+    def refuse(request):
+        return httpx.Response(422, json={"error": "SVG parse error: mismatched tag: line 1, column 20"})
+
+    tool, _, uploads, delivered = make_image_tool(refuse)
+
+    first = asyncio.run(tool.ainvoke({"code": "<svg><rect></svg>"}))
+    second = asyncio.run(tool.ainvoke({"code": "<svg><rect></svg>"}))
+
+    assert first.startswith("Error: SVG parse error: mismatched tag")
+    assert "once more" in first
+    assert "Do not try again" in second
+    assert uploads == [] and delivered == []
+
+
+def test_generate_image_says_when_the_browser_service_is_down():
+    def down(request):
+        raise httpx.ConnectError("refused")
+
+    tool, _, _, delivered = make_image_tool(down)
+
+    assert "not reachable" in asyncio.run(tool.ainvoke({"code": DUCK_SVG}))
     assert delivered == []
 
 
-def test_generate_image_waits_for_the_free_limit_once_and_tries_again(monkeypatch):
-    png = b"\x89PNG\r\n\x1a\n" + b"0" * 50
-    tool, requests, _, delivered, waited = make_image_tool(
-        monkeypatch, b"", status=402, retry_body=png
-    )
+def test_generate_image_keeps_what_is_not_a_png_from_the_reply():
+    tool, _, uploads, delivered = make_image_tool(lambda request: httpx.Response(200, content=b"<html>"))
 
-    result = asyncio.run(tool.ainvoke({"prompt": "a red duck"}))
+    result = asyncio.run(tool.ainvoke({"code": DUCK_SVG}))
+
+    assert "did not return a picture" in result
+    assert uploads == [] and delivered == []
+
+
+def test_a_lost_svg_source_does_not_lose_the_picture():
+    tool, _, uploads, delivered = make_image_tool(png_answer)
+
+    async def upload(content, **fields):
+        if fields["content_type"] == "image/svg+xml":
+            raise RuntimeError("no")
+
+    tool.files.upload = upload
+
+    result = asyncio.run(tool.ainvoke({"code": DUCK_SVG}))
 
     assert result["status"] == "completed"
-    assert waited == [8]
-    assert len(requests) == 2
-    assert delivered[0]["content_type"] == "image/png"
+    assert [file["content_type"] for file in delivered] == ["image/png"]
 
 
 def make_file_tool():

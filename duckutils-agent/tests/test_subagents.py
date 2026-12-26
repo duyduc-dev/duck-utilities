@@ -135,31 +135,31 @@ def test_subagents_are_offered_only_when_the_settings_allow_them(monkeypatch):
 
 
 class Painter:
-    def __init__(self, prompt="a calm lake"):
-        self.prompt = prompt
+    def __init__(self, code="<svg>lake</svg>"):
+        self.code = code
 
     def bind_tools(self, tools):
         return self
 
     async def ainvoke(self, messages):
         await asyncio.sleep(0)
-        return calls(("generate_image", {"prompt": self.prompt}))
+        return calls(("generate_image", {"code": self.code}))
 
 
 class Canvas(ChatGenerateImageTool):
     drawn: list = []
     fail: bool = False
 
-    async def _arun(self, prompt: str, shape: str = "square"):
+    async def _arun(self, code: str, **options):
         if self.fail:
             return "The image service is not reachable."
-        self.drawn.append(prompt)
+        self.drawn.append(code)
         return {"status": "completed"}
 
 
-def illustrator(fail=False, prompt="a calm lake"):
+def illustrator(fail=False, code="<svg>lake</svg>"):
     canvas = Canvas.model_construct(name="generate_image", drawn=[], fail=fail)
-    return ChatAskIllustratorTool(llm=Painter(prompt), image_tool=canvas), canvas
+    return ChatAskIllustratorTool(llm=Painter(code), image_tool=canvas), canvas
 
 
 def test_the_illustrator_draws_once_even_when_asked_twice_at_once():
@@ -170,7 +170,7 @@ def test_the_illustrator_draws_once_even_when_asked_twice_at_once():
 
     first, second = asyncio.run(run())
 
-    assert canvas.drawn == ["a calm lake"]
+    assert canvas.drawn == ["<svg>lake</svg>"]
     assert "attached" in first and "already has its illustration" in second
 
 
@@ -181,10 +181,10 @@ def test_a_picture_that_failed_does_not_use_up_the_one_of_the_reply():
     assert "attached" in asyncio.run(tool.ainvoke({"subject": "a lake"}))
 
 
-def test_an_image_prompt_that_is_too_long_is_cut_and_still_drawn():
-    tool, canvas = illustrator(prompt="x" * 1500)
-    assert "attached" in asyncio.run(tool.ainvoke({"subject": "a lake"}))
-    assert canvas.drawn == ["x" * 1000]
+def test_illustrator_code_that_is_too_long_is_not_drawn():
+    tool, canvas = illustrator(code="x" * 70_000)
+    assert "too long" in asyncio.run(tool.ainvoke({"subject": "a lake"}))
+    assert canvas.drawn == []
 
 
 def test_only_parallel_tools_run_at_once_and_results_keep_the_order_of_the_calls():

@@ -22,6 +22,7 @@ ORDINARY = {
     "generate_image",
     "ask_illustrator",
     "ask_expert",
+    "load_skill",
 }
 MEMORY = {"documents": [], "search_chats": True}
 ARTIFACTS = {

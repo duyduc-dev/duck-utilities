@@ -195,14 +195,14 @@ def test_a_specialist_that_takes_too_long_says_so_before_the_tool_times_out():
 class Canvas(ChatGenerateImageTool):
     attempts: int = 0
 
-    async def _arun(self, prompt: str, shape: str = "square"):
+    async def _arun(self, code: str, **options):
         self.attempts += 1
         raise TimeoutError
 
 
 def test_the_illustrator_retries_its_model_but_never_a_picture_being_drawn():
     canvas = Canvas.model_construct(name="generate_image", attempts=0)
-    model = Model(OVERLOADED, tool_call("generate_image", prompt="a lake"))
+    model = Model(OVERLOADED, tool_call("generate_image", code="<svg xmlns=\"http://www.w3.org/2000/svg\"/>"))
     tool = ChatAskIllustratorTool(llm=model, image_tool=canvas)
 
     with pytest.raises(ToolFailedError):

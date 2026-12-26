@@ -48,7 +48,9 @@ from src.tools.file.chat_read_attachment import ChatReadAttachmentTool
 from src.tools.image.chat_generate_image import ChatGenerateImageTool
 from src.tools.memory.chat_memory import MEMORY_TOOLS, MemorySession
 from src.tools.pdf.chat_translate_pdf import ChatTranslatePdfTool
+from src.skills.skill_registry import SkillRegistry, get_skill_registry
 from src.tools.registry import get_tools
+from src.tools.skill.chat_load_skill import ChatLoadSkillTool
 from src.tools.subagent.chat_ask_expert import ChatAskExpertTool
 from src.tools.subagent.chat_ask_illustrator import ChatAskIllustratorTool
 from src.tools.user.chat_ask_user import ChatAskUserTool
@@ -56,6 +58,7 @@ from src.tools.web.chat_screenshot_url import ChatScreenshotUrlTool
 
 # tools built for each run, so they are not in the registry
 PER_RUN_TOOLS = (
+    "load_skill",
     "translate_pdf",
     "generate_image",
     "screenshot_url",
@@ -144,10 +147,12 @@ class ChatToolBuilder:
         settings: Settings,
         tool_names: list[str],
         attachments: ChatAttachmentReader | None = None,
+        skills: SkillRegistry | None = None,
     ):
         self._settings = settings
         self._tool_names = tool_names
         self._attachments = attachments
+        self._skills = skills or get_skill_registry()
 
     def build(self, run: ChatRunContext) -> BuiltTools:
         """The tools of the run, the prompts they bring, and the config the loop must use."""
@@ -306,6 +311,8 @@ class ChatToolBuilder:
             # no extension: the model explains how to get it, and still uses the public fallback
             guide = settings.browser_extension_install_guide
             extra_prompts.append(BROWSER_MISSING_RULES.format(guide=guide))
+        if "load_skill" in tool_names:
+            tools.append(ChatLoadSkillTool(registry=self._skills))
         if "generate_image" in tool_names:
             image_tool = ChatGenerateImageTool(
                 settings=settings,
